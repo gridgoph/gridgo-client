@@ -1,5 +1,5 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, AppState, ScrollView, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
@@ -53,7 +53,7 @@ function memberCardPerk(perk: Issued["perk"]): CardPerkDisplay | null {
 function LiveCard({ membership }: { membership: Membership }) {
   const [card, setCard] = useState<Issued | null>(null);
   const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
+  const retry = useRef<(() => Promise<void>) | null>(null);
   const id = membership.id;
   useFocusEffect(useCallback(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -89,21 +89,23 @@ function LiveCard({ membership }: { membership: Membership }) {
         } else setError("Could not refresh your code. Check your connection.");
       }
     };
+    retry.current = refresh;
     void refresh();
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") void refresh();
       else clear();
     });
     return () => {
+      retry.current = null;
       subscription.remove();
       clear();
     };
-  }, [id, retry]));
+  }, [id]));
 
   if (error) return (
     <View className="gg-card gap-3">
       <Text className="text-body text-text-primary" accessibilityRole="alert">{error}</Text>
-      <SecondaryButton label="Try again" onPress={() => setRetry((value) => value + 1)} />
+      <SecondaryButton label="Try again" onPress={() => void retry.current?.()} />
     </View>
   );
   if (!card) return <ActivityIndicator accessibilityLabel="Refreshing member card" />;

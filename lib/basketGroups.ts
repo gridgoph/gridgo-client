@@ -270,18 +270,14 @@ export function multiShopPaymentNote(groups: readonly { label: string; deadline:
       : dates > 1
         ? `${dates} parts, one for each date`
         : `${shops} shops`;
-  return (
-    `Your order goes out as ${split}, and each part prints and delivers on its own. ` +
-    "So GRIDGO takes the whole total now, in one transfer that covers every part, " +
-    "instead of a balance later. Nothing is left to pay before delivery."
-  );
+  return `Your order goes out as ${split}. Pay the whole total now, in one transfer.`;
 }
 
 /** The delivery rule for groups, said once under the groups. */
 export function groupDeliveryNote(pickup: boolean): string {
   return pickup
     ? "Every part comes to GRIDGO Office on its own date, so you collect it all in one place."
-    : "Each shop sends its items together by the earliest date among them, with one delivery fee. Choose to deliver separately and each date comes on its own, with its own fee.";
+    : "Items from one shop travel together by the earliest date. Separate deliveries each have a fee.";
 }
 
 /** The date step's note, when the basket already has dates in it. */

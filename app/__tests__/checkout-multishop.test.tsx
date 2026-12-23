@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react-native";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -86,8 +86,8 @@ describe("CheckoutScreen, several shops", () => {
     expect(screen.getByText("Away")).toBeTruthy();
     expect(screen.getByText("Delivery · Shop A")).toBeTruthy();
     expect(screen.getByText("Delivery · Shop B")).toBeTruthy();
-    expect(screen.getByText("Add more from Shop A for Mon 26 Oct")).toBeTruthy();
-    expect(screen.getByText("Add more from Shop B for Mon 26 Oct")).toBeTruthy();
+    expect(screen.getByLabelText("Add more from Shop A for Mon 26 Oct. No extra delivery fee.")).toBeTruthy();
+    expect(screen.getByLabelText("Add more from Shop B for Mon 26 Oct. No extra delivery fee.")).toBeTruthy();
     expect(screen.getByText("Add products")).toBeTruthy();
 
     // ₱440 + ₱198 printing, ₱25 + ₱50 delivery: ₱713, all of it now, even
@@ -105,6 +105,26 @@ describe("CheckoutScreen, several shops", () => {
     expect(screen.queryByText(/One date for the whole order/)).toBeNull();
     // No shop is measured from its pin: a multi-shop basket has none to read.
     expect(api.getCatalogShop).not.toHaveBeenCalled();
+  });
+
+  it("keeps dates, fees and the order total visible when a shop folds up", async () => {
+    const cart = multiCart(2);
+    cart.lines[0].promiseBy = "2026-10-28T02:00:00.000Z";
+    holding(cart);
+    await renderInSafeArea(<CheckoutScreen />);
+    const toggle = await screen.findByLabelText(/^Hide items from Shop A/);
+    expect(screen.getByText(/After your requested date/)).toBeTruthy();
+    await fireEvent.press(toggle);
+    expect(screen.queryByLabelText("Delete Flyers")).toBeNull();
+    expect(screen.getByText("Ready after your requested date")).toBeTruthy();
+    expect(screen.getByLabelText("Delete Custom apparel")).toBeTruthy();
+    expect(screen.getByText("Delivery from Shop A")).toBeTruthy();
+    expect(screen.getAllByText("Needed by Mon 26 Oct")).toHaveLength(2);
+    expect(screen.getAllByText("₱713.00").length).toBeGreaterThan(1);
+    await fireEvent.press(screen.getByLabelText(/^Show items from Shop A/));
+    expect(screen.getByLabelText("Delete Flyers")).toBeTruthy();
+    expect(api.updateCartLine).not.toHaveBeenCalled();
+    expect(api.removeCartLine).not.toHaveBeenCalled();
   });
 
   it("lays out three shops and adds them to one total", async () => {
@@ -151,8 +171,8 @@ describe("CheckoutScreen, several shops", () => {
     expect(screen.getByText("Delivery · Shop A · Mon 12 Oct")).toBeTruthy();
     expect(screen.getByText("Delivery · Shop B · Fri 16 Oct")).toBeTruthy();
     expect(screen.getByText("Delivery · Shop A · Tue 20 Oct")).toBeTruthy();
-    expect(screen.getByText("Add more from Shop A for Mon 12 Oct")).toBeTruthy();
-    expect(screen.getByText("Add more from Shop A for Tue 20 Oct")).toBeTruthy();
+    expect(screen.getByLabelText("Add more from Shop A for Mon 12 Oct. No extra delivery fee.")).toBeTruthy();
+    expect(screen.getByLabelText("Add more from Shop A for Tue 20 Oct. No extra delivery fee.")).toBeTruthy();
     // Paid in full, with the reason in shops and dates.
     expect(screen.getByText(/goes out as 2 shops on 3 dates/)).toBeTruthy();
     expect(screen.getAllByText("₱817.20").length).toBeGreaterThan(1);

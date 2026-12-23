@@ -131,9 +131,12 @@ export type DeletionResult = {
 export async function deleteArtworkFiles(
   fileIds: readonly string[],
   deleteFile: (fileId: string) => Promise<Pick<StoredFile, "state">>,
+  isCurrent: () => boolean = () => true,
 ): Promise<DeletionResult> {
   const result: DeletionResult = { deleted: [], pending: [], error: null };
   for (const fileId of fileIds) {
+    // A new session must never inherit the rest of an old request.
+    if (!isCurrent()) break;
     try {
       const file = await deleteFile(fileId);
       (file.state === "delete_pending" ? result.pending : result.deleted).push(fileId);

@@ -1,14 +1,13 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable } from "@/components/Pressable";
+import { ActivityIndicator, Image, Text, View } from "react-native";
 import { Send, X, type LucideIcon } from "lucide-react-native";
 
 import { TextField } from "@/components/form/TextField";
 import { useThemeColors } from "@/hooks/useTheme";
 
 /**
- * The bottom of an order conversation: what is waiting to go, then attach,
- * the message and send. Shared by the rider chat and the print shop chat so
- * the two read as one product.
+ * Shared by Operations, rider and print shop conversations.
  */
 export function OrderChatComposer({
   draft,
@@ -22,6 +21,7 @@ export function OrderChatComposer({
   attachIcon: AttachIcon,
   attachLabel,
   pendingSummary,
+  pendingPhotos,
   clearPendingLabel,
   onClearPending,
   pendingNote,
@@ -38,6 +38,7 @@ export function OrderChatComposer({
   attachLabel: string;
   /** What is attached and not yet sent, or null when nothing is. */
   pendingSummary: string | null;
+  pendingPhotos?: readonly { uri: string }[];
   clearPendingLabel: string;
   onClearPending: () => void;
   /** Who will see the attachments, said while there are some. */
@@ -50,7 +51,10 @@ export function OrderChatComposer({
     <>
       {pendingSummary ? (
         <View className="flex-row items-center gap-2">
-          <Text className="min-w-0 flex-1 text-caption text-text-muted" numberOfLines={1}>
+          {pendingPhotos?.slice(0, 3).map(({ uri }, index) => (
+            <Image key={index} source={{ uri }} className="h-11 w-11 rounded-field bg-surface-variant" resizeMode="contain" aria-hidden />
+          ))}
+          <Text className="min-w-0 flex-1 text-caption text-text-secondary" numberOfLines={1}>
             {pendingSummary}
           </Text>
           <Pressable
@@ -73,10 +77,10 @@ export function OrderChatComposer({
           accessibilityRole="button"
           accessibilityLabel={attachLabel}
           accessibilityState={{ disabled: sending }}
-          className="gg-touch h-12 w-12 items-center justify-center rounded-field"
-          style={{ borderWidth: 1, borderColor: colors.outline, opacity: sending ? 0.38 : 1 }}
+          className="gg-touch h-12 w-12 items-center justify-center rounded-pill border border-outline-subtle bg-surface"
+          style={({ pressed }) => ({ opacity: sending ? 0.38 : pressed ? 0.7 : 1 })}
         >
-          <AttachIcon size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+          <AttachIcon size={22} color={colors.textPrimary} strokeWidth={2} aria-hidden />
         </Pressable>
         <View className="min-w-0 flex-1">
           <TextField
@@ -86,6 +90,7 @@ export function OrderChatComposer({
             accessibilityLabel={fieldLabel}
             multiline
             maxLength={maxLength}
+            composer
             multilineMinHeight={48}
             editable={!sending}
             returnKeyType="send"
@@ -97,11 +102,18 @@ export function OrderChatComposer({
           disabled={!canSend}
           accessibilityRole="button"
           accessibilityLabel="Send"
-          accessibilityState={{ disabled: !canSend }}
-          className="gg-touch h-12 w-12 items-center justify-center rounded-field bg-accent"
-          style={{ opacity: canSend ? 1 : 0.38 }}
+          accessibilityState={{ disabled: !canSend, busy: sending }}
+          className="gg-touch h-12 w-12 items-center justify-center rounded-pill"
+          style={({ pressed }) => ({
+            backgroundColor: canSend ? colors.actionYellow : colors.surfaceVariant,
+            opacity: pressed ? 0.7 : 1,
+          })}
         >
-          <Send size={18} color={colors.accentOn} strokeWidth={2} aria-hidden />
+          {sending ? (
+            <ActivityIndicator color={colors.textSecondary} />
+          ) : (
+            <Send size={21} color={canSend ? colors.actionYellowOn : colors.textSecondary} strokeWidth={2} aria-hidden />
+          )}
         </Pressable>
       </View>
     </>

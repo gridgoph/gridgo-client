@@ -44,6 +44,7 @@ it("counts the answers towards the Founding Tester step and names no fixed vouch
   useSurvey.setState({ surveys: { ord_survey_1: card }, status: { ord_survey_1: "ready" } });
   await renderInSafeArea(<OrderSurveyScreen />);
 
-  expect(await screen.findByText("0 of 3 answered. 3 more to finish your Founding User survey step.")).toBeTruthy();
+  expect(await screen.findByText("0 of 3 answered")).toBeTruthy();
+  expect(screen.getByText("Founding User step. Complete all five to qualify for a voucher.")).toBeTruthy();
   expect(screen.queryByText(/voucher for the first three|₱15/)).toBeNull();
 });

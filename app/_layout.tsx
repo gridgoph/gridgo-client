@@ -38,7 +38,7 @@ import { PushExplainerSheet } from "@/components/PushExplainerSheet";
 import { SessionShell } from "@/components/SessionShell";
 import { TourOverlay } from "@/components/TourOverlay";
 import { ExpressGuideOverlay } from "@/components/ExpressGuideOverlay";
-import { colors, radius, type ThemeName, typography } from "@/constants/theme";
+import { colors, type ThemeName, typography } from "@/constants/theme";
 import { useAppFonts } from "@/hooks/useAppFonts";
 import { useAppUpdateCheck } from "@/hooks/useAppUpdateCheck";
 import { usePlayUpdateCheck } from "@/hooks/usePlayUpdateCheck";
@@ -63,6 +63,8 @@ import { useSession } from "@/store/session";
 import { requestInPath, useOrderResume } from "@/store/orderResume";
 // Side-effect: rehydrate persisted theme preference from AsyncStorage.
 import "@/store/theme";
+// Side-effect: iPhone text keeps its last line. Runs before the first Text is drawn.
+import "@/lib/iosTextSlack";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -125,6 +127,8 @@ function AppNavigation() {
   // the documents, privacy requests and sign-out stay open (`docs/LEGAL_API.md`).
   const legal = useLegalConsent((state) => legalGateFor(state, user?.id));
   const legalClear = legal === "clear";
+  // When the header bell has somewhere to go (HeaderNotificationBell).
+  const inboxOpen = isSignedIn && legalClear;
   const prioritiesReady = usePriorities((state) => state.loaded);
   const accountReadsReady = isSignedIn && legalClear && prioritiesReady;
 
@@ -227,7 +231,7 @@ function AppNavigation() {
             <Stack
               key={user?.id ?? "signed-out"}
               screenOptions={{
-                headerStyle: { backgroundColor: token.surface },
+                headerStyle: { backgroundColor: token.canvas },
                 headerTintColor: token.textPrimary,
                 headerTitleStyle: {
                   fontSize: typography.h3.fontSize,
@@ -253,7 +257,7 @@ function AppNavigation() {
                 it before there is an account, and the agreement screen opens
                 it while the rest of the app is closed.
               */}
-              <Stack.Screen name="legal/[versionId]" options={pushedScreenOptions("Legal")} />
+              <Stack.Screen name="legal/[versionId]" options={pushedScreenOptions("Legal", { inboxOpen })} />
 
               <Stack.Protected guard={!isSignedIn}>
                 {/*
@@ -269,15 +273,15 @@ function AppNavigation() {
                 />
                 <Stack.Screen
                   name="(auth)/login"
-                  options={pushedScreenOptions("Sign in")}
+                  options={pushedScreenOptions("Sign in", { inboxOpen })}
                 />
                 <Stack.Screen
                   name="(auth)/signup"
-                  options={pushedScreenOptions("Sign up")}
+                  options={pushedScreenOptions("Sign up", { inboxOpen })}
                 />
                 <Stack.Screen
                   name="(auth)/finish-sign-in"
-                  options={pushedScreenOptions("Finish signing in")}
+                  options={pushedScreenOptions("Finish signing in", { inboxOpen })}
                 />
               </Stack.Protected>
 
@@ -305,9 +309,9 @@ function AppNavigation() {
                 deleting the account must never wait behind a checkbox.
               */}
               <Stack.Protected guard={isSignedIn}>
-                <Stack.Screen name="legal/index" options={pushedScreenOptions("Legal & Privacy")} />
-                <Stack.Screen name="privacy/index" options={pushedScreenOptions("Your data")} />
-                <Stack.Screen name="privacy/request" options={pushedScreenOptions("Your data")} />
+                <Stack.Screen name="legal/index" options={pushedScreenOptions("Legal & Privacy", { inboxOpen })} />
+                <Stack.Screen name="privacy/index" options={pushedScreenOptions("Your data", { inboxOpen })} />
+                <Stack.Screen name="privacy/request" options={pushedScreenOptions("Your data", { inboxOpen })} />
                 {/*
                   Reached from Your data and from Danger zone on Your details.
                   It asks for the password (or an emailed code) before anything
@@ -315,7 +319,7 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="delete-account"
-                  options={pushedScreenOptions("Delete account")}
+                  options={pushedScreenOptions("Delete account", { inboxOpen })}
                 />
               </Stack.Protected>
 
@@ -354,13 +358,7 @@ function AppNavigation() {
                   name="request/[category]"
                   options={({ route }) => pushedScreenOptions(categoryHeaderTitle((route.params as { category?: unknown } | undefined)?.category))}
                 />
-                {/*
-                  Ranking quality, speed and distance. Reached once as the last
-                  rung of the landing ladder, and again from Settings — one
-                  screen either way, so the ranking a client edits is the same
-                  ranking they first set.
-                */}
-                <Stack.Screen name="priorities" options={pushedScreenOptions("Matching")} />
+                <Stack.Screen name="priorities" options={pushedScreenOptions("Printer priorities")} />
                 {/*
                   Where the job goes, asked before the match when the client put
                   distance first. Part of the same flow as the category screens,
@@ -368,7 +366,7 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="request/where"
-                  options={pushedScreenOptions("New request")}
+                  options={pushedScreenOptions("Delivery address")}
                 />
                 {/*
                   GRIDGO's match: the Top Pick and the other listings that can
@@ -390,7 +388,7 @@ function AppNavigation() {
         />
         <Stack.Screen
           name="request/when"
-          options={pushedScreenOptions("When you need it")}
+          options={pushedScreenOptions("Due date")}
         />
                 {/*
                   Delivery or pick-up, straight after the date and before the
@@ -398,7 +396,7 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="request/fulfilment"
-                  options={pushedScreenOptions("Delivery or pick-up")}
+                  options={pushedScreenOptions("Delivery method")}
                 />
                 {/*
                   Confirm or re-rank what this one job matches on — after the
@@ -437,8 +435,8 @@ function AppNavigation() {
                   about work already in flight, not one of the four places the
                   app lives. The band names the area; the screen names the desk.
                 */}
-                <Stack.Screen name="chat/index" options={pushedScreenOptions("Chat")} />
-                <Stack.Screen name="chat/[thread]" options={pushedScreenOptions("Chat")} />
+                <Stack.Screen name="chat/index" options={{ ...pushedScreenOptions("Chats"), headerRight: undefined }} />
+                <Stack.Screen name="chat/[thread]" options={{ ...pushedScreenOptions("Chats"), headerRight: undefined }} />
                 <Stack.Screen name="checkout" options={pushedScreenOptions("Checkout")} />
                 <Stack.Screen
                   name="express/index"
@@ -450,11 +448,11 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="express/group/new"
-                  options={{ ...pushedScreenOptions("Start a group", { bell: false }), ...expressHeaderOptions }}
+                  options={{ ...pushedScreenOptions("New group", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/group/join/[token]"
-                  options={{ ...pushedScreenOptions("Group invite", { bell: false }), ...expressHeaderOptions }}
+                  options={{ ...pushedScreenOptions("Join group", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/group/[id]"
@@ -462,11 +460,11 @@ function AppNavigation() {
                 />
                 <Stack.Screen
                   name="express/group/checkout"
-                  options={{ ...pushedScreenOptions("Group checkout", { bell: false }), ...expressHeaderOptions }}
+                  options={{ ...pushedScreenOptions("Checkout", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/order/[id]"
-                  options={{ ...pushedScreenOptions("Express order", { bell: false }), ...expressHeaderOptions }}
+                  options={{ ...pushedScreenOptions("Order", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen name="order/cash-repayment" options={pushedScreenOptions("Cash repayment")} />
                 <Stack.Screen name="order/[id]" options={pushedScreenOptions("Order")} />
@@ -481,7 +479,7 @@ function AppNavigation() {
                 {/* The delivery acknowledgement receipt, issued at the door (gridgo-rider#152). */}
                 <Stack.Screen
                   name="order/acknowledgement-receipt"
-                  options={pushedScreenOptions("Acknowledgement receipt")}
+                  options={pushedScreenOptions("Delivery receipt")}
                 />
                 {/*
                   Approving an order (gridgo-client#248): the record of what
@@ -501,14 +499,14 @@ function AppNavigation() {
                 {/* The client and their rider, during one delivery (#198). */}
                 <Stack.Screen
                   name="order/delivery-chat"
-                  options={pushedScreenOptions("Messages")}
+                  options={{ ...pushedScreenOptions("Messages"), headerRight: undefined }}
                 />
                 {/* The live tracker every order carries (83C6494A); the title names the order. */}
                 <Stack.Screen name="order/tracker" options={pushedScreenOptions("Order")} />
                 {/* The client and the print shop, through GRIDGO, while the order is made (#246). */}
                 <Stack.Screen
                   name="order/shop-chat"
-                  options={pushedScreenOptions("Messages")}
+                  options={{ ...pushedScreenOptions("Messages"), headerRight: undefined }}
                 />
                 {/*
                   Refunds are pushed screens, not sheets: the request carries
@@ -530,37 +528,21 @@ function AppNavigation() {
                   options={pushedScreenOptions("Change delivery pin")}
                 />
                 {/*
-                  Asking for a change to a proof is a real destination with a
-                  keyboard in it, so it gets the platform's own sheet: drag to
-                  dismiss, back gesture, keyboard avoidance and focus containment
-                  for free. `fitToContents` keeps it the height of its content.
-
-                  Except on iOS. iOS 26 floats a part-height form sheet: inset
-                  from the sides and short of the screen bottom, with a band of
-                  the screen behind it under the home indicator, and UIKit has
-                  no per-sheet way out. So iOS gets a transparent modal and the
+                  Asking for a change to a proof: a transparent modal, and the
                   screen draws its own surface down to the screen edge, the
                   home-indicator inset inside it, like `components/Sheet.tsx`.
+                  Neither platform's part-height form sheet holds up here:
+                  iOS 26 floats it short of the screen bottom, and on Android
+                  the keyboard opened with no form in view (rel731 A-41).
                 */}
                 <Stack.Screen
                   name="order/request-changes"
-                  options={
-                    Platform.OS === "ios"
-                      ? {
-                          presentation: "transparentModal",
-                          animation: "fade",
-                          headerShown: false,
-                          contentStyle: { backgroundColor: "transparent" },
-                        }
-                      : {
-                          presentation: "formSheet",
-                          headerShown: false,
-                          sheetAllowedDetents: "fitToContents",
-                          sheetGrabberVisible: true,
-                          sheetCornerRadius: radius.lg,
-                          contentStyle: { backgroundColor: token.surface },
-                        }
-                  }
+                  options={{
+                    presentation: "transparentModal",
+                    animation: "fade",
+                    headerShown: false,
+                    contentStyle: { backgroundColor: "transparent" },
+                  }}
                 />
                 {/*
                   Rating a finished job. It was a content-sized sheet like the
@@ -619,7 +601,7 @@ function AppNavigation() {
                 />
                 <Stack.Screen
                   name="saved-place"
-                  options={pushedScreenOptions("Saved Places")}
+                  options={pushedScreenOptions("Delivery address")}
                 />
                 {/* The artwork the client chose to keep (gridgo-client#334), from Account and the Artwork step. */}
                 <Stack.Screen name="my-files" options={pushedScreenOptions("My files")} />
@@ -664,11 +646,11 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="change-email"
-                  options={pushedScreenOptions("Email")}
+                  options={pushedScreenOptions("Change email")}
                 />
                 <Stack.Screen
                   name="change-password"
-                  options={pushedScreenOptions("Password")}
+                  options={pushedScreenOptions("Change password")}
                 />
                 {/*
                   Becoming an organization or business client, and handing an

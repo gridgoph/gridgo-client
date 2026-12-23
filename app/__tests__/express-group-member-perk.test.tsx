@@ -37,5 +37,5 @@ it("the host's member perk is one line with the use it takes", async () => {
   expect(await screen.findByText("Sample Guild member")).toBeTruthy();
   expect(screen.getByText("−₱4.00")).toBeTruthy();
   expect(screen.getByText(/Member perk 3 of 5 this term/)).toBeTruthy();
-  expect(screen.getByText("Pay for the group · ₱47.10")).toBeTruthy();
+  expect(screen.getByText("Review prints · ₱47.10")).toBeTruthy();
 });

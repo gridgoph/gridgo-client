@@ -1,3 +1,5 @@
+import { useThemeColors } from "@/hooks/useTheme";
+import { ChevronRight } from "lucide-react-native";
 import { usePendingRequests } from "@/hooks/usePendingRequests";
 import { RequestRow } from "@/components/orderFlow/RequestRow";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -75,6 +77,7 @@ import { useExpressGuide } from "@/store/expressGuide";
 import { useFoundingTester } from "@/store/foundingTester";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import { usePushPrompt } from "@/store/pushPrompt";
+import { usePriorities } from "@/store/priorities";
 import { useSession } from "@/store/session";
 import { usePlayOptin } from "@/store/playOptin";
 import { useTesterProgram } from "@/store/testerProgram";
@@ -83,7 +86,7 @@ import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 /**
  * Home is one phone screen with no scrolling (client#335): the mark, cart and
  * theme; a search that greets the client; Featured Prints; the five families
- * as one row of round buttons; and two tiles — the smart tile and Express
+ * as illustrated shortcuts; and two tiles — the smart tile and Express
  * (client#441; Reorder lives on Orders and in the "+" sheet).
  *
  * Featured Prints sizes its cards from the screen width. The page gap
@@ -409,7 +412,10 @@ export default function HomeScreen() {
   // How to order is the first-time walk now; the first-order tour starts by
   // itself only on a GRIDGO without it (Account still replays it).
   const guideUnavailable = useExpressGuide((s) => s.unavailable);
-  useTourAutoStart(!updating && orders !== null && orders.length === 0 && guideUnavailable);
+  // Give the client a chance to use the guide they just finished. The
+  // optional mission and tours remain available from Account.
+  const firstRankingSaved = usePriorities((s) => s.firstRankingSaved);
+  useTourAutoStart(!firstRankingSaved && !updating && orders !== null && orders.length === 0 && guideUnavailable);
 
   // The mission popup (client#441): once a launch, at most once a Manila day
   // (GRIDGO's `showPopup`), only while Home is up and nothing else is asking.
@@ -421,6 +427,7 @@ export default function HomeScreen() {
   const recoveringPick = usePickerResume((s) => s.recovered !== null);
   const popupDue =
     focused &&
+    !firstRankingSaved &&
     !recoveringPick &&
     !pushPromptOpen &&
     !updatePrompt &&
@@ -456,7 +463,7 @@ export default function HomeScreen() {
   const [promoTileHeight, setPromoTileHeight] = useState(0);
   const { width: windowWidth } = useWindowDimensions();
   const fontScale = useFontScale();
-  const stackBottomTiles = homeTilesStack(windowWidth, fontScale);
+  const stackBottomTiles = homeTilesStack(windowWidth, fontScale, promos);
   const bottomRowMinHeight = Math.max(smartTileHeight, reorderTileHeight, promos.length ? promoTileHeight : 0);
   const rotatingMinHeight = stackBottomTiles
     ? Math.max(reorderTileHeight, promos.length ? promoTileHeight : 0)
@@ -471,13 +478,14 @@ export default function HomeScreen() {
         nothing scrolls unless the phone is too small to hold it.
       */}
       <KeyboardAwareScrollView
+        overScrollMode="never"
         className="gg-screen"
         contentContainerStyle={{ flexGrow: 1 }}
         bottomOffset={KEYBOARD_CARET_GAP}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={KEYBOARD_DISMISS_MODE}
       >
-        <View className="gg-page flex-1 gap-3 pb-3 pt-2">
+        <View className="gg-page grow gap-3 pb-3 pt-2">
           <ScreenHeader>
             <GridgoLogo role={logoRoleForClientAccount(user?.accountType)} />
           </ScreenHeader>
@@ -552,7 +560,7 @@ export default function HomeScreen() {
               <HomeTesterSlot onOpenPlayOptin={() => router.push(PLAY_OPTIN_ROUTE)} />
 
               {/*
-                No curated prints: the block takes no room, and the circles and
+                Without curated prints, the categories and
                 tiles move up under the notice rather than leaving an empty band
                 between them (UX review C-01). The spare room goes to the foot.
               */}
@@ -603,6 +611,7 @@ export default function HomeScreen() {
                   reorder={
                     <GuideTarget step="home.express" className="grow">
                       <HomeExpressTile
+                        stacked={stackBottomTiles}
                         minHeight={rotatingMinHeight}
                         onIntrinsicHeight={setReorderTileHeight}
                         onPress={() => {
@@ -645,16 +654,18 @@ export default function HomeScreen() {
  */
 function MoreNeedYouRow({ count, first = false }: { count: number; first?: boolean }) {
   const router = useRouter();
+  const colors = useThemeColors();
   if (count <= 0) return null;
   return (
     <Pressable
       onPress={() => router.navigate({ pathname: "/(tabs)/orders", params: { filter: "needs_you", at: String(Date.now()) } })}
       accessibilityRole="button"
-      className={first ? "gg-touch justify-center px-4" : "gg-touch justify-center border-t border-outline-subtle px-4"}
+      className={first ? "gg-touch flex-row items-center px-4" : "gg-touch flex-row items-center border-t border-outline px-4"}
     >
-      <Text className="text-caption text-text-secondary">
+      <Text className="flex-1 text-body font-medium text-text-secondary">
         {count} more {count === 1 ? "job needs" : "jobs need"} you
       </Text>
+      <ChevronRight size={18} color={colors.textMuted} />
     </Pressable>
   );
 }

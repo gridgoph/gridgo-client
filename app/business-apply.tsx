@@ -9,7 +9,7 @@ import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
 import { businessApplication } from "@/lib/accountProfile";
 import { isApprovedOrganization, ORGANIZATIONS_ROUTE } from "@/lib/organization";
-import { useOwnOrganization } from "@/store/organization";
+import { ApplicationUnavailable, OfficerApplication } from "@/components/application/OfficerApplication";
 import { useSession } from "@/store/session";
 
 /**
@@ -24,14 +24,20 @@ import { useSession } from "@/store/session";
 export default function BusinessApplyScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const user = useSession((s) => s.user);
-  const organization = useOwnOrganization();
+  const loading = useSession((s) => s.loading);
+  const signingOut = useSession((s) => s.signingOut);
   const application = businessApplication(user);
   // Opening the form again from the pending card is a deliberate choice, so it
   // is held for this visit only.
-  const [correcting, setCorrecting] = useState(false);
+  const [editingCase, setEditingCase] = useState<string>();
+  const caseKey = `${user?.id}:${application?.id}:${application?.version}`;
+
+  if (!user || signingOut || (user.accountStatus && user.accountStatus !== "active") || application?.status === "suspended") {
+    return <ApplicationUnavailable loading={!user && loading} />;
+  }
 
   if (params.mode === "first_officer") {
-    return <ApplicationFlow mode="first_officer" organization={organization} onDone={() => router.back()} />;
+    return <OfficerApplication mode="first_officer" />;
   }
 
   // Live approval also ends an edit opened from the pending card.
@@ -39,17 +45,14 @@ export default function BusinessApplyScreen() {
     return <ApprovedApplication organization={isApprovedOrganization(user)} />;
   }
 
-  // A sent-back change of officer is corrected as the handover it was. This
-  // is where its notification lands, and it never names the organization anew.
-  if (application?.status === "rejected" && organization?.currentOfficer) {
-    return <ApplicationFlow mode="handover" organization={organization} onDone={() => router.back()} />;
+  if (application?.status === "pending" && editingCase !== caseKey) {
+    return <PendingApplication onCorrect={() => setEditingCase(caseKey)} />;
+  }
+  if (user.accountType === "organization" && (application?.status === "rejected" || application?.status === "pending")) {
+    return <OfficerApplication mode="correction" />;
   }
 
-  if (application?.status === "pending" && !correcting) {
-    return <PendingApplication onCorrect={() => setCorrecting(true)} />;
-  }
-
-  return <ApplicationFlow mode="apply" onDone={() => router.back()} />;
+  return <ApplicationFlow key={user.id} mode="apply" onDone={() => router.back()} />;
 }
 
 function ApprovedApplication({ organization }: { organization: boolean }) {
@@ -86,23 +89,17 @@ function PendingApplication({ onCorrect }: { onCorrect: () => void }) {
       <View className="gg-page gap-8 pb-16 pt-4">
         <View className="gap-3">
           <StatusChip tone="info" label="With Operations" icon="clock" />
-          <Text className="text-h1 text-text-primary" accessibilityRole="header">
+          <Text className="text-h2 text-text-primary" accessibilityRole="header">
             Application sent
           </Text>
-          <Text className="text-body-lg text-text-secondary">
-            Operations is checking your details and documents. You keep ordering as you do now
-            until they decide, and GRIDGO tells you in Notifications when they have.
-          </Text>
-        </View>
-        <View className="gg-card gap-2">
-          <Text className="text-body-lg font-medium text-text-primary">Need to fix something?</Text>
-          <Text className="text-body text-text-muted">
-            If Operations asked for a document, or you applied before documents were needed, open
-            the application again. What you sent is filled in, so change only what you need. It
-            replaces the one waiting.
+          <Text className="text-body text-text-secondary">
+            You can keep ordering. We’ll send an alert when Operations finishes the review.
           </Text>
         </View>
         <View className="gap-3">
+          <Text className="text-body text-text-secondary">
+            Need to update a document? Sending again replaces this application.
+          </Text>
           <PrimaryButton label="Back to account" onPress={() => router.back()} />
           <SecondaryButton label="Open the application" onPress={onCorrect} />
         </View>

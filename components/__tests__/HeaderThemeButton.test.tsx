@@ -1,30 +1,25 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Alert } from "react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import { HeaderThemeButton } from "@/components/HeaderThemeButton";
 import { useThemeStore } from "@/store/theme";
+import { renderScreen } from "@/test/renderScreen";
 
-describe("HeaderThemeButton", () => {
-  it.each(["system", "light", "dark"] as const)("applies the %s preference", async (preference) => {
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
-    try {
-      await act(async () => {
-        useThemeStore.getState().setPreference(preference === "dark" ? "light" : "dark");
-      });
-      await render(<HeaderThemeButton />);
-      await fireEvent.press(screen.getByRole("button", { name: "Choose theme" }));
+describe("Appearance", () => {
+  it.each(["System", "Light", "Dark"])("applies the %s preference", async (label) => {
+    useThemeStore.getState().setPreference(label === "Dark" ? "light" : "dark");
+    await renderScreen(<HeaderThemeButton />);
+    await fireEvent.press(screen.getByRole("button", { name: "Choose theme" }));
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    await fireEvent.press(screen.getByLabelText(label + " theme"));
+    expect(useThemeStore.getState().preference).toBe(label.toLowerCase());
+  });
 
-      expect(alert).toHaveBeenCalledTimes(1);
-      const [title, , buttons, options] = alert.mock.calls[0];
-      expect(title).toBe("Theme");
-      expect(options?.cancelable).toBe(true);
-      expect(buttons?.map((button) => button.text)).toEqual(["System", "Light", "Dark"]);
-      const choice = buttons?.find((button) => button.text?.toLowerCase() === preference);
-      expect(choice?.onPress).toBeDefined();
-      await act(async () => { choice?.onPress?.(); });
-      expect(useThemeStore.getState().preference).toBe(preference);
-    } finally {
-      alert.mockRestore();
-    }
+  it("shows the saved System choice and keeps it on dismissal", async () => {
+    useThemeStore.getState().setPreference("system");
+    await renderScreen(<HeaderThemeButton />);
+    await fireEvent.press(screen.getByLabelText("Choose theme"));
+    expect(screen.getByLabelText("System theme")).toBeChecked();
+    await fireEvent.press(screen.getByLabelText("Close"));
+    expect(useThemeStore.getState().preference).toBe("system");
   });
 });

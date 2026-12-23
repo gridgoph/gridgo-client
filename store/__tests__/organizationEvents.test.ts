@@ -76,7 +76,7 @@ it("says what came of a pack, and never claims a file it did not get", async () 
   api.eventPackRequest.mockResolvedValue({ url: "https://api.example/pack", headers: {} });
   save.mockResolvedValueOnce({ kind: "saved", message: "Downloaded sample-week-statement.pdf." });
   await store().pack(EVENT, "pdf");
-  expect(save).toHaveBeenCalledWith({ url: "https://api.example/pack", headers: {} }, "sample-week-statement.pdf", "application/pdf");
+  expect(save).toHaveBeenCalledWith({ url: "https://api.example/pack", headers: {} }, "sample-week-statement.pdf", "application/pdf", expect.any(Function));
   expect(store().packNotice).toEqual({ id: "ev_1", tone: "success", message: "Downloaded sample-week-statement.pdf." });
   save.mockResolvedValueOnce({ kind: "refused", status: 500, body: "" });
   await store().pack(EVENT, "csv");
@@ -87,7 +87,103 @@ it("says what came of a pack, and never claims a file it did not get", async () 
   expect(store().packing).toBeNull();
 });
 
+it("discards an event file and its notice on a session change", async () => {
+  api.eventPackRequest.mockResolvedValue({ url: "https://api.example/pack", headers: {} });
+  save.mockImplementationOnce(async () => {
+    useSession.setState({ user: null });
+    return { kind: "saved", message: "Old download" };
+  });
+  await store().pack(EVENT, "pdf");
+  expect(save.mock.calls[0][3]()).toBe(false);
+  expect(store()).toMatchObject({ packing: null, packNotice: null });
+});
+
 it("names the file for the event", () => {
   expect(packFileName("Sample Week 2026!", "csv")).toBe("sample-week-2026-statement.csv");
   expect(packFileName("節", "pdf")).toBe("event-statement.pdf");
+});
+
+it("keeps a deleted event closed when an earlier read arrives", async () => {
+  store().startForm(EVENT);
+  let finish!: (event: typeof EVENT) => void;
+  api.getOrganizationEvent.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const reading = store().open(EVENT.id);
+  api.deleteOrganizationEvent.mockResolvedValueOnce(undefined);
+  expect(await store().remove()).toBe(true);
+  finish(EVENT);
+  await reading;
+  expect(store().event).toBeNull();
+});
+
+it("does not overwrite a different event opened during a save", async () => {
+  store().startForm(EVENT);
+  let finish!: (event: typeof EVENT) => void;
+  api.updateOrganizationEvent.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const saving = store().save();
+  const other = { ...EVENT, id: "other", name: "Different event" };
+  store().startForm(other);
+  finish(EVENT);
+  expect(await saving).toBeNull();
+  expect(store()).toMatchObject({ event: other, name: other.name, saving: false });
+});
+
+it("does not restore a previous officer's deletion error after an account change", async () => {
+  store().startForm(EVENT);
+  api.deleteOrganizationEvent.mockRejectedValueOnce(refused(409, { error: "organization_event_stale" }));
+  api.getOrganizationEvent.mockImplementationOnce(async () => {
+    useSession.setState({ user: null });
+    return EVENT;
+  });
+  expect(await store().remove()).toBe(false);
+  expect(store()).toMatchObject({ event: null, deleteError: null });
+});
+
+it("never turns an edit into a new event after a stale response and deletion", async () => {
+  store().startForm(EVENT);
+  api.updateOrganizationEvent.mockRejectedValueOnce(refused(409, { error: "organization_event_stale" }));
+  api.getOrganizationEvent.mockRejectedValueOnce(refused(404, { error: "organization_event_not_found" }));
+  expect(await store().save()).toBeNull();
+  expect(store().event).toBeNull();
+  api.createOrganizationEvent.mockResolvedValueOnce(EVENT);
+  expect(await store().save()).toBeNull();
+  expect(api.createOrganizationEvent).not.toHaveBeenCalled();
+});
+
+it("removes only the unavailable order and respects earlier conflicts on the next save", async () => {
+  store().startForm(null);
+  store().setName("Workshop");
+  for (const id of ["missing", "taken", "ok"]) store().togglePicked(id);
+  api.createOrganizationEvent
+    .mockRejectedValueOnce(refused(409, { error: "event_order_already_recorded", orderIds: ["taken"] }))
+    .mockRejectedValueOnce(refused(404, { error: "event_order_not_found", orderId: "missing" }))
+    .mockResolvedValueOnce(EVENT);
+  expect(await store().save()).toBeNull();
+  expect(await store().save()).toBeNull();
+  store().togglePicked("taken");
+  expect(store().picked).toEqual(["ok"]);
+  expect(await store().save()).toBe(EVENT.id);
+  expect(api.createOrganizationEvent).toHaveBeenLastCalledWith("Workshop", ["ok"]);
+});
+
+it("prevents adding a 201st order while still allowing a replacement", () => {
+  store().startForm(null);
+  for (let i = 0; i <= 200; i++) store().togglePicked(String(i));
+  expect(store().picked).toHaveLength(200);
+  store().togglePicked("0");
+  store().togglePicked("200");
+  expect(store().picked).toContain("200");
+  expect(store().picked).toHaveLength(200);
+});
+
+it("recovers an edit when the latest version was temporarily unavailable", async () => {
+  store().startForm(EVENT);
+  api.updateOrganizationEvent.mockRejectedValue(refused(409, { error: "organization_event_stale" }));
+  api.getOrganizationEvent.mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ ...EVENT, version: 3, name: "Updated" });
+  expect(await store().save()).toBeNull();
+  expect(store().saving).toBe(false);
+  expect(store().saveError).toMatch(/Could not refresh/);
+  expect(await store().save()).toBeNull();
+  expect(store()).toMatchObject({ saving: false, name: "Updated", event: { version: 3 } });
+  expect(api.createOrganizationEvent).not.toHaveBeenCalled();
 });

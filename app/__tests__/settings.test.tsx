@@ -34,27 +34,32 @@ describe("SettingsScreen", () => {
     useThemeStore.setState({ preference: "system", hydrated: true });
   });
 
-  it("hosts theme chips and opens onboarding with returnTo=settings", async () => {
+  it("opens onboarding with returnTo=settings", async () => {
     await renderInSafeArea(<SettingsScreen />);
 
-    expect(screen.getByText("Theme")).toBeTruthy();
-    expect(screen.getByText("System")).toBeTruthy();
-    expect(screen.getByText("Light")).toBeTruthy();
-    expect(screen.getByText("Dark")).toBeTruthy();
-    expect(screen.getByText("View onboarding")).toBeTruthy();
+    expect(screen.getByLabelText("Appearance")).toBeTruthy();
+    expect(screen.getByText("Replay introduction")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("View onboarding"));
+    await fireEvent.press(screen.getByText("Replay introduction"));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/onboarding",
       params: { returnTo: "settings" },
     });
   });
 
+  it("shows the same appearance choices with System selected", async () => {
+    await renderInSafeArea(<SettingsScreen />);
+    await fireEvent.press(screen.getByLabelText("Appearance"));
+    expect(screen.getByLabelText("System theme")).toBeChecked();
+    expect(screen.getByLabelText("Light theme")).toBeTruthy();
+    expect(screen.getByLabelText("Dark theme")).toBeTruthy();
+  });
+
   it("opens What's new from its own row", async () => {
     await renderInSafeArea(<SettingsScreen />);
 
     expect(screen.getByText("Release notes for every version")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("What's new"));
+    await fireEvent.press(screen.getByLabelText("What's new"));
     expect(mockPush).toHaveBeenCalledWith("/whats-new");
   });
 });

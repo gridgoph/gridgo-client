@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import SampleBatchScreen from "@/app/samples/[id]";
 import { renderScreen } from "@/test/renderScreen";
@@ -54,4 +54,20 @@ it("approves with the tick and the stored photo", async () => {
 
   await waitFor(() => expect(api.approveSampleBatch).toHaveBeenCalledWith("sbd_1", { samplePhotoFileId: "file_photo" }));
   await waitFor(() => expect(useSampleBatches.getState().byId.sbd_1?.status).toBe("approved"));
+});
+
+it("requires fresh consent when the selected sample photo changes", async () => {
+  api.getSampleBatch.mockResolvedValue(sampleBatch({ sampleOrderState: "delivered" }));
+  await renderScreen(<SampleBatchScreen />);
+  await fireEvent.press(await screen.findByRole("checkbox"));
+  expect(screen.getByRole("button", { name: "Approve the sample" })).toBeEnabled();
+  await act(() => {
+    useApproval.setState({
+      samplePhotos: {
+        "sample-batch:sbd_1": { phase: "stored", fileName: "other.jpg", localUri: "file:///other.jpg", fileId: "other", error: null },
+      },
+    });
+  });
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Approve the sample" })).toBeDisabled();
 });

@@ -10,6 +10,27 @@ const paid = (over: Partial<AcknowledgementReceiptPayment> = {}): Acknowledgemen
 const cash = paid({ type: "cash", method: "cash", reference: null, amountReceivedMinor: 10350, changeMinor: 0 });
 const order = (over: object): Order => ({ state: "payment_authorized", fulfillmentMode: "pickup", balanceMinor: 0, ...over }) as Order;
 
+describe("a regular order with installment data and no payment summary", () => {
+  it.each([
+    ["pending_confirmation", "not_required", "Payment being checked"],
+    ["pending_confirmation", "not_submitted", "Downpayment being checked"],
+    ["confirmed", "not_required", "Paid in full"],
+    ["confirmed", "not_submitted", "Downpayment confirmed"],
+    ["confirmed", "pending_confirmation", "Balance being checked"],
+    ["confirmed", "confirmed", "Paid in full"],
+    ["rejected", "not_submitted", "Payment not confirmed"],
+  ])("reads initial %s and final %s as %s", (initial, final, label) => {
+    expect(orderPaymentLabel(order({
+      balanceMinor: final === "not_required" ? 0 : 500,
+      payments: { initial: { status: initial, amountMinor: 1500 }, final_online: { status: final } },
+    }))).toBe(label);
+  });
+  it("makes no payment claim from a legacy fulfillment state alone", () => {
+    expect(orderPaymentLabel(order({}))).toBe("");
+    expect(orderPaymentLabel(order({ state: "initial_payment_review" }))).toBe("Payment being checked");
+  });
+});
+
 describe("what the acknowledgement receipt says was paid", () => {
   const online = { listed: "what you paid at checkout", closing: "Paid at checkout. There is nothing to pay the rider." };
 

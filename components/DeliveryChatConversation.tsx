@@ -1,12 +1,13 @@
 import { useCallback, useContext, useRef, useState } from "react";
-import { useFocusEffect } from "expo-router";
+import { Stack, useFocusEffect } from "expo-router";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { ScrollView, Text, View } from "react-native";
-import { Bike, ImagePlus, Lock } from "lucide-react-native";
+import { ImagePlus, Lock } from "lucide-react-native";
 
+import { ChatTitle } from "@/components/ChatTitle";
 import { ChatPhoto } from "@/components/ChatPhoto";
-import { EmptyState } from "@/components/EmptyState";
+import { ChatIntro, OrderChatState } from "@/components/OrderChatState";
 import { ErrorState } from "@/components/ErrorState";
 import { OrderChatBubble } from "@/components/OrderChatBubble";
 import { OrderChatComposer } from "@/components/OrderChatComposer";
@@ -18,8 +19,7 @@ import { useChatTranscriptEnd } from "@/hooks/useChatTranscriptEnd";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { forgetUploads, uploadAll } from "@/lib/upload/batch";
-import { addChatPhotos } from "@/lib/chatImages";
+import { useChatDraft } from "@/hooks/useChatDraft";
 import {
   DELIVERY_CHAT_IMAGE_PURPOSE,
   DELIVERY_CHAT_POLL_MS,
@@ -32,12 +32,11 @@ import {
   type DeliveryChatSummary,
   type DeliveryChatUnavailable,
 } from "@/lib/deliveryChat";
-import { getDocumentPickerNative } from "@/lib/nativeModules";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
 
 const EMPTY_TITLE = "No messages yet";
 const EMPTY_BODY =
-  "Tell your rider anything that helps them find you: a gate code, a landmark, a photo of your gate, or who will receive it.";
+  "Share a landmark or a photo of your gate to help your rider find you.";
 
 /**
  * The client's side of one delivery's conversation with its rider.
@@ -63,10 +62,8 @@ export function DeliveryChatConversation({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState<DeliveryChatUnavailable | null>(null);
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const [pending, setPending] = useState<api.UploadAsset[]>([]);
+  const { draft, setDraft, pending, clearPending, sending, sendError, attach, send } =
+    useChatDraft(DELIVERY_CHAT_IMAGE_PURPOSE);
 
   const load = useCallback(async () => {
     const current = ++sequence.current;
@@ -114,91 +111,44 @@ export function DeliveryChatConversation({
     }, [foreground, load]),
   );
 
-  const pickPhoto = useCallback(async () => {
-    const picker = getDocumentPickerNative();
-    if (!picker) {
-      setSendError("This build cannot pick a photo. Install the latest GRIDGO app to send one.");
-      return;
-    }
-    const picked = await picker.getDocumentAsync({
-      type: ["image/jpeg", "image/png", "image/webp"],
-      copyToCacheDirectory: true,
-      multiple: true,
-    });
-    if (picked.canceled || !picked.assets?.length) return;
-    const added = addChatPhotos(pending, picked.assets, (asset) => asset);
-    if (!added.ok) {
-      setSendError(added.error);
-      return;
-    }
-    setSendError(null);
-    setPending(added.pending);
-  }, [pending]);
-
-  const send = useCallback(async () => {
-    const body = draft.trim();
-    if ((!body && !pending.length) || sending) return;
-    setSending(true);
-    setSendError(null);
-    try {
-      // Two at a time; a photo already stored is not sent again on a retry.
-      const fileIds = await uploadAll(pending, DELIVERY_CHAT_IMAGE_PURPOSE);
+  function sendMessage() {
+    void send(async (body, fileIds) => {
       const posted = fileIds.length
         ? await api.sendDeliveryMessage(orderId, body, { attachmentFileIds: fileIds })
         : await api.sendDeliveryMessage(orderId, body);
-      forgetUploads(pending, DELIVERY_CHAT_IMAGE_PURPOSE);
-      setDraft("");
-      setPending([]);
       setChat(posted.chat);
       setMessages((current) =>
         current.some((row) => row.id === posted.message.id) ? current : [...current, posted.message],
       );
       jumpToEnd();
-    } catch (err) {
-      setSendError(deliverySendError(err));
-      // A refusal can mean the delivery just finished; re-read to say so.
+    }, (err) => {
+      // A refusal can mean the chat just closed.
       void load();
-    } finally {
-      setSending(false);
-    }
-  }, [draft, jumpToEnd, load, orderId, pending, sending]);
+      return deliverySendError(err);
+    });
+  }
 
   const open = chat?.status === "open";
 
   if (unavailable) {
-    return (
-      <Screen edges={["bottom"]}>
-        <View className="gg-page pt-6">
-          <EmptyState
-            title={unavailable.title}
-            body={unavailable.body}
-            actionLabel="Back to the order"
-            onAction={onOpenOrder}
-          />
-        </View>
-      </Screen>
-    );
+    return <OrderChatState peer="rider" {...unavailable} onOpenOrder={onOpenOrder} />;
   }
 
   return (
     <Screen edges={["bottom"]}>
+      <Stack.Screen
+        options={{
+          headerTitle: () => (
+            <ChatTitle
+              icon="track"
+              name="Your rider"
+              status={open ? "On this delivery now" : chat ? "Delivered" : undefined}
+            />
+          ),
+        }}
+      />
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={{ flex: 1 }}>
-        <View className="gg-page flex-1 gap-3 pb-3 pt-4">
-          <View className="flex-row items-center gap-3">
-            <View
-              className="h-11 w-11 items-center justify-center rounded-pill"
-              style={{ backgroundColor: colors.surfaceVariant }}
-            >
-              <Bike size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            </View>
-            <View className="min-w-0 flex-1">
-              <Text className="text-h3 text-text-primary">Your rider</Text>
-              <Text className="text-caption text-text-muted">
-                {open ? "On this delivery now" : chat ? "Delivered" : " "}
-              </Text>
-            </View>
-          </View>
-
+        <View className="gg-page flex-1 gap-3 pb-2 pt-1">
           {chat ? (
             <View
               className="flex-row items-start gap-2 rounded-field px-3 py-2"
@@ -225,7 +175,7 @@ export function DeliveryChatConversation({
               ref={listRef}
               testID="delivery-chat-transcript"
               className="flex-1"
-              contentContainerClassName="grow justify-end gap-3 pb-2"
+              contentContainerClassName={messages.length ? "grow justify-end gap-3 pb-2" : "grow justify-center gap-3 pb-2"}
               keyboardShouldPersistTaps="handled"
               onScroll={trackEnd}
               scrollEventThrottle={32}
@@ -238,7 +188,7 @@ export function DeliveryChatConversation({
                   <SkeletonBlock className="h-10 w-1/2 self-end rounded-card" />
                 </View>
               ) : messages.length === 0 ? (
-                <EmptyState
+                <ChatIntro
                   title={EMPTY_TITLE}
                   body={open ? EMPTY_BODY : "Nobody wrote during this delivery."}
                 />
@@ -268,8 +218,8 @@ export function DeliveryChatConversation({
             <OrderChatComposer
               draft={draft}
               onChangeDraft={setDraft}
-              onSend={() => void send()}
-              onAttach={() => void pickPhoto()}
+              onSend={sendMessage}
+              onAttach={() => void attach()}
               sending={sending}
               maxLength={DELIVERY_MESSAGE_MAX}
               placeholder="Write to your rider"
@@ -283,10 +233,11 @@ export function DeliveryChatConversation({
                     ? pending[0].name
                     : `${pending.length} photos ready to send`
               }
+              pendingPhotos={pending}
               clearPendingLabel={pending.length === 1 ? "Remove the photo" : "Remove the photos"}
-              onClearPending={() => setPending([])}
+              onClearPending={clearPending}
               pendingNote={
-                <WhyWeAsk>Your rider and GRIDGO Operations see these photos, to help with this delivery.</WhyWeAsk>
+                <WhyWeAsk>Only you and your rider can view these photos.</WhyWeAsk>
               }
             />
           ) : chat ? (

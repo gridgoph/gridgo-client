@@ -1,12 +1,11 @@
 import Constants from "expo-constants";
-import { CloudOff } from "lucide-react-native";
 import { useEffect, useMemo } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { ReleaseTimeline } from "@/components/ReleaseTimeline";
 import { Screen } from "@/components/Screen";
 import { SkeletonList } from "@/components/Skeleton";
-import { useThemeColors } from "@/hooks/useTheme";
+import { Pressable } from "@/components/Pressable";
 import {
   mergeHistory,
   readBundledHistory,
@@ -24,20 +23,18 @@ import { useWhatsNewHistory } from "@/store/whatsNewHistory";
  * at this version. See `lib/whatsNewHistory.ts`.
  */
 export default function WhatsNewScreen() {
-  const colors = useThemeColors();
   const status = useWhatsNewHistory((s) => s.status);
   const online = useWhatsNewHistory((s) => s.online);
   const load = useWhatsNewHistory((s) => s.load);
   // Only a CI build has a version worth marking on the timeline.
   const installed = useAppUpdate((s) => s.installed);
   const installedVersion = installed?.versionName ?? null;
-  const shownVersion = installedVersion ?? Constants.expoConfig?.version ?? null;
 
   const bundled = useMemo(
     () => readBundledHistory(Constants.expoConfig?.extra?.whatsNewHistory),
     [],
   );
-  const releases = mergeHistory(bundled, online);
+  const releases = useMemo(() => mergeHistory(bundled, online), [bundled, online]);
 
   useEffect(() => {
     void load();
@@ -51,36 +48,40 @@ export default function WhatsNewScreen() {
         : null;
 
   return (
-    /* Bottom only — the stack header above has already cleared the status bar. */
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen">
-        <View className="gg-page gap-4 pb-12 pt-4">
-          <Text className="text-body text-text-secondary">
-            {WHATS_NEW_HISTORY_COPY.intro(shownVersion)}
-          </Text>
-
-          {note ? (
-            <View
-              accessible
-              accessibilityRole="text"
-              className="gg-panel flex-row items-start gap-3"
-            >
-              <CloudOff size={18} color={colors.textSecondary} aria-hidden />
-              <Text className="flex-1 text-body text-text-secondary">{note}</Text>
-            </View>
-          ) : null}
-
-          {releases.length > 0 ? (
-            <ReleaseTimeline releases={releases} installedVersion={installedVersion} />
-          ) : status === "loading" || status === "idle" ? (
-            <SkeletonList count={3} />
-          ) : (
-            <View className="gg-card">
-              <Text className="text-body text-text-secondary">{WHATS_NEW_HISTORY_COPY.empty}</Text>
-            </View>
-          )}
-        </View>
-      </ScrollView>
+      <ReleaseTimeline
+        releases={releases}
+        installedVersion={installedVersion}
+        header={note || installedVersion ? (
+          <View className="gap-2 pt-2">
+            {installedVersion ? (
+              <Text className="text-caption text-text-secondary">
+                {WHATS_NEW_HISTORY_COPY.intro(installedVersion)}
+              </Text>
+            ) : null}
+            {note ? (
+              <View className="flex-row flex-wrap items-center gap-x-2">
+                <Text accessibilityLiveRegion="polite" className="min-w-32 flex-1 text-body text-text-secondary">
+                  {note}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  className="gg-touch justify-center px-2"
+                  onPress={() => void load()}
+                  style={({ pressed }) => pressed ? { opacity: 0.7 } : undefined}
+                >
+                  <Text className="text-body font-bold text-text-primary">Try again</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        empty={status === "loading" || status === "idle" ? (
+          <SkeletonList count={3} />
+        ) : (
+          <Text className="py-4 text-body text-text-secondary">{WHATS_NEW_HISTORY_COPY.empty}</Text>
+        )}
+      />
     </Screen>
   );
 }

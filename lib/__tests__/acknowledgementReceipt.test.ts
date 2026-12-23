@@ -65,12 +65,12 @@ describe("which orders have a receipt", () => {
 
   it("says plainly why there is none, and never promises a backfill", () => {
     expect(receiptAbsence({ fulfillmentMode: "delivery", state: "completed" }).body).toBe(
-      "This order was delivered before GRIDGO started issuing acknowledgement receipts, so it does not have one. Your order receipt from checkout still lists what you paid.",
+      "Your original order receipt is still available.",
     );
-    expect(receiptAbsence({ fulfillmentMode: "pickup", state: "completed" }).title).toBe("No acknowledgement receipt for pick-up");
+    expect(receiptAbsence({ fulfillmentMode: "pickup", state: "completed" }).title).toBe("Pickup order");
     expect(receiptAbsence({ fulfillmentMode: "delivery", state: "out_for_delivery" }).title).toBe("Not issued yet");
     expect(receiptAbsence({ fulfillmentMode: "delivery", state: "production" }).body).toMatch(/reaches your door/);
-    expect(receiptAbsence({ fulfillmentMode: "delivery", state: "cancelled" }).title).toBe("No acknowledgement receipt");
+    expect(receiptAbsence({ fulfillmentMode: "delivery", state: "cancelled" }).title).toBe("Order cancelled");
   });
 });
 

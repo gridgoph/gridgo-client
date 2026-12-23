@@ -49,6 +49,27 @@ it("asks whether the client will be at the pin, with the one change on offer", a
   expect(screen.getByText("You can change this pin once, until a rider is assigned.")).toBeTruthy();
 });
 
+it("keeps the production pin readable without offering unsupported cash actions", async () => {
+  const cashOrder: api.Order = {
+    ...order(basePin),
+    state: "production",
+    cash: { method: "cash", version: 1, status: "due" },
+  };
+  await render(<DeliveryPinCard order={cashOrder} {...props} />);
+  expect(screen.getByText(point.label)).toBeTruthy();
+  expect(screen.queryByText("Yes, I'll be here")).toBeNull();
+  expect(screen.queryByText("Change pin")).toBeNull();
+  expect(screen.queryByText("Notes and receiver")).toBeNull();
+  expect(screen.queryByText(/A rider is assigned/)).toBeNull();
+});
+
+it("respects a closed confirmation window on a non-cash delivery", async () => {
+  const closed = order({ ...basePin, canConfirm: false, canChange: false });
+  await render(<DeliveryPinCard order={{ ...closed, state: "delivered" }} {...props} />);
+  expect(screen.getByText(point.label)).toBeTruthy();
+  expect(screen.queryByText("Yes, I'll be here")).toBeNull();
+});
+
 it("offers no change once a rider is assigned, but still takes the confirmation", async () => {
   await render(<DeliveryPinCard order={order({ ...basePin, canChange: false })} {...props} />);
   expect(screen.getByText("Yes, I'll be here")).toBeTruthy();
@@ -79,7 +100,9 @@ it("draws a dearer change as a proposal beside the pin in use", async () => {
 it("names who will be there once someone else receives it", async () => {
   const confirmed = { ...basePin, status: "confirmed", confirmedAt: "2026-10-15T03:00:00.000Z", receiverName: "Maria Santos" };
   await render(<DeliveryPinCard order={order(confirmed)} {...props} />);
-  expect(screen.getByText(/^You confirmed Maria Santos will be here/)).toBeTruthy();
+  expect(screen.getByText("Receiver confirmed")).toBeTruthy();
+  expect(screen.queryByText("You'll be there")).toBeNull();
+  expect(screen.getByText(/^Confirmed /)).toBeTruthy();
   expect(screen.getByText("Maria Santos receives it")).toBeTruthy();
 });
 
@@ -106,7 +129,7 @@ it("shows a used change honestly", async () => {
     },
   };
   await render(<DeliveryPinCard order={order(used)} {...props} />);
-  expect(screen.getByText("You'll be there")).toBeTruthy();
+  expect(screen.getByText("Receiver confirmed")).toBeTruthy();
   expect(screen.getByText("Alex receives it")).toBeTruthy();
   expect(screen.getByText("Blue gate")).toBeTruthy();
   expect(screen.getByText("You have used your one pin change.")).toBeTruthy();
@@ -122,4 +145,27 @@ it("confirms presence at the pin in use with the current version", async () => {
   await fireEvent.press(screen.getByText("Yes, I'll be here"));
   await waitFor(() => expect(props.onUpdated).toHaveBeenCalledWith(saved));
   expect(api.confirmDeliveryPin).toHaveBeenCalledWith("ord_1", { expectedVersion: 3 }, "key-1");
+});
+
+it("reveals the map on request and allows dismissing it without a confirmation", async () => {
+  await render(<DeliveryPinCard order={order(basePin)} {...props} />);
+  await fireEvent.press(screen.getByLabelText("Show map"));
+  expect(screen.getByRole("button", { name: "Hide map", expanded: true })).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Hide map"));
+  expect(screen.getByRole("button", { name: "Show map", expanded: false })).toBeTruthy();
+  expect(api.confirmDeliveryPin).not.toHaveBeenCalled();
+});
+
+it("lets the client discard a receiver draft, without confirming attendance or losing a pin change", async () => {
+  await render(<DeliveryPinCard order={order(basePin)} {...props} />);
+  await fireEvent.press(screen.getByText("Notes and receiver"));
+  await fireEvent.press(screen.getByLabelText("Someone else will receive it"));
+  expect(screen.getByText("Confirm receiver")).toBeTruthy();
+  expect(screen.queryByText("You receive it")).toBeNull();
+  expect(screen.queryByText("Will you be at this pin?")).toBeNull();
+  expect(screen.queryByText("Yes, I'll be here")).toBeNull();
+  await fireEvent.press(screen.getByText("Cancel"));
+  expect(screen.getByText("Yes, I'll be here")).toBeTruthy();
+  expect(screen.getByText("Change pin")).toBeTruthy();
+  expect(api.confirmDeliveryPin).not.toHaveBeenCalled();
 });

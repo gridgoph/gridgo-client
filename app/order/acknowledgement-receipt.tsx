@@ -1,15 +1,14 @@
 import { useCallback, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Info } from "lucide-react-native";
 
-import { ErrorState } from "@/components/ErrorState";
+import { OrderDocumentState } from "@/components/OrderDocumentState";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
-import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonLine, SkeletonList } from "@/components/Skeleton";
 import { SpecRow } from "@/components/SpecRow";
-import { StatusChip } from "@/components/StatusChip";
+import { useSession } from "@/store/session";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
@@ -47,28 +46,35 @@ type Read =
  * receipt, and GRIDGO's note saying so is always drawn as sent.
  */
 export default function AcknowledgementReceiptScreen() {
-  const { orderId } = useLocalSearchParams<{ orderId: string }>();
-  const router = useRouter();
+  const { orderId } = useLocalSearchParams<{ orderId?: string }>();
+  const owner = useSession((state) => state.user?.id);
+  if (!orderId) {
+    return <OrderDocumentState title="Incomplete receipt link" body="Open the order to see its delivery receipt." />;
+  }
+  return <DeliveryReceipt key={JSON.stringify([owner, orderId])} orderId={orderId} />;
+}
+
+function DeliveryReceipt({ orderId }: { orderId: string }) {
+  const savingPDF = useRef(false);
   const [read, setRead] = useState<Read>({ kind: "loading" });
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const sequence = useRef(0);
 
   const load = useCallback(async () => {
-    if (!orderId) return;
     const at = ++sequence.current;
     try {
       // The order says why a receipt is missing and which shop group this is.
       // A failed order read costs only that, never a receipt GRIDGO sent.
       const [receipt, order] = await Promise.all([
         api.getAcknowledgementReceipt(orderId),
-        api.getOrder(orderId).catch((error: unknown) => error),
+        api.getOrder(orderId).then((value) => ({ value }), (error: unknown) => ({ error })),
       ]);
       if (at !== sequence.current) return;
-      const current = order instanceof Error || !order ? null : (order as api.Order);
+      const current = "value" in order ? order.value : null;
       if (receipt) setRead({ kind: "issued", receipt, order: current });
       else if (current) setRead({ kind: "absent", order: current });
-      else setRead({ kind: "error", error: order });
+      else setRead({ kind: "error", error: "error" in order ? order.error : null });
     } catch (error) {
       if (at !== sequence.current) return;
       setRead({ kind: "error", error });
@@ -86,18 +92,9 @@ export default function AcknowledgementReceiptScreen() {
   // Issued at the door: GRIDGO's order and inbox events land it here unasked.
   useLiveRefresh(["orders", "notifications"], load, { refreshOnFocus: false });
 
-  const openOrder = () => {
-    if (!orderId) return;
-    router.push({ pathname: "/order/[id]", params: { id: orderId } });
-  };
-  const openSummary = () => {
-    if (!orderId) return;
-    router.push({ pathname: "/order/receipt", params: { orderId } });
-  };
-
   if (read.kind === "loading") {
     return (
-      <Screen edges={["bottom"]}>
+      <Screen edges={["left", "right", "bottom"]}>
         <View className="gg-page gap-4 pt-4">
           <SkeletonLine width="w-3/5" height="h-7" />
           <SkeletonLine width="w-4/5" />
@@ -108,41 +105,29 @@ export default function AcknowledgementReceiptScreen() {
   }
 
   if (read.kind === "error") {
-    const failure = receiptReadError(read.error);
+    const missing = read.error instanceof api.ApiError && read.error.status === 404;
+    const forbidden = read.error instanceof api.ApiError && read.error.status === 403;
     return (
-      <Screen edges={["bottom"]}>
-        <View className="gg-page gap-3 pt-4">
-          <ErrorState label={failure.title} body={failure.body} onRetry={() => void load()} />
-          {orderId ? <SecondaryButton label="View this order" onPress={openOrder} /> : null}
-        </View>
-      </Screen>
+      <OrderDocumentState
+        orderId={missing || forbidden ? undefined : orderId}
+        {...receiptReadError(read.error)}
+        onRetry={missing ? undefined : () => {
+          setRead({ kind: "loading" });
+          void load();
+        }}
+      />
     );
   }
 
   if (read.kind === "absent") {
-    const absence = receiptAbsence(read.order);
     const stage = receiptStage(read.order);
-    const waiting = stage === "at_door" || stage === "before_door";
     return (
-      <Screen edges={["bottom"]}>
-        <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-4 pb-8 pt-4">
-          <Text className="text-h2 text-text-primary" accessibilityRole="header">
-            {ACK_RECEIPT_TITLE}
-          </Text>
-          <View className="gg-card gap-3">
-            <StatusChip
-              tone={waiting ? "info" : "neutral"}
-              icon={waiting ? "clock" : "circle-x"}
-              label={absence.title}
-            />
-            <Text className="text-body text-text-primary">{absence.body}</Text>
-          </View>
-          {stage === "pickup" || stage === "delivered" ? (
-            <SecondaryButton label="View order receipt" onPress={openSummary} />
-          ) : null}
-          <SecondaryButton label="View this order" onPress={openOrder} />
-        </ScrollView>
-      </Screen>
+      <OrderDocumentState
+        orderId={orderId}
+        {...receiptAbsence(read.order)}
+        waiting={stage === "at_door" || stage === "before_door"}
+        showReceipt={stage === "pickup" || stage === "delivered"}
+      />
     );
   }
 
@@ -152,14 +137,23 @@ export default function AcknowledgementReceiptScreen() {
   const signing = receiptSigningWords(receipt, order);
 
   const download = async () => {
+    if (savingPDF.current) return;
+    savingPDF.current = true;
     setSaving(true);
-    const result = await downloadAcknowledgementReceipt(receipt);
-    setNote(result.message ? { ok: result.ok, text: result.message } : null);
-    setSaving(false);
+    setNote(null);
+    try {
+      const result = await downloadAcknowledgementReceipt(receipt);
+      setNote(result.message ? { ok: result.ok, text: result.message } : null);
+    } catch {
+      setNote({ ok: false, text: "Couldn’t save the PDF. Try again." });
+    } finally {
+      savingPDF.current = false;
+      setSaving(false);
+    }
   };
 
   return (
-    <Screen edges={["bottom"]}>
+    <Screen edges={["left", "right", "bottom"]}>
       <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-6 pb-8 pt-4">
         <View className="gap-2">
           {group ? <Text className="text-overline text-text-muted">{group.toUpperCase()}</Text> : null}
@@ -191,9 +185,9 @@ export default function AcknowledgementReceiptScreen() {
                 accessible
                 accessibilityLabel={`${line.description}. ${lineDetail(line)}. Subtotal ${formatPhp(line.subtotalMinor)}.`}
               >
-                <View className="flex-row items-baseline justify-between gap-4">
-                  <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">{line.description}</Text>
-                  <Text className="text-body text-text-primary">{formatPhp(line.subtotalMinor)}</Text>
+                <View className="flex-row flex-wrap items-baseline justify-between gap-x-4">
+                  <Text className="shrink text-body font-medium text-text-primary">{line.description}</Text>
+                  <Text className="ml-auto max-w-full text-right text-body text-text-primary">{formatPhp(line.subtotalMinor)}</Text>
                 </View>
                 <Text className="text-caption text-text-muted">{lineDetail(line)}</Text>
               </View>
@@ -239,6 +233,7 @@ export default function AcknowledgementReceiptScreen() {
         ) : null}
 
         <ReceiptNote text={receipt.note} />
+        <Text className="text-center text-caption text-text-secondary">{signing.pdf}</Text>
       </ScrollView>
 
       <View className="gap-2 border-t border-outline bg-surface px-4 pb-2 pt-3">
@@ -254,11 +249,7 @@ export default function AcknowledgementReceiptScreen() {
           >
             {note.text}
           </Text>
-        ) : (
-          <Text className="text-center text-caption text-text-muted">
-            {signing.pdf}
-          </Text>
-        )}
+        ) : null}
       </View>
     </Screen>
   );

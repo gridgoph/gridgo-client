@@ -1,8 +1,9 @@
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 
+import { ActionHeading } from "@/components/ActionHeading";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
@@ -49,6 +50,7 @@ const NO_ORDER = "";
 export default function ReportProblemScreen() {
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
   const router = useRouter();
+  const scrollRef = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
   const device = useMemo(() => currentDevice(), []);
 
   const [happened, setHappened] = useState("");
@@ -137,6 +139,7 @@ export default function ReportProblemScreen() {
     if (sending) return;
     if (problem) {
       setShowProblem(true);
+      scrollRef.current?.scrollTo?.({ y: 0, animated: true });
       return;
     }
     setSending(true);
@@ -149,7 +152,7 @@ export default function ReportProblemScreen() {
       // Said as an upload, whatever the cause: a bare "cannot reach the server"
       // would not tell the client the screenshots are what to drop if it persists.
       setError(
-        "A screenshot did not upload, so nothing was sent. Check this phone’s connection and send it again — what you wrote and your screenshots are still here. If it keeps failing, remove the screenshots and send without them.",
+        "A screenshot did not upload. Your draft is here. Try again or send without screenshots.",
       );
       setSending(false);
       return;
@@ -180,7 +183,7 @@ export default function ReportProblemScreen() {
       setError(
         userFacingError(
           err,
-          "Your report did not reach Operations. Check this phone’s connection and send it again — what you wrote is still here.",
+          "Report not sent. Check your connection and try again. Your draft is here.",
         ),
       );
       setSending(false);
@@ -191,6 +194,7 @@ export default function ReportProblemScreen() {
 
   return (
     <FormScreen
+      scrollRef={scrollRef}
       overlay={
         <>
           <LoadingOverlay
@@ -217,23 +221,19 @@ export default function ReportProblemScreen() {
         </>
       }
     >
-      <View className="gg-page gap-6 pb-16 pt-4">
-        <Text className="text-body text-text-secondary">
-          Tell GRIDGO support what went wrong. It reaches them as a chat message, and they reply
-          to you in Chat.
-        </Text>
+      <View className="gg-page gap-4 pb-8 pt-3">
+        <ActionHeading action="report" title="Tell us what went wrong" subtitle="Operations will reply in Chat." />
 
         <FormField
           label="What happened"
-          helper="What you tapped, and what the screen did."
           error={showProblem ? problem : null}
         >
           <TextField
             value={happened}
             onChangeText={setHappened}
-            placeholder="I tapped Show payment QR and the screen went blank."
+            placeholder="The screen went blank when I tapped Show payment QR."
             multiline
-            multilineMinHeight={112}
+            multilineMinHeight={92}
             maxLength={HAPPENED_MAX}
             editable={!sending}
             accessibilityLabel="What happened"
@@ -244,9 +244,9 @@ export default function ReportProblemScreen() {
           <TextField
             value={expected}
             onChangeText={setExpected}
-            placeholder="The QR code to pay with."
+            placeholder="I expected to see the QR code."
             multiline
-            multilineMinHeight={88}
+            multilineMinHeight={68}
             maxLength={EXPECTED_MAX}
             editable={!sending}
             accessibilityLabel="What you expected"
@@ -272,7 +272,6 @@ export default function ReportProblemScreen() {
           <FormField
             label="Which order"
             optional
-            helper="Pick one if the problem is about a job."
           >
             <OptionPicker
               title="Which order is it about?"
@@ -286,8 +285,8 @@ export default function ReportProblemScreen() {
           </FormField>
         ) : null}
 
-        <View className="gap-1">
-          <Text className="text-overline text-text-muted">SENT WITH YOUR REPORT</Text>
+        <View className="gg-card-flush gap-1 px-4 py-3">
+          <Text className="text-body font-bold text-text-primary">Sent with your report</Text>
           <View accessible accessibilityLabel={`Sent with your report: ${device.app}, ${device.phone ? `${device.phone}, ` : ""}${device.system}`}>
             <SpecRow label="App" value={device.app} />
             {device.phone ? <SpecRow label="Phone" value={device.phone} /> : null}

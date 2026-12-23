@@ -184,7 +184,7 @@ export function shopChatEntry(chat: ShopChatSummary, unread: boolean) {
   const detail = unread
     ? "New message. Open to read it."
     : open
-      ? "Ask about your job while it is made. Names and contact details stay hidden."
+      ? "Names and contact details stay hidden."
       : "Closed. Kept with this order as a record.";
   return {
     title,
@@ -207,7 +207,7 @@ export function shopChatNotice(chat: ShopChatSummary, now: Date | number = Date.
 
 /** How the composer explains where a real change goes. */
 export const SHOP_CHAT_CHANGE_HELP =
-  "If the shop needs to change something, it sends a change request that you answer on the order.";
+  "Review change requests on the order.";
 
 export function hasHiddenContact(body: string): boolean {
   return body.includes(HIDDEN_CONTACT);
@@ -350,7 +350,7 @@ export function shopChatUnavailable(error: unknown): ShopChatUnavailable | null 
   if (code === "forbidden" || code === "order_not_found" || code === "not_found") {
     return {
       title: "This conversation is not available",
-      body: "Only the client and the print shop on an order can read its messages.",
+      body: "Check that you’re signed in with the account that placed this order.",
     };
   }
   return null;

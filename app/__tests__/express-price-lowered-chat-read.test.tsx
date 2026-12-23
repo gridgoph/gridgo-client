@@ -20,10 +20,6 @@ jest.mock("expo-router", () => {
     useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
   };
 });
-jest.mock("react-native-keyboard-controller", () => {
-  const { View } = jest.requireActual("react-native");
-  return { KeyboardAvoidingView: View };
-});
 // The chat's own read registers for notifications too; that is the one this test drives.
 jest.mock("@/hooks/useLiveRefresh", () => ({
   useLiveRefresh: (resources: string[], read: () => Promise<void>) => {

@@ -18,9 +18,9 @@ import {
 } from "@/lib/colourPricing";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { usePhotoLinkRefresh } from "@/hooks/usePhotoLinkRefresh";
-import { ChevronRight, Home, Info, MapPin, Minus, Plus, QrCode, Truck } from "lucide-react-native";
+import { ChevronRight, Info, MapPin, Minus, Plus, QrCode, Trash2 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, Linking, Modal, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Text, type TextInput, View, type LayoutChangeEvent } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { useFocusEffect, useRouter } from "expo-router";
 
@@ -38,7 +38,8 @@ import { VoucherCoveredPayment } from "@/components/VoucherCoveredPayment";
 import { VoucherDiscountRow } from "@/components/VoucherDiscountRow";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
-import { ProofTearLine, ProofTicket, useProofTicketColors } from "@/components/ProofTicket";
+import { PrintSticker } from "@/components/PrintSticker";
+import { TabSticker } from "@/components/TabSticker";
 import { paymentQrFromSettings, QrPaySheet } from "@/components/QrPaySheet";
 import { PaymentProofRow } from "@/components/PaymentProofRow";
 import { FormField } from "@/components/form/FormField";
@@ -54,6 +55,7 @@ import { SpecRow } from "@/components/SpecRow";
 import { StepTrail } from "@/components/StepTrail";
 import { SwipeToRemove } from "@/components/SwipeToRemove";
 import { TourTarget } from "@/components/TourTarget";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useTourScreen } from "@/hooks/useTourScreen";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
@@ -77,6 +79,7 @@ import {
   deliveryFeeRowLabel,
   groupDeliveryNote,
   groupsHeading,
+  lineDeadlineOf,
   isMultiShop,
   MULTI_SHOP_PAYMENT_TITLE,
   multiShopPaymentNote,
@@ -86,6 +89,7 @@ import {
 } from "@/lib/basketGroups";
 import { noteCheckoutVisit } from "@/lib/checkoutExit";
 import { unpricedLineReason } from "@/lib/clientPrice";
+import { dayKeyOfDeadline } from "@/lib/deadlineCalendar";
 import { lineArtworkLinks, lineArtworkSummary, lineHasArtwork } from "@/lib/designLink";
 import { HOME_TAB, holdPlacedReceipt, openReceiptAfterCheckout, receiptFromCheckout, withBasket } from "@/lib/receipt";
 import { leaveToTab } from "@/lib/tabReturn";
@@ -104,7 +108,6 @@ import {
   PAYMENT_DETAILS_SUMMARY,
   PAYMENT_DETAILS_TITLE,
   placeOrderBlockers,
-  SWIPE_TO_DELETE_HINT,
   travelBlurb,
   travelCaveat,
   travelChoiceOf,
@@ -119,7 +122,6 @@ import {
   CHECKOUT_PLACED_LATE,
   CHECKOUT_UNCONFIRMED,
   checkoutKey,
-  checkoutStartedAt,
   isUncertainCheckout,
   PLACED_NOTE_MS,
   reconcileCheckout,
@@ -160,11 +162,15 @@ import { artworkRightsPayload, cartRightsScope, useArtworkRights } from "@/store
 import { useCart } from "@/store/cart";
 import { useShopDeliveries } from "@/store/shopDeliveries";
 import { usePlatformSettings } from "@/store/platformSettings";
-import { useCheckoutPayment } from "@/store/checkoutPayment";
+import { NewTotalCheck } from "@/components/NewTotalCheck";
+import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
+import { useNewTotals } from "@/store/newTotals";
+import { useReceiptAmount } from "@/hooks/useReceiptAmount";
+import { CHANGED_WHILE_SENDING, samePayment, useCheckoutPayment } from "@/store/checkoutPayment";
 import { useIsApprovedOrganization } from "@/store/organization";
 import { useMemberships } from "@/store/memberships";
 import { useNotificationNudge } from "@/store/notificationNudge";
-import { useVouchers } from "@/store/vouchers";
+import { type CartVoucherChoice, useVouchers } from "@/store/vouchers";
 import {
   expectedMemberPerk,
   MEMBER_PERK_CHANGED,
@@ -172,7 +178,8 @@ import {
   memberPerkOf,
 } from "@/lib/memberships";
 import { apiErrorCode } from "@/lib/whoPrints";
-import { voucherDiscountOf, voucherErrorMessage, voucherSettlesUpFront } from "@/lib/vouchers";
+import { approvedAmounts, CHECKOUT_TOTAL_CHANGED, quoteChanged, receiptIsShort, reviewedBasket, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
+import { VOUCHER_PRICE_UNAVAILABLE, voucherErrorMessage, voucherSettlesUpFront } from "@/lib/vouchers";
 import { discountLineLabel } from "@/lib/promotions";
 import { artworkSignature, checkKey, useDesignLink } from "@/store/designLink";
 import {
@@ -182,6 +189,7 @@ import {
   approvalRefusalCode,
   basketApprovalMethod,
 } from "@/lib/approvalProof";
+import { liveGeneration } from "@/lib/live";
 import { approvalStatus, cartApprovalScope, useApproval } from "@/store/approval";
 
 /**
@@ -210,7 +218,7 @@ const COLOUR_POLL_MS = 4000;
 export default function CheckoutScreen() {
   const router = useRouter();
   const colors = useThemeColors();
-  const ticket = useProofTicketColors();
+  const reducedMotion = useReducedMotion();
 
   const cart = useCart((state) => state.cart);
   const cartId = useCart((state) => state.cartId);
@@ -219,8 +227,13 @@ export default function CheckoutScreen() {
     rightsScope ? state.agreed[rightsScope] === true : false,
   );
   const loading = useCart((state) => state.loading);
+  const cartError = useCart((state) => state.error);
   const hydrated = useCart((state) => state.hydrated);
-  const busy = useCart((state) => state.busy);
+  const cartBusy = useCart((state) => state.busy);
+  const changingVoucher = useVouchers((state) => !!cartId && state.changingCartId === cartId);
+  const [savingPerk, setSavingPerk] = useState(false);
+  const busy = cartBusy || changingVoucher || savingPerk;
+  const committing = useRef(false);
   const loadCart = useCart((state) => state.load);
   const autofillDropoff = useCart((state) => state.autofillDropoff);
   const run = useCart((state) => state.run);
@@ -238,18 +251,24 @@ export default function CheckoutScreen() {
   const [placing, setPlacing] = useState(false);
   /** An answer the phone never heard: being looked up, or found placed. */
   const [placeStatus, setPlaceStatus] = useState<"checking" | "placed" | null>(null);
-  const [placeError, setPlaceError] = useState<string | null>(null);
+  const [placeFailure, setPlaceError] = useState<string | TotalMoved | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
+  const [paymentGuide, setPaymentGuide] = useState<{ quote: string; step: "breakdown" | "proof" } | null>(null);
   /** "About paying by QR": the wallets and the plan, folded until asked for. */
   const [payDetailsOpen, setPayDetailsOpen] = useState(false);
-  const [viewingProof, setViewingProof] = useState(false);
   // The line a swipe or a Remove tap has asked about. Nothing leaves the
   // basket until this is answered.
   const [removing, setRemoving] = useState<CartLineRecord | null>(null);
   const scrollRef = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
   const contentRef = useRef<View>(null);
-  const fields = useRef<Partial<Record<"artwork" | "address" | "proof" | "reference" | "rights" | "approval", View | null>>>({});
+  const fields = useRef<Partial<Record<"artwork" | "address" | "priceBreakdown" | "proof" | "reference" | "rights" | "approval" | "newTotal", View | null>>>({});
+  const referenceInput = useRef<TextInput>(null);
+  const reviewY = useRef({
+    rights: { y: Infinity, height: 0 },
+    approval: { y: Infinity, height: 0 },
+  });
+  const [visibleReview, setVisibleReview] = useState({ rights: false, approval: false });
   const placedOrder = useRef(false);
 
   // One funnel visit per time checkout opens. Fixing artwork, the address or a
@@ -388,6 +407,10 @@ export default function CheckoutScreen() {
   const artworkProblem = lines.filter((line) => artworkStatus(line)?.kind === "problem");
   const missingLayout = lines.filter(lineNeedsLayout);
   const missingCoverSpine = lines.filter(lineMissingCoverSpine);
+  const itemsNeedingAttention = new Set([
+    ...artworkProblem, ...checkingArtwork, ...missingLayout, ...missingCoverSpine,
+    ...colourUnready, ...colourPriceCheck, ...unpriced, ...missingArtwork,
+  ]);
   const referenceCheck = checkPaymentReference(reference);
   // A whole-order launch voucher that leaves nothing to pay now: GRIDGO
   // settles the first payment with it, so no QR, screenshot or reference is
@@ -403,10 +426,16 @@ export default function CheckoutScreen() {
   // moves its version, so an approval given before it no longer counts.
   const approvalMethod = basketApprovalMethod(cart);
   const approvalScope = cartId ? cartApprovalScope(cartId) : null;
-  const reviewedVersion = cart ? String(cart.version) : "";
+  const reviewedVersion = reviewedBasket(cart, totals);
   const approvalDraft = useApproval((state) => (approvalScope ? state.drafts[approvalScope] : undefined));
   const approvalState = approvalMethod ? approvalStatus(approvalDraft, approvalMethod, reviewedVersion) : "given";
+  const receiptMinor = useReceiptAmount(useCheckoutPayment, noProof ? null : proof.state.fileId, totals.downpaymentMinor, showQr);
+  const placeError = placeErrorLine(placeFailure, cart?.clientQuote ?? totals);
+  const newTotalAsked = useNewTotals((state) => Boolean(cartId && state.asked[cartId]));
+  const asksNewTotal = !approvalMethod && newTotalAsked;
   const blockers = placeOrderBlockers({
+    receiptShort: !noProof && receiptIsShort(receiptMinor, totals.downpaymentMinor),
+    newTotal: asksNewTotal,
     lineCount: lines.length,
     linesShopClosed: shopClosed.length,
     linesUnpriced: unpriced.length,
@@ -446,69 +475,41 @@ export default function CheckoutScreen() {
    * after, because applying holds a voucher and removing lets it go.
    */
   const isOrganization = useIsApprovedOrganization();
-  const voucherChange = async (
-    work: (id: string) => Promise<api.CartVoucherResult>,
-    after?: () => void,
-  ): Promise<boolean> => {
-    const vouchers = useVouchers.getState();
-    vouchers.setCodeNotice(null);
-    try {
-      const result = await run(work);
-      adopt(result.cart);
-      vouchers.adoptClock(result.serverTime);
-      after?.();
-      return true;
-    } catch (e) {
-      vouchers.setCodeNotice({
-        ok: false,
-        text: voucherErrorMessage(e, userFacingError(e, "GRIDGO could not change the voucher on your order. Try again in a moment.")),
-      });
-      return false;
-    } finally {
-      void useVouchers.getState().load();
-    }
+  const voucherChange = async (choice: CartVoucherChoice) => {
+    if (!cartId || busy || placing || committing.current || useCart.getState().busy) return false;
+    return useVouchers.getState().changeCartVoucher({
+      cartId, choice, adopt,
+      current: () => useCart.getState().cartId === cartId && !committing.current,
+    });
   };
   // A stale saved choice may disappear entirely from the refreshed quote.
   // In that case the next explicit Place tap must confirm null and zero.
   const stalePerkCart = useRef<string | null>(null);
   const choosePerk = async (membershipId: string | null) => {
+    if (!cartId || busy || placing || committing.current || useVouchers.getState().changingCartId === cartId) return;
+    const current = () => useCart.getState().cartId === cartId;
+    setSavingPerk(true);
     try {
-      const result = await run((id) => api.chooseCartPerk(id, membershipId));
+      const result = await api.chooseCartPerk(cartId, membershipId);
+      if (!current() || result.cart.id !== cartId) return;
       adopt(result.cart);
       setPlaceError(null);
     } catch (error) {
+      if (!current()) return;
       await loadCart();
+      if (!current()) return;
       setPlaceError(apiErrorCode(error) === "member_perk_unavailable"
         ? "That perk is no longer available. Check the current discount before paying."
         : "Could not change your member perk. Check the current discount and try again.");
     } finally {
-      void useVouchers.getState().load();
+      setSavingPerk(false);
+      if (current()) void useVouchers.getState().load();
     }
   };
 
-  const applyVoucher = (voucherId: string) =>
-    void voucherChange(
-      (id) => api.applyCartVoucher(id, { voucherId }),
-      () => cartId && useVouchers.getState().markRemoved(cartId, false),
-    );
-  const removeVoucher = () =>
-    void voucherChange(
-      (id) => api.removeCartVoucher(id),
-      () => cartId && useVouchers.getState().markRemoved(cartId, true),
-    );
-  /** A code typed at checkout: into the wallet first, so its answer is precise, then onto this order. */
-  const applyCode = async (code: string): Promise<boolean> => {
-    const outcome = await useVouchers.getState().addCode(code);
-    if (!outcome.ok || !outcome.usable) return false;
-    const applied = await voucherChange(
-      (id) => api.applyCartVoucher(id, { voucherId: outcome.voucher.id }),
-      () => cartId && useVouchers.getState().markRemoved(cartId, false),
-    );
-    if (applied) {
-      useVouchers.getState().setCodeNotice({ ok: true, text: `${formatPhp(outcome.voucher.valueMinor)} voucher added and applied to this order.` });
-    }
-    return applied;
-  };
+  const applyVoucher = (voucherId: string) => void voucherChange({ voucherId });
+  const removeVoucher = () => void voucherChange(null);
+  const applyCode = (code: string) => voucherChange({ code });
 
   useEffect(() => {
     if (travel !== "delivery" || !cartId || cart?.id !== cartId || cart?.defaultDropoff) return;
@@ -544,6 +545,7 @@ export default function CheckoutScreen() {
    * restarted since.
    */
   const lastLine = lines.at(-1) ?? null;
+  const lockedBatch = lastLine != null && lineSpecsLocked(lastLine);
 
   /**
    * "Add more from Shop A for Fri 12 Oct": the products that group's shop can
@@ -581,6 +583,27 @@ export default function CheckoutScreen() {
       },
     });
 
+  // A draft can be opened from Home before any files were attached. Route
+  // the trail and the footer to the same unfinished line, even in a basket
+  // where the most recently added line already has its artwork.
+  const artworkStep = blockers.find((blocker) =>
+    blocker === "artwork" || blocker === "artwork_problem" ||
+    blocker === "layout" || blocker === "cover_spine",
+  );
+  const artworkTask = lockedBatch ? null
+    : artworkStep === "artwork" ? { line: missingArtwork[0], label: "Add artwork" }
+    : artworkStep === "artwork_problem" ? { line: artworkProblem[0], label: "Fix artwork" }
+    : artworkStep === "layout" ? { line: missingLayout[0], label: "Choose layout", focus: "layout" }
+    : artworkStep === "cover_spine" ? { line: missingCoverSpine[0], label: "Add cover details", focus: "cover" }
+    : null;
+  const openArtwork = () => {
+    const target = artworkTask?.line ?? lastLine;
+    if (target) router.push({
+      pathname: "/request/artwork",
+      params: { lineId: target.id, ...(artworkTask?.focus ? { focus: artworkTask.focus } : {}) },
+    });
+  };
+
   const goStep = (step: OrderStepId) => {
     if (step === "shop") {
       const flow = orderFlowNow();
@@ -602,9 +625,7 @@ export default function CheckoutScreen() {
       });
       return;
     }
-    if (step === "artwork") {
-      router.push({ pathname: "/request/artwork", params: { lineId: lastLine.id } });
-    }
+    if (step === "artwork") openArtwork();
   };
 
   /** Confirmed: this line leaves the basket. */
@@ -628,7 +649,7 @@ export default function CheckoutScreen() {
         ? "artwork"
         : blocker === "address"
           ? "address"
-          : blocker === "proof"
+          : blocker === "proof" || blocker === "receipt_amount"
             ? "proof"
             : blocker === "reference"
               ? "reference"
@@ -636,12 +657,18 @@ export default function CheckoutScreen() {
                 ? "rights"
                 : blocker === "approval" || blocker === "approval_signature"
                   ? "approval"
-                  : null;
+                  : blocker === "new_total"
+                    ? "newTotal"
+                    : null;
     if (!key) return;
+    scrollToField(key);
+  };
+
+  const scrollToField = (key: keyof typeof fields.current) => {
     const content = contentRef.current;
     if (!content) return;
     fields.current[key]?.measureLayout(content, (_x, y) => {
-      scrollRef.current?.scrollTo?.({ y: Math.max(0, y - 12), animated: true });
+      scrollRef.current?.scrollTo?.({ y: Math.max(0, y - 12), animated: !reducedMotion });
     }, () => undefined);
   };
 
@@ -652,12 +679,23 @@ export default function CheckoutScreen() {
       return;
     }
     if (blockers.length) {
-      setAttempted(true);
-      if (blockers.includes("reference")) setReferenceTouched(true);
-      // The form is on the book's Artwork: that is where the client goes.
-      if (blockers[0] === "cover_spine" && missingCoverSpine[0]) {
-        router.push({ pathname: "/request/artwork", params: { lineId: missingCoverSpine[0].id, focus: "cover" } });
+      if (artworkTask && blockers[0] === artworkStep) {
+        openArtwork();
         return;
+      }
+      // These are ordinary steps in the flow. Navigation does not constitute
+      // consent, and reaching them for the first time is not a form error.
+      if (reviewStep) {
+        scrollToField(reviewStep);
+        return;
+      }
+      if (blockers[0] === "reference") {
+        referenceInput.current?.focus();
+        setReferenceTouched(true);
+      } else {
+        setAttempted(true);
+        // The line about the changed total stays up otherwise, and says nothing of the box to tick.
+        if (blockers[0] === "new_total") setPlaceError(blockerLine("new_total"));
       }
       scrollToBlocker(blockers[0]);
       return;
@@ -667,7 +705,15 @@ export default function CheckoutScreen() {
 
   const place = async () => {
     const proofFileId = proof.state.fileId;
-    if (blockers.length || ocrReading || placing || !cartId || (!noProof && !proofFileId)) return;
+    if (blockers.length || ocrReading || placing || busy || !cartId || (!noProof && !proofFileId)) return;
+    if (committing.current || useCart.getState().cartId !== cartId || useVouchers.getState().changingCartId === cartId) return;
+    committing.current = true;
+    // The same account and the same basket as at the tap, after every wait.
+    const owner = liveGeneration();
+    const current = () => liveGeneration() === owner && useCart.getState().cartId === cartId;
+    const paying = useCheckoutPayment.getState();
+    // Once it is an order, another screen's refresh may already have dropped the basket.
+    const stillMine = () => liveGeneration() === owner && [cartId, null].includes(useCart.getState().cartId);
     setPlacing(true);
     setPlaceError(null);
     setApprovalError(null);
@@ -681,31 +727,6 @@ export default function CheckoutScreen() {
       if (!cart?.serviceLevel) {
         const after = await api.setCartFulfilment(cartId, { serviceLevel: "standard" });
         approvedVersion = after.version;
-      }
-      // A voucher can run out or be released between the screen and the tap,
-      // and GRIDGO then writes the order at the full price. The payment the
-      // client just sent was for the total on screen — or, with nothing to
-      // pay, no payment at all — so read the basket again and stop if that
-      // moved.
-      if (voucherDiscountOf(cart?.clientQuote) > 0) {
-        const fresh = await api.getCart(cartId);
-        if (
-          fresh.clientQuote?.totalMinor !== totals.totalMinor ||
-          voucherSettlesUpFront(fresh.clientQuote) !== noCash
-        ) {
-          adopt(fresh);
-          void useVouchers.getState().load();
-          if (memberPerkOf(fresh.clientQuote) !== memberPerkOf(cart?.clientQuote)) {
-            setPlaceError(memberPerkChangedMessage(fresh.clientQuote, !noProof));
-            return;
-          }
-          setPlaceError(
-            noCash
-              ? "Your total changed because the voucher can no longer be used on this order. Check the new total and how to pay it before you place the order."
-              : "Your total changed because the voucher can no longer be used on this order. Check the new total and pay that amount before you place the order.",
-          );
-          return;
-        }
       }
       // One approval for the basket; GRIDGO records it against every order
       // the basket becomes. A drawn one sends its signature first.
@@ -721,10 +742,60 @@ export default function CheckoutScreen() {
               device: await approvalDevice(),
             }
           : null;
+      const artworkRights = await artworkRightsPayload();
+      if (!current()) return;
+      // What the client agreed to and pays with, as it was at the tap.
+      const unchanged = () =>
+        rightsScope != null && useArtworkRights.getState().agreed[rightsScope] === true
+        && (!approvalMethod || !approvalScope
+          || approvalStatus(useApproval.getState().drafts[approvalScope], approvalMethod, reviewedVersion) === "given")
+        && samePayment(useCheckoutPayment.getState(), paying)
+        && useVouchers.getState().changingCartId !== cartId
+        && useCart.getState().cart?.version === cart?.version;
+      if (!unchanged()) {
+        setPlaceError(CHANGED_WHILE_SENDING);
+        return;
+      }
+      // A shop can change its price, or a voucher or perk run out, between the
+      // screen and the tap, and GRIDGO then writes the order at the new price.
+      // The client approved and paid the total on screen, so read the basket
+      // again and stop if that moved. This is the last thing before the order
+      // goes out: everything slow is ready above, and the read is its own. One that is already an order has no quote:
+      // checkout answers for it, so a retry after a lost reply still finds it.
+      const fresh = await api.getCart(cartId, { fresh: true }).catch(() => null);
+      if (!current()) return;
+      if (!fresh) {
+        setPlaceError(VOUCHER_PRICE_UNAVAILABLE);
+        return;
+      }
+      if (fresh.state !== "checked_out") {
+        const now = basketTotals({ cart: fresh, settings });
+        const voucherHeld = useVouchers.getState().needsPriceCheck(cartId, cart?.clientQuote);
+        if (fresh.id !== cartId || (!fresh.clientQuote && (cart?.clientQuote || voucherHeld))) {
+          setPlaceError(VOUCHER_PRICE_UNAVAILABLE);
+          return;
+        }
+        const moved = cart?.clientQuote && fresh.clientQuote
+          ? quoteChanged(cart.clientQuote, fresh.clientQuote)
+          : now.totalMinor !== totals.totalMinor || now.downpaymentMinor !== totals.downpaymentMinor;
+        if (moved) {
+          if (memberPerkOf(fresh.clientQuote) !== memberPerkOf(cart?.clientQuote)) stalePerkCart.current = cartId;
+          // Asked for again: the approval was for the old amounts.
+          if (approvalScope) useApproval.getState().withdraw(approvalScope);
+          useNewTotals.getState().ask(cartId);
+          adopt(fresh);
+          if (voucherHeld) void useVouchers.getState().load();
+          setPlaceError({ from: cart?.clientQuote ?? totals, to: fresh.clientQuote ?? now, paidByQr: !noProof });
+          return;
+        }
+      }
+      // The read took its time too: the receipt or an approval may have gone meanwhile.
+      if (!unchanged()) {
+        setPlaceError(CHANGED_WHILE_SENDING);
+        return;
+      }
       // The order's own notices land while its receipt prints: no chime over the print.
       useNotificationNudge.getState().hush(PLACE_HUSH_MS);
-      const artworkRights = await artworkRightsPayload();
-      const startedAt = checkoutStartedAt();
       let placedResult: Awaited<ReturnType<typeof api.checkoutCart>>;
       try {
         placedResult = await api.checkoutCart(
@@ -736,8 +807,10 @@ export default function CheckoutScreen() {
           // Only a GRIDGO that quotes member perks is asked to hold one.
           expectedMemberPerk(cart?.clientQuote),
           checkoutKey(cartId),
-          ...(cart?.clientQuote?.memberPerkChoices || stalePerkCart.current === cartId
-            ? [cart?.clientQuote?.memberPerk?.membershipId ?? null] : []),
+          cart?.clientQuote?.memberPerkChoices || stalePerkCart.current === cartId
+            ? cart?.clientQuote?.memberPerk?.membershipId ?? null : undefined,
+          // GRIDGO's own quote only: a total worked out here may round differently.
+          approvedAmounts(cart?.clientQuote, { cash: cashSelected }),
         );
       } catch (failure) {
         if (!isUncertainCheckout(failure)) {
@@ -747,7 +820,11 @@ export default function CheckoutScreen() {
         // The phone stopped waiting; GRIDGO may still have placed it. Look
         // before saying anything, so nobody orders the same thing twice.
         setPlaceStatus("checking");
-        const outcome = await reconcileCheckout(cartId, startedAt);
+        const outcome = await reconcileCheckout(cartId, { proofFileId: noProof ? null : proofFileId }, {}, stillMine);
+        if (!stillMine()) {
+          setPlaceStatus(null);
+          return;
+        }
         if (!outcome.placed) {
           setPlaceStatus(null);
           setPlaceError(CHECKOUT_UNCONFIRMED);
@@ -761,6 +838,10 @@ export default function CheckoutScreen() {
         // The receipt reads its own invoice: nothing is held from a reply the phone never heard.
         // The form stays as the client filled it until the receipt covers it.
         setTimeout(() => {
+          if (!stillMine()) {
+            setPlaceStatus(null);
+            return;
+          }
           resetPayment();
           if (approvalScope) useApproval.getState().withdraw(approvalScope);
           clearCart();
@@ -771,6 +852,7 @@ export default function CheckoutScreen() {
       }
       settleCheckoutKey(cartId);
       const { order, invoice, basket } = placedResult;
+      if (!stillMine()) return;
       placedOrder.current = true;
       void api.recordFunnel({ kind: "paid", orderId: order.id });
       // A multi-shop basket answers with one combined receipt; its order is
@@ -780,6 +862,9 @@ export default function CheckoutScreen() {
       // by QR and waiting on Operations.
       const placed = receiptFromCheckout(invoice, order, noProof ? "" : reference);
       holdPlacedReceipt(placed && basket?.groups ? withBasket(placed, basket) : placed);
+      // The cart clears before native navigation finishes. Keep a success
+      // state on the departing screen instead of inviting another purchase.
+      setPlaceStatus("placed");
       resetPayment();
       if (approvalScope) useApproval.getState().withdraw(approvalScope);
       useBasketGroupTarget.getState().clear();
@@ -787,6 +872,7 @@ export default function CheckoutScreen() {
       clearOrderFlow();
       openReceiptAfterCheckout(router, order.id);
     } catch (e) {
+      if (!stillMine()) return;
       if (e instanceof api.ApiError && typeof e.body === "object" && e.body && "error" in e.body) {
         const code = String(e.body.error);
         if (code === "cash_client_barred") setCashBarred(true);
@@ -799,11 +885,30 @@ export default function CheckoutScreen() {
       // GRIDGO's new total is read and shown before anyone pays it.
       if (apiErrorCode(e) === MEMBER_PERK_CHANGED) {
         stalePerkCart.current = cartId;
-        const fresh = await api.getCart(cartId).catch(() => null);
-        if (fresh) adopt(fresh);
-        else void loadCart();
+        const fresh = await api.getCart(cartId, { fresh: true }).catch(() => null);
+        if (!current()) return;
+        if (approvalScope) useApproval.getState().withdraw(approvalScope);
+        useNewTotals.getState().ask(cartId);
+        if (fresh) {
+          adopt(fresh);
+        } else void loadCart();
         void useMemberships.getState().load();
         setPlaceError(memberPerkChangedMessage(fresh?.clientQuote, !noProof && !cashSelected));
+        return;
+      }
+      // The price moved in the last instant and GRIDGO wrote nothing: the same as a moved total found here.
+      if (apiErrorCode(e) === CHECKOUT_TOTAL_CHANGED) {
+        const fresh = await api.getCart(cartId, { fresh: true }).catch(() => null);
+        if (!current()) return;
+        if (approvalScope) useApproval.getState().withdraw(approvalScope);
+        useNewTotals.getState().ask(cartId);
+        if (!fresh) {
+          void loadCart();
+          setPlaceError(VOUCHER_PRICE_UNAVAILABLE);
+          return;
+        }
+        adopt(fresh);
+        setPlaceError({ from: cart?.clientQuote ?? totals, to: fresh.clientQuote ?? basketTotals({ cart: fresh, settings }), paidByQr: !noProof });
         return;
       }
       // The approval was refused: said beside the approval, where the fix is.
@@ -904,18 +1009,20 @@ export default function CheckoutScreen() {
             ),
       );
     } finally {
+      committing.current = false;
       setPlacing(false);
     }
   };
 
   // An order on its way: another screen's refresh can find the basket
   // already checked out and drop it while this tap is still waiting for
-  // GRIDGO. That is the order being placed, never "Nothing to print yet".
+  // GRIDGO. Keep showing the placement status until the request settles.
   if (lines.length === 0 && (placing || placeStatus)) {
     return (
       <FormScreen>
-        <View className="gg-page pt-16" accessibilityLiveRegion="polite">
-          <Text className={placeStatus === "placed" ? "text-body text-success" : "text-body text-text-muted"}>
+        <View className="gg-page items-center gap-3 pt-16" accessibilityLiveRegion="polite">
+          <PrintSticker name="receipt" size={56} />
+          <Text className="text-center text-body-lg font-medium text-text-primary">
             {placeStatus === "placed"
               ? CHECKOUT_PLACED_LATE
               : placeStatus === "checking"
@@ -931,11 +1038,24 @@ export default function CheckoutScreen() {
   // A loading empty basket must not paint the Pay sheet: that sheet is what
   // "select cart and it shows then vanishes" was — chrome for an order that
   // has not arrived, then the empty state a tick later.
-  if (!hydrated || (loading && lines.length === 0)) {
+  const restoring = cartId && !cart && !cartError;
+  if (!hydrated || restoring || (loading && lines.length === 0)) {
     return (
       <FormScreen>
-        <View className="gg-page pt-16">
-          <Text className="text-body text-text-muted">Loading your order…</Text>
+        <View className="gg-page flex-row items-center justify-center gap-3 pt-16" accessibilityLiveRegion="polite">
+          <ActivityIndicator color={colors.textSecondary} />
+          <Text className="shrink text-body text-text-secondary">Loading your order…</Text>
+        </View>
+      </FormScreen>
+    );
+  }
+
+  // A failed read of a saved basket tells us nothing about its contents.
+  if (lines.length === 0 && cartId && cartError) {
+    return (
+      <FormScreen contentContainerStyle={{ flexGrow: 1 }}>
+        <View className="gg-page grow justify-center py-6" accessibilityLiveRegion="polite">
+          <ErrorState label="Order unavailable" body={cartError} onRetry={() => void load()} />
         </View>
       </FormScreen>
     );
@@ -954,10 +1074,19 @@ export default function CheckoutScreen() {
   // is off rather than a tap that only scrolls; the line under it says why.
   const placeLocked = ocrReading || placing || busy || placeStatus === "placed" || shopClosed.length > 0;
 
+  const afterHours = checkoutNoticeView(cart?.checkoutNotice);
+  const readyAfterDeadline = (line: CartLineRecord) => {
+    const promised = dayKeyOfDeadline(line.promiseBy);
+    const requested = dayKeyOfDeadline(lineDeadlineOf(line, cart));
+    return !!(promised && requested && promised > requested);
+  };
   const lineRow = (line: CartLineRecord) => (
     <LineRow
       key={line.id}
       line={line}
+      grouped={multi}
+      late={multi && readyAfterDeadline(line)}
+      dateInSchedule={lines.length === 1 && !!line.promiseBy && line.promiseBy === afterHours?.readyBy}
       artwork={artworkStatus(line)}
       serviceFeeRateBps={settings?.serviceFeeRateBps ?? null}
       busy={busy}
@@ -994,129 +1123,148 @@ export default function CheckoutScreen() {
     />
   );
   const missingShown = attempted || referenceTouched;
-  // Out of hours: when GRIDGO reviews the artwork, and the estimate that
-  // counts it (gridgo-api#203). Never a reason to hold the order back.
-  const afterHours = checkoutNoticeView(cart?.checkoutNotice);
+  const canGuide = !ocrReading && !placing && placeStatus == null &&
+    !(travel === "pickup" && !hubPickupEnabled(settings));
+  const nextArtwork = canGuide && blockers[0] === artworkStep ? artworkTask : null;
+  const needsPayment = canGuide && blockers[0] === "proof";
+  const needsReference = canGuide && blockers[0] === "reference";
+  const reviewStep = !canGuide ? null : blockers[0] === "rights" ? "rights"
+    : blockers[0] === "approval" || blockers[0] === "approval_signature" ? "approval" : null;
+  const reviewing = reviewStep && visibleReview[reviewStep];
+  const nextReview = reviewing ? null : reviewStep === "rights" ? "Review print rights"
+    : reviewStep === "approval" ? (blockers[0] === "approval_signature" ? "Review & sign" : "Review order") : null;
+  // The footer navigates between the quote and the form. Only the form
+  // opens the QR and the screenshot picker, including after cancellation.
+  const quoteKey = JSON.stringify([cartId, reviewedVersion, totals.totalMinor, totals.downpaymentMinor]);
+  const step = paymentGuide?.quote === quoteKey ? paymentGuide.step : null;
+  const readyToUpload = needsPayment && step === "proof";
+  const FooterButton = readyToUpload ? SecondaryButton : PrimaryButton;
+  const uploading = proof.state.phase === "sending";
+  const guidePayment = () => {
+    const next = step === "breakdown" ? "proof" : "breakdown";
+    setPaymentGuide({ quote: quoteKey, step: next });
+    scrollToField(next === "proof" ? "proof" : "priceBreakdown");
+  };
+  const singleFilePrompt = nextArtwork && artworkStep === "artwork" && lines.length === 1;
+  const paymentLabel = uploading ? "Uploading…" : step === "breakdown" ? "Go to payment" : "Review total";
+  const nextLabel = needsPayment ? paymentLabel : needsReference ? "Check reference" : nextArtwork?.label ?? nextReview;
+  const actionLabel = placeStatus === "placed"
+    ? "Opening your order…"
+    : placeStatus === "checking"
+      ? "Checking your order…"
+      : placing ? "Placing your order…" : ocrReading ? "Reading…" : nextLabel ?? "Place order";
+  const showHint = placeError || (!ocrReading && !reviewStep && !needsReference && !singleFilePrompt && (!needsPayment || missingShown));
 
   return (
     <FormScreen
       scrollRef={scrollRef}
+      onScroll={({ nativeEvent: { contentOffset, layoutMeasurement } }) => {
+        const top = contentOffset.y;
+        const bottom = top + layoutMeasurement.height;
+        // Once the relevant controls are visible the button represents actual
+        // placement, disabled until the client has explicitly agreed.
+        const inView = (key: "approval" | "rights") => {
+          const { y, height } = reviewY.current[key];
+          return y + height >= top + 44 && y + Math.min(height, 100) <= bottom;
+        };
+        const rights = inView("rights");
+        const approval = inView("approval");
+        if (rights !== visibleReview.rights || approval !== visibleReview.approval) {
+          setVisibleReview({ rights, approval });
+        }
+      }}
       footer={
         <TourTarget
           step="checkout"
           testID="checkout-footer"
-          className="border-t border-outline-subtle bg-canvas px-3 pb-2 pt-2"
+          className="border-t border-outline-subtle bg-surface px-4 py-2"
         >
-          <ProofTicket testID="checkout-ticket" compact>
-            <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <Text className="text-body" style={{ color: ticket.inkMuted }}>
-                Total
-              </Text>
-              <Text className="text-h2 font-bold" style={{ color: ticket.ink }}>
-                {totals.totalMinor == null ? "Not yet" : formatPhp(totals.totalMinor)}
-              </Text>
-            </View>
-            <ProofTearLine spacing={10} />
-            <View className="flex-row items-center gap-2.5">
+          <View testID="checkout-ticket">
+            <View className="flex-row flex-wrap items-center gap-x-3 gap-y-2">
               <Pressable
                 onPress={() => leaveToTab(router, HOME_TAB)}
                 accessibilityRole="button"
                 accessibilityLabel="Go to Home and keep this order"
-                style={({ pressed }) => ({
-                  height: 48,
-                  width: 48,
-                  borderRadius: 999,
-                  borderWidth: 1,
-                  borderColor: ticket.controlBorder,
-                  backgroundColor: ticket.controlFill,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  opacity: pressed ? 0.75 : 1,
-                })}
+                className="h-12 w-12 items-center justify-center rounded-pill border border-outline"
+                style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
               >
-                <Home
-                  size={20}
-                  color={ticket.ink}
-                  strokeWidth={2}
-                  aria-hidden
-                />
+                <TabSticker name="home" focused={false} size={26} />
               </Pressable>
-              <PrimaryButton
-                label={
-                  placeStatus === "placed"
-                    ? "Opening your order…"
-                    : placeStatus === "checking"
-                      ? "Checking your order…"
-                      : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : "Place order"
-                }
-                accessibilityLabel="Place this order"
-                disabled={placeLocked}
-                onPress={commit}
-                className="min-w-0 flex-1"
+              <View className="max-w-full">
+                <Text className="text-caption text-text-secondary">Total</Text>
+                <Text className="text-h3 font-bold text-text-primary">
+                  {totals.totalMinor == null ? "Not yet" : formatPhp(totals.totalMinor)}
+                </Text>
+              </View>
+              <FooterButton
+                label={actionLabel}
+                accessibilityLabel={nextArtwork
+                  ? `${nextArtwork.label} for ${lineName(nextArtwork.line)}` : nextLabel ?? "Place this order"}
+                disabled={placeLocked || Boolean(reviewing) || (needsPayment && uploading)}
+                onPress={needsPayment ? guidePayment : commit}
+                className="min-w-[136px] flex-1"
               />
             </View>
 
-            <Text
-              className="mt-2.5 text-center text-caption"
-              style={{
-                color: placeStatus === "placed"
-                  ? ticket.success
+            {showHint ? (
+              <Text
+                className="mt-1.5 text-center text-caption"
+                style={{
+                  color: placeStatus === "placed"
+                    ? colors.success
+                    : placeStatus === "checking"
+                      ? colors.textSecondary
+                      : placeError || (missingShown && blockers.length) || shopClosed.length
+                        ? colors.error
+                        : colors.textSecondary,
+                }}
+                accessibilityLiveRegion="polite"
+              >
+                {placeStatus === "placed"
+                  ? CHECKOUT_PLACED_LATE
                   : placeStatus === "checking"
-                    ? ticket.inkMuted
-                    : placeError || (missingShown && blockers.length) || shopClosed.length
-                      ? ticket.error
-                      : ticket.inkMuted,
-              }}
-              accessibilityLiveRegion="polite"
-            >
-              {placeStatus === "placed"
-                ? CHECKOUT_PLACED_LATE
-                : placeStatus === "checking"
-                  ? "GRIDGO is taking longer than usual. Checking whether your order went through…"
-                  : placeError || (ocrReading
-                ? OCR_READING
-                : blockers.length
-                  ? blockers[0] === "reference" && proof.ocr.status === "unreadable"
-                    ? OCR_UNREADABLE
-                    : blockerLine(
-                        blockers[0],
-                        blockers[0] === "shop_closed"
-                          ? shopClosed.length === 1
-                            ? lineName(shopClosed[0])
-                            : undefined
-                          : blockers[0] === "price"
-                          ? unpriced.length === 1
-                            ? lineName(unpriced[0])
-                            : undefined
-                          : blockers[0] === "artwork_problem"
-                            ? artworkProblem.length === 1
-                              ? lineName(artworkProblem[0])
+                    ? "GRIDGO is taking longer than usual. Checking whether your order went through…"
+                    : placeError || (blockers.length
+                      ? blockerLine(
+                          blockers[0],
+                          blockers[0] === "shop_closed"
+                            ? shopClosed.length === 1
+                              ? lineName(shopClosed[0])
                               : undefined
-                            : blockers[0] === "layout"
-                              ? missingLayout.length === 1
-                                ? lineName(missingLayout[0])
+                            : blockers[0] === "price"
+                            ? unpriced.length === 1
+                              ? lineName(unpriced[0])
+                              : undefined
+                            : blockers[0] === "artwork_problem"
+                              ? artworkProblem.length === 1
+                                ? lineName(artworkProblem[0])
                                 : undefined
-                              : blockers[0] === "colour"
-                                ? colourUnready.length === 1
-                                  ? lineName(colourUnready[0])
+                              : blockers[0] === "layout"
+                                ? missingLayout.length === 1
+                                  ? lineName(missingLayout[0])
                                   : undefined
-                                : blockers[0] === "colour_price_check"
-                                  ? colourPriceCheck.length === 1
-                                    ? lineName(colourPriceCheck[0])
+                                : blockers[0] === "colour"
+                                  ? colourUnready.length === 1
+                                    ? lineName(colourUnready[0])
                                     : undefined
-                                  : blockers[0] === "cover_spine"
-                                    ? missingCoverSpine.length === 1
-                                      ? lineName(missingCoverSpine[0])
+                                  : blockers[0] === "colour_price_check"
+                                    ? colourPriceCheck.length === 1
+                                      ? lineName(colourPriceCheck[0])
                                       : undefined
-                                    : missingArtwork.length === 1
-                                      ? lineName(missingArtwork[0])
-                                      : undefined,
-                      )
-                  : afterHours?.reviewAt
-                    ? `GRIDGO checks your file ${afterHours.reviewAt}, before the shop starts.`
-                    : "GRIDGO checks your file before the shop starts.")}
-            </Text>
-          </ProofTicket>
+                                    : blockers[0] === "cover_spine"
+                                      ? missingCoverSpine.length === 1
+                                        ? lineName(missingCoverSpine[0])
+                                        : undefined
+                                      : missingArtwork.length === 1
+                                        ? lineName(missingArtwork[0])
+                                        : undefined,
+                        )
+                    : afterHours?.reviewAt
+                      ? `GRIDGO checks your file ${afterHours.reviewAt}, before the shop starts.`
+                      : "GRIDGO checks your file before the shop starts.")}
+              </Text>
+            ) : null}
+          </View>
         </TourTarget>
       }
       /* Beside the scroll, never inside it — see `FormScreen`'s `overlay`. */
@@ -1146,56 +1294,27 @@ export default function CheckoutScreen() {
             onConfirm={() => void confirmRemove()}
             onCancel={() => setRemoving(null)}
           />
-          <Modal
-            visible={viewingProof}
-            transparent
-            animationType="fade"
-            onRequestClose={() => setViewingProof(false)}
-          >
-            <Pressable
-              onPress={() => setViewingProof(false)}
-              accessibilityRole="button"
-              accessibilityLabel="Close the payment screenshot"
-              className="flex-1 items-center justify-center bg-black/90 px-4"
-            >
-              {proof.state.localUri ? (
-                <Image
-                  source={{ uri: proof.state.localUri }}
-                  accessibilityLabel="Payment screenshot"
-                  resizeMode="contain"
-                  style={{ width: "100%", height: "80%" }}
-                />
-              ) : null}
-              <Text className="mt-4 text-center text-caption text-white">Tap to close</Text>
-            </Pressable>
-          </Modal>
         </>
       }
     >
-      <View ref={contentRef} collapsable={false} className="gg-page pb-8 pt-2">
+      {/* Nothing that goes into the order can be changed while it is being placed. */}
+      <View ref={contentRef} collapsable={false} pointerEvents={placing ? "none" : "auto"} className="gg-page pb-8 pt-2">
         {/* Where this sits in the run, and the way back to any of it. */}
-        <StepTrail paymentMethod={cashSelected ? "cash" : undefined} current="pay" onStep={goStep} canGo={(step) => step === "shop" || Boolean(lastLine)} />
+        <StepTrail
+          showCaption={cashSelected}
+          paymentMethod={cashSelected ? "cash" : undefined}
+          current="pay"
+          needsAttention={artworkTask ? "artwork" : undefined}
+          onStep={goStep}
+          canGo={(step) => !lockedBatch && (step === "shop" || Boolean(lastLine))}
+        />
 
-        <Text className="mt-4 text-h1 text-text-primary">Your order</Text>
-
-        {/*
-          Said before anything is paid, where the client decides: an order
-          placed at 9 PM waits for the morning's review, and every date below
-          already counts that. Paying is not held back by it.
-        */}
-        {afterHours ? (
-          <View className="mt-4">
-            <ReviewScheduleCard
-              view={afterHours}
-              variant="checkout"
-              hours={openingHoursLines(settings)}
-              closures={afterHours.delayed ? upcomingClosures(settings?.operatingHours) : []}
-            />
-          </View>
-        ) : null}
+        <View className="mt-2">
+          <SectionHeading title="Your order" icon="bag" />
+        </View>
 
         {/* ---- What is being printed ------------------------------------- */}
-        <View className="mt-6 gap-6" collapsable={false} ref={(node) => { fields.current.artwork = node; }}>
+        <View className="mt-3 gap-3" collapsable={false} ref={(node) => { fields.current.artwork = node; }}>
           {!multi && settings?.bigOrders?.enabled === true ? <CartBigOrderNotice lines={lines} /> : null}
           {multi ? (
             <>
@@ -1207,10 +1326,11 @@ export default function CheckoutScreen() {
                 as what arrives when.
               */}
               <Text className="text-overline text-text-muted">{groupsHeading(groups)}</Text>
-              {groups.map((group, index) => (
+              {groups.map((group) => (
                 <ShopGroupSection
                   key={group.id}
-                  divided={index > 0}
+                  late={group.lines.some(readyAfterDeadline)}
+                  needsAttention={group.lines.some((line) => itemsNeedingAttention.has(line) || shopPaused(line.listing?.shopHours))}
                   group={group}
                   pickup={travel === "pickup"}
                   sharedPickupFee={totals.pickupFeeMinor != null && totals.pickupFeeMinor > 0}
@@ -1225,79 +1345,68 @@ export default function CheckoutScreen() {
                 </ShopGroupSection>
               ))}
             </>
-          ) : runs.map((run, index) => (
+          ) : runs.map((run) => (
             <View key={run.supplierId} className="gap-3">
-              <View className="flex-row items-center justify-between gap-3">
-                {/*
-                  A basket splits by press, because that is what the money does:
-                  one press is one run, one drop and one delivery charge. The
-                  split is the client's business; whose press it is, is not. So
-                  a single run is simply what GRIDGO is printing, and two are
-                  numbered.
-                */}
-                <Text className="min-w-0 flex-1 text-overline text-text-muted">
-                  {runs.length === 1
-                    ? "WHAT GRIDGO IS PRINTING"
-                    : `${run.runLabel.toUpperCase()} OF ${runs.length}`}
-                </Text>
-                <Text className="text-caption text-text-secondary">
-                  {/* GRIDGO's price for the run. Null reads as "Not yet",
-                      never as ₱0.00: a run with an unpriced line has no figure. */}
-                  {run.clientSubtotalMinor == null ? "Not yet" : formatPhp(run.clientSubtotalMinor)}
-                </Text>
-              </View>
-
-              {/* One shop on several dates: due by the earliest, unless sent separately. */}
+              {runs.length > 1 ? (
+                <View className="flex-row flex-wrap items-center justify-between gap-2">
+                  <Text className="text-body font-bold text-text-primary" accessibilityRole="header">
+                    {`${run.runLabel.toUpperCase()} OF ${runs.length}`}
+                  </Text>
+                  <Text className="text-body text-text-secondary">
+                    {run.clientSubtotalMinor == null ? "Not yet" : formatPhp(run.clientSubtotalMinor)}
+                  </Text>
+                </View>
+              ) : null}
               {groups.length === 1 ? deliveryControl(groups[0]) : null}
 
               {run.lines.map(lineRow)}
 
-              {/*
-                Same run first. Two items on one run is one print run, one drop
-                and one delivery charge; the same two split across two runs is
-                two of each, and this is the moment that choice is cheap to
-                make.
-              */}
-              {sampleBasket ? null : (
+              {!sampleBasket && runs.length > 1 ? (
                 <SecondaryButton
-                  label={
-                    runs.length === 1
-                      ? addMoreFromLabel(SINGLE_GROUP_LABEL)
-                      : `Add more to ${run.runLabel.toLowerCase()}`
-                  }
-                  accessibilityLabel={
-                    runs.length === 1
-                      ? addMoreFromLabel(SINGLE_GROUP_LABEL)
-                      : `Add more to ${run.runLabel.toLowerCase()}`
-                  }
+                  label={`Add more to ${run.runLabel.toLowerCase()}`}
+                  accessibilityLabel={`Add more to ${run.runLabel.toLowerCase()}`}
                   icon={<Plus size={16} color={colors.textPrimary} strokeWidth={2.5} />}
                   onPress={() => addToRun(run)}
                 />
-              )}
+              ) : null}
             </View>
           ))}
-
-          <Text className="text-caption text-text-muted">{SWIPE_TO_DELETE_HINT}</Text>
-
           {sampleBasket ? (
-            <Text className="text-caption text-text-muted">{SAMPLE_BASKET_NOTE}</Text>
+            <Text className="text-caption text-text-secondary">{SAMPLE_BASKET_NOTE}</Text>
           ) : (
-            <Pressable
-              onPress={() => router.push("/request/category")}
-              accessibilityRole="button"
-              accessibilityLabel={multi ? "Add products from any shop" : "Add something else to print"}
-              className="gg-touch items-center justify-center"
-              style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-            >
-              <Text className="text-body text-text-secondary underline">
-                {multi ? "Add products" : "Add something else to print"}
-              </Text>
-            </Pressable>
+            <View className="flex-row flex-wrap gap-2">
+              {!multi && runs.length === 1 ? (
+                <SecondaryButton
+                  className="min-w-[136px] flex-1"
+                  label="Same shop"
+                  accessibilityLabel={addMoreFromLabel(SINGLE_GROUP_LABEL)}
+                  icon={<Plus size={16} color={colors.textPrimary} strokeWidth={2.5} />}
+                  onPress={() => addToRun(runs[0])}
+                />
+              ) : null}
+              <SecondaryButton
+                className="min-w-[136px] flex-1"
+                label={multi || runs.length !== 1 ? "Add products" : "All products"}
+                accessibilityLabel={multi ? "Add products from any shop" : "Add something else to print"}
+                icon={<Plus size={16} color={colors.textPrimary} strokeWidth={2.5} />}
+                onPress={() => router.push("/request/category")}
+              />
+            </View>
           )}
         </View>
 
-        {/* ---- How it travels -------------------------------------------- */}
-        <Section title="HOW IT GETS TO YOU">
+        {afterHours ? (
+          <View className="mt-4">
+            <ReviewScheduleCard
+              view={afterHours}
+              variant="checkout"
+              hours={openingHoursLines(settings)}
+              closures={afterHours.delayed ? upcomingClosures(settings?.operatingHours) : []}
+            />
+          </View>
+        ) : null}
+
+        <Section title={locked ? (travel === "pickup" ? "Pickup" : "Delivery") : "Delivery or pickup"} icon="pin">
           {travel === "pickup" && !hubPickupEnabled(settings) ? (
             <Text className="text-body text-error" accessibilityRole="alert">
               Hub pick-up is currently unavailable for new orders. {locked
@@ -1385,9 +1494,11 @@ export default function CheckoutScreen() {
           below is already the total after the voucher.
         */}
         <CheckoutMemberPerk quote={cart?.clientQuote} busy={busy || placing} onChoose={choosePerk} />
-        <Section title="VOUCHER">
+        <View className="mt-3">
           <CheckoutVoucher
+            key={cartId}
             cartId={cartId}
+            fulfillmentMode={cart?.fulfillmentMode}
             quote={cart?.clientQuote}
             isOrganization={isOrganization}
             showServiceFee={serviceFeeVisibleToClient(settings)}
@@ -1396,180 +1507,14 @@ export default function CheckoutScreen() {
             onRemove={removeVoucher}
             onCode={applyCode}
           />
-        </Section>
+        </View>
 
-        {/* ---- Paying ----------------------------------------------------- */}
-        {!noCash && (cashChoice.eligible || cashChoice.reason) ? (
-          <Section title="PAYMENT METHOD">
-            {cashChoice.eligible ? (
-              <CashCheckoutChoice selected={cashSelected} onChoose={(cash) => chooseMethod(cash ? "cash" : "qr_manual")} disabled={placing || busy} />
-            ) : <Text className="text-body text-text-secondary">{cashChoice.reason}</Text>}
-          </Section>
-        ) : null}
-        {cashSelected && totals.totalMinor != null ? (
-          <Section title="HOW YOU PAY"><CashCheckoutNote amountMinor={totals.totalMinor} multi={multi || runs.length > 1} /></Section>
-        ) : noCash ? (
-          <Section title="HOW YOU PAY">
-            <VoucherCoveredPayment
-              voucherName={discountLineLabel(cart?.clientQuote?.voucher)}
-              downpaymentPercent={totals.downpaymentPercent}
-              balanceMinor={totals.balanceMinor}
-            />
-          </Section>
-        ) : (
-          <Section title="HOW YOU PAY">
-            {/*
-              The amount first, then the one instruction and the QR, then the
-              evidence fields: the order a client pays in. The rest of what
-              paying means is folded at the end of the section.
-            */}
-            {totals.downpaymentMinor != null ? (
-              totals.downpaymentPercent >= FULL_PAYMENT_PERCENT ? (
-                <View className="gg-card gap-1">
-                  <SpecRow label="Pay in full now" value={formatPhp(totals.downpaymentMinor)} whole />
-                </View>
-              ) : (
-                <View className="gg-card gap-1">
-                  <SpecRow
-                    label={`Send now (${totals.downpaymentPercent}%)`}
-                    value={formatPhp(totals.downpaymentMinor)}
-                    whole
-                  />
-                  <SpecRow
-                    label={`Before delivery (${FULL_PAYMENT_PERCENT - totals.downpaymentPercent}%)`}
-                    value={totals.balanceMinor == null ? "—" : formatPhp(totals.balanceMinor)}
-                    whole
-                  />
-                </View>
-              )
-            ) : null}
-
-            {/*
-              The panel is the QR. It named the method and then gave the client
-              nothing to scan, which is a sheet telling someone to pay and hiding
-              the code — so tapping it opens GRIDGO's own QR at a size a second
-              phone can read. The screenshot and the reference stay out here,
-              because those are the parts Operations matches by hand.
-            */}
-            <Pressable
-              onPress={() => setShowQr(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Show the GRIDGO QR to scan"
-              className="gg-panel-high gg-touch gap-2"
-              style={({ pressed }) => (pressed ? { opacity: 0.9 } : undefined)}
-            >
-              <View className="flex-row items-center justify-between gap-3">
-                <Text className="text-body-lg font-medium text-text-primary">
-                  {PAYMENT_CHOICE_LABEL}
-                </Text>
-                <View className="gg-chip">
-                  <Text className="text-caption text-text-secondary">{cashChoice.eligible ? "Online" : "Only method"}</Text>
-                </View>
-              </View>
-              <Text className="text-body text-text-secondary">{CHECKOUT_PAY_INSTRUCTION}</Text>
-              <View className="mt-1 flex-row items-center gap-2">
-                <QrCode
-                  size={16}
-                  color={colors.textPrimary}
-                  strokeWidth={2}
-                  aria-hidden
-                />
-                <Text className="min-w-0 flex-1 text-button text-text-primary">
-                  Show the QR to scan
-                </Text>
-                <ChevronRight
-                  size={16}
-                  color={colors.textMuted}
-                  strokeWidth={2}
-                  aria-hidden
-                />
-              </View>
-            </Pressable>
-            {multi ? <MultiShopPaymentNote groups={groups} /> : null}
-            <View collapsable={false} ref={(node) => { fields.current.proof = node; }}>
-              <PaymentProofRow
-                state={proof.state}
-                reading={ocrReading}
-                error={attempted && blockers.includes("proof") ? blockerLine("proof") : null}
-                onPick={() => void proof.pick()}
-                onView={() => setViewingProof(true)}
-                onReset={proof.reset}
-                onRetry={() => void proof.retry()}
-              />
-            </View>
-
-            <View collapsable={false} ref={(node) => { fields.current.reference = node; }}>
-              <FormField
-                label="Payment reference"
-                error={
-                  ocrReading
-                    ? null
-                    : (attempted || referenceTouched) && !referenceCheck.ok
-                      ? proof.ocr.status === "unreadable" && !reference.trim()
-                        ? OCR_UNREADABLE
-                        : referenceCheck.reason
-                      : null
-                }
-                helper={
-                  ocrReading
-                    ? OCR_READING
-                    : proof.ocr.status === "unreadable"
-                      ? OCR_UNREADABLE
-                      : "The reference number on the receipt from your wallet app."
-                }
-              >
-                <View className="relative">
-                  <TextField
-                    value={reference}
-                    onChangeText={setReference}
-                    onBlur={() => setReferenceTouched(true)}
-                    placeholder="e.g. 1234567890123"
-                    accessibilityLabel="Payment reference"
-                    autoCapitalize="characters"
-                    autoCorrect={false}
-                    maxLength={100}
-                    editable={!ocrReading}
-                  />
-                  {ocrReading ? (
-                    <View
-                      pointerEvents="none"
-                      className="absolute right-3 top-0 h-full justify-center"
-                      accessibilityLabel="Reading the payment reference"
-                    >
-                      <ActivityIndicator size="small" color={colors.textMuted} />
-                    </View>
-                  ) : null}
-                </View>
-              </FormField>
-            </View>
-
-            <OrderDisclosure
-              title={PAYMENT_DETAILS_TITLE}
-              summary={settings?.cash?.enabled ? "GCash, Maya or a bank e-wallet." : PAYMENT_DETAILS_SUMMARY}
-              icon={Info}
-              open={payDetailsOpen}
-              onToggle={() => setPayDetailsOpen((open) => !open)}
-            />
-            {payDetailsOpen ? (
-              <View className="gap-2 px-1">
-                <Text className="text-caption text-text-muted">{settings?.cash?.enabled ? "Pay online by QR — GCash, Maya or a bank e-wallet." : DIGITAL_ONLY_NOTICE}</Text>
-                {multi ? null : (
-                  <Text className="text-caption text-text-muted">
-                    {paymentPlanNote(totals.downpaymentPercent)}
-                  </Text>
-                )}
-              </View>
-            ) : null}
-          </Section>
-        )}
-
-        {/* ---- Money ------------------------------------------------------ */}
-        <Section title="PAYMENT DETAILS">
+        <Section title="Price breakdown" icon="receipt" sectionRef={(node) => { fields.current.priceBreakdown = node; }}>
           {loadError ? (
             <ErrorState label="Charges not loaded" body={loadError} onRetry={() => void load()} />
           ) : null}
 
-          <View className="gg-card gap-1">
+          <View className="gg-card-flush px-4 py-1">
             <SpecRow
               label="Printing"
               value={
@@ -1645,9 +1590,8 @@ export default function CheckoutScreen() {
             {/* Already out of the total too (gridgo-api#204); the two never stack. */}
             <VoucherDiscountRow source={cart?.clientQuote} label={discountLineLabel(cart?.clientQuote?.voucher)} />
 
-            <View className="gg-divider my-2" />
 
-            <View className="flex-row items-baseline justify-between gap-3">
+            <View className="flex-row flex-wrap items-baseline justify-between gap-3 py-3">
               <Text className="text-body-lg font-medium text-text-primary">Total</Text>
               <Text className="text-h3 text-text-primary">
                 {totals.totalMinor == null ? "Not yet" : formatPhp(totals.totalMinor)}
@@ -1657,14 +1601,11 @@ export default function CheckoutScreen() {
 
           {totals.totalMinor == null && colourPriceCheck.length ? (
             <Text className="text-caption text-warning">
-              A page in your order needs a price check, so there is no total yet. The shop has not
-              priced that much colour on that paper, and GRIDGO never fills in a price. Operations is
-              checking it with the shop; you can place the order once it is priced.
+              Operations is checking the colour price with the shop. You can order once it’s confirmed.
             </Text>
           ) : totals.totalMinor == null && colourUnready.length ? (
             <Text className="text-caption text-text-muted">
-              The total appears once GRIDGO has measured and priced every page. Open the item&apos;s
-              Artwork to see each page.
+              Pricing your pages. Open Artwork to check each page.
             </Text>
           ) : totals.totalMinor == null && unpriced.length ? (
             <Text className="text-caption text-text-muted">
@@ -1677,8 +1618,7 @@ export default function CheckoutScreen() {
           ) : totals.totalMinor == null && lines.some((line) => shopPaused(line.listing?.shopHours)) ? (
             // GRIDGO keeps the line's price but will not total or take it.
             <Text className="text-caption text-text-muted">
-              A shop in your order is closed for now and is not taking new orders. Remove its items to
-              see the total and place your order.
+              One shop is closed. Remove its items to see your total and order now.
             </Text>
           ) : totals.totalMinor == null && totals.reasons.some((reason) => reason.code === "catalog_item_stale" || reason.code === "shop_unavailable") ? (
             <Text className="text-caption text-text-muted">
@@ -1687,16 +1627,165 @@ export default function CheckoutScreen() {
             </Text>
           ) : totals.totalMinor == null ? (
             <Text className="text-caption text-text-muted">
-              GRIDGO charges delivery by the distance from where a run is printed to your
-              drop-off, so the total lands once every item has an address with a map pin.
+              Add a map pin for each delivery so we can calculate the distance and total.
             </Text>
           ) : null}
-          <Text className="text-caption text-text-muted">
-            {cashSelected ? "GRIDGO issues a digital invoice with this cash order. Open Receipt as soon as the order is placed." : invoiceNote(serviceFeeVisibleToClient(settings))}
+          <Text className="text-caption text-text-secondary">
+            {cashSelected ? "Your digital invoice is available after checkout." : invoiceNote(serviceFeeVisibleToClient(settings))}
           </Text>
           <MemberPerkNote source={cart?.clientQuote} />
           <OrganizationSavingsNote source={cart?.clientQuote} />
         </Section>
+
+        {/* ---- Paying ----------------------------------------------------- */}
+        {!noCash && (cashChoice.eligible || cashChoice.reason) ? (
+          <Section title="Payment method" icon="wallet">
+            {cashChoice.eligible ? (
+              <CashCheckoutChoice selected={cashSelected} onChoose={(cash) => chooseMethod(cash ? "cash" : "qr_manual")} disabled={placing || busy} />
+            ) : <Text className="text-body text-text-secondary">{cashChoice.reason}</Text>}
+          </Section>
+        ) : null}
+        {cashSelected && totals.totalMinor != null ? (
+          <Section title="Payment" icon="wallet"><CashCheckoutNote amountMinor={totals.totalMinor} multi={multi || runs.length > 1} /></Section>
+        ) : noCash ? (
+          <Section title="Payment" icon="wallet">
+            <VoucherCoveredPayment
+              voucherName={discountLineLabel(cart?.clientQuote?.voucher)}
+              downpaymentPercent={totals.downpaymentPercent}
+              balanceMinor={totals.balanceMinor}
+            />
+          </Section>
+        ) : (
+          <Section title="Payment" icon="wallet">
+            <View collapsable={false} ref={(node) => { fields.current.proof = node; }} className="gap-3">
+              <View className="gg-card-flush px-4 py-3">
+                {totals.downpaymentMinor != null ? (
+                  <>
+                    <View className="flex-row flex-wrap items-baseline justify-between gap-2">
+                      <Text className="text-body font-medium text-text-primary">
+                        {totals.downpaymentPercent >= FULL_PAYMENT_PERCENT
+                          ? "Pay in full now"
+                          : `Send now (${totals.downpaymentPercent}%)`}
+                      </Text>
+                      <Text className="text-h3 font-bold text-text-primary">{formatPhp(totals.downpaymentMinor)}</Text>
+                    </View>
+                    {totals.downpaymentPercent < FULL_PAYMENT_PERCENT ? (
+                      <SpecRow
+                        label={`Before delivery (${FULL_PAYMENT_PERCENT - totals.downpaymentPercent}%)`}
+                        value={totals.balanceMinor == null ? "—" : formatPhp(totals.balanceMinor)}
+                        whole
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+                <Pressable
+                  onPress={() => {
+                    setPaymentGuide({ quote: quoteKey, step: "proof" });
+                    setShowQr(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Show the GRIDGO QR to scan"
+                  className="gg-touch mt-3 flex-row items-center gap-3 rounded-field bg-surface-variant px-3 py-3"
+                  style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+                >
+                  <QrCode size={22} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+                  <Text className="min-w-0 flex-1 text-button text-text-primary">Show payment QR</Text>
+                  <Text className="text-caption text-text-secondary">{PAYMENT_CHOICE_LABEL}</Text>
+                  <ChevronRight size={16} color={colors.textSecondary} aria-hidden />
+                </Pressable>
+                <Text className="mt-2 text-caption text-text-secondary">{CHECKOUT_PAY_INSTRUCTION}</Text>
+              </View>
+              {multi ? <MultiShopPaymentNote groups={groups} /> : null}
+
+              <PaymentProofRow
+                primaryUpload={readyToUpload}
+                compact
+                state={proof.state}
+                reading={ocrReading}
+                error={attempted && blockers.includes("proof") ? blockerLine("proof") : null}
+                onPick={() => void proof.pick()}
+                onReset={proof.reset}
+                onRetry={() => void proof.retry()}
+                disabled={placing}
+              />
+              <ReceiptAmountNote
+                sentMinor={receiptMinor}
+                dueMinor={totals.downpaymentMinor}
+                reference={reference}
+                disabled={placing}
+                onPayNew={() => {
+                  setPaymentGuide({ quote: quoteKey, step: "proof" });
+                  setShowQr(true);
+                }}
+              />
+            </View>
+
+            <View collapsable={false} ref={(node) => { fields.current.reference = node; }}>
+              <FormField
+                label="Payment reference"
+                error={
+                  ocrReading
+                    ? null
+                    : (attempted || referenceTouched) && !referenceCheck.ok
+                      ? proof.ocr.status === "unreadable" && !reference.trim()
+                        ? OCR_UNREADABLE
+                        : referenceCheck.reason
+                      : null
+                }
+                helper={
+                  ocrReading
+                    ? OCR_READING
+                    : proof.ocr.status === "unreadable"
+                      ? OCR_UNREADABLE
+                      : "Check this against your wallet receipt."
+                }
+              >
+                <View className="relative">
+                  <TextField
+                    inputRef={referenceInput}
+                    value={reference}
+                    onChangeText={setReference}
+                    onBlur={() => setReferenceTouched(true)}
+                    placeholder="e.g. 1234567890123"
+                    accessibilityLabel="Payment reference"
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    maxLength={100}
+                    editable={!ocrReading && !placing}
+                  />
+                  {ocrReading ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute right-3 top-0 h-full justify-center"
+                      accessibilityLabel="Reading the payment reference"
+                    >
+                      <ActivityIndicator size="small" color={colors.textMuted} />
+                    </View>
+                  ) : null}
+                </View>
+              </FormField>
+            </View>
+
+            <OrderDisclosure
+              title={PAYMENT_DETAILS_TITLE}
+              summary={settings?.cash?.enabled ? "GCash, Maya or a bank e-wallet." : PAYMENT_DETAILS_SUMMARY}
+              icon="wallet"
+              open={payDetailsOpen}
+              onToggle={() => setPayDetailsOpen((open) => !open)}
+            />
+            {payDetailsOpen ? (
+              <View className="gap-2 px-1">
+                <Text className="text-caption text-text-muted">{settings?.cash?.enabled ? "Pay online by QR — GCash, Maya or a bank e-wallet." : DIGITAL_ONLY_NOTICE}</Text>
+                {multi ? null : (
+                  <Text className="text-caption text-text-muted">
+                    {paymentPlanNote(totals.downpaymentPercent)}
+                  </Text>
+                )}
+              </View>
+            ) : null}
+          </Section>
+        )}
+
 
         {/*
           The same box the Artwork step drew, bound to this basket: ticked
@@ -1705,8 +1794,13 @@ export default function CheckoutScreen() {
           Place order.
         */}
         {rightsScope ? (
-          <Section title="YOUR ARTWORK">
-            <View collapsable={false} ref={(node) => { fields.current.rights = node; }}>
+          <Section
+            title="Print rights"
+            icon="shield"
+            sectionRef={(node) => { fields.current.rights = node; }}
+            onLayout={({ nativeEvent }) => { reviewY.current.rights = nativeEvent.layout; }}
+          >
+            <View>
               <ArtworkRightsBox
                 scope={rightsScope}
                 onOpen={(href) => router.push(href)}
@@ -1727,8 +1821,13 @@ export default function CheckoutScreen() {
           covers everything above it.
         */}
         {approvalMethod && approvalScope ? (
-          <Section title="APPROVE YOUR ORDER">
-            <View collapsable={false} ref={(node) => { fields.current.approval = node; }}>
+          <Section
+            title="Final approval"
+            icon="document"
+            sectionRef={(node) => { fields.current.approval = node; }}
+            onLayout={({ nativeEvent }) => { reviewY.current.approval = nativeEvent.layout; }}
+          >
+            <View>
               <CheckoutApproval
                 method={approvalMethod}
                 lines={lines}
@@ -1753,6 +1852,15 @@ export default function CheckoutScreen() {
               />
             </View>
           </Section>
+        ) : null}
+        {asksNewTotal ? (
+          <View testID="new-total" collapsable={false} ref={(node) => { fields.current.newTotal = node; }}>
+            <NewTotalCheck
+              totalMinor={totals.totalMinor}
+              disabled={placing}
+              onAgree={() => { if (cartId) useNewTotals.getState().agree(cartId); setPlaceError(null); }}
+            />
+          </View>
         ) : null}
 
       </View>
@@ -1791,10 +1899,28 @@ function MultiShopPaymentNote({ groups }: { groups: ShopGroupView[] }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+type CheckoutHeading = {
+  title: string;
+  icon: React.ComponentProps<typeof PrintSticker>["name"];
+};
+
+function SectionHeading({ title, icon }: CheckoutHeading) {
   return (
-    <View className="mt-10 gap-3">
-      <Text className="text-overline text-text-muted">{title}</Text>
+    <View className="flex-row items-center gap-2">
+      <PrintSticker name={icon} size={28} />
+      <Text accessibilityRole="header" className="min-w-0 flex-1 text-h3 font-bold text-text-primary">{title}</Text>
+    </View>
+  );
+}
+
+function Section({ children, sectionRef, onLayout, ...heading }: CheckoutHeading & {
+  children: React.ReactNode;
+  sectionRef?: React.Ref<View>;
+  onLayout?: (event: LayoutChangeEvent) => void;
+}) {
+  return (
+    <View ref={sectionRef} onLayout={onLayout} collapsable={false} className="mt-6 gap-3">
+      <SectionHeading {...heading} />
       {children}
     </View>
   );
@@ -1807,7 +1933,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * for first — they tap the thing they want to change — and it was the one
  * gesture the row did not answer.
  *
- * Removing is a swipe, and a swipe alone never removes anything: the caller is
+ * Swiping and tapping Delete both ask for confirmation. The caller is
  * handed the line and puts a question in front of it.
  *
  * The action bar underneath carries what a tap on the row cannot say on its
@@ -1817,6 +1943,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * word for artwork.
  */
 function LineRow({
+  grouped,
+  late,
+  dateInSchedule,
   line,
   artwork,
   serviceFeeRateBps,
@@ -1827,6 +1956,9 @@ function LineRow({
   onQuantity,
   onRemove,
 }: {
+  grouped: boolean;
+  late: boolean;
+  dateInSchedule: boolean;
   line: CartLineRecord;
   /** Where this line's artwork stands with GRIDGO's check; null when it is fine. */
   artwork: LineArtworkStatus | null;
@@ -1840,6 +1972,7 @@ function LineRow({
   onQuantity: (next: number) => void;
   onRemove: () => void;
 }) {
+  const colors = useThemeColors();
   const options = lineOptionLabels(line).join(" · ");
   const name = lineName(line);
   const readyBy = readyByDate(line.promiseBy);
@@ -1878,12 +2011,12 @@ function LineRow({
 
   return (
     <SwipeToRemove label={name} onRemove={onRemove} disabled={busy}>
-      <View className="gg-card-flush bg-surface">
+      <View className={grouped ? "border-t border-outline-subtle bg-surface" : "gg-card-flush bg-surface"}>
         <Pressable
           onPress={onEdit}
           disabled={specsLocked}
           accessibilityRole={specsLocked ? undefined : "button"}
-          accessibilityLabel={`${name}.${specsLocked ? "" : " Change what you picked."}${readyBy ? ` Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : ""}`}
+          accessibilityLabel={`${name}.${specsLocked ? "" : " Change what you picked."}${readyBy ? ` Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : ""}${late ? " After your requested date." : ""}`}
           className="gg-touch"
           style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
         >
@@ -1898,11 +2031,12 @@ function LineRow({
                 onStale={onStalePhoto}
                 altText={name}
                 gutter="tight"
+                frame="plain"
                 emptyLabel="No sample"
               />
             </View>
             <View className="min-w-0 flex-1 gap-1">
-              <Text className="text-body-lg font-medium text-text-primary">{name}</Text>
+              <Text className="text-body-lg font-bold text-text-primary">{name}</Text>
               {sampleCaption ? (
                 <Text className="text-caption text-text-secondary">{sampleCaption}</Text>
               ) : null}
@@ -1912,9 +2046,9 @@ function LineRow({
                   <Text className="text-caption text-warning">{SHOP_PAUSED_LINE}</Text>
                 </View>
               ) : null}
-              <ReadyTime promiseBy={line.promiseBy} />
+              {!grouped && !dateInSchedule ? <ReadyTime promiseBy={line.promiseBy} showExplanation={false} /> : null}
               {options ? (
-                <Text className="text-caption text-text-muted" numberOfLines={2}>
+                <Text className="text-caption text-text-secondary">
                   {options}
                 </Text>
               ) : null}
@@ -1936,8 +2070,8 @@ function LineRow({
               {clientAmount == null ? (
                 <Text className="text-caption text-warning">{unpricedLineReason(line)}</Text>
               ) : (
-                <Text className="text-body text-text-secondary">
-                  {clientAmount == null ? "—" : formatPhp(clientAmount)}
+                <Text className="text-body font-bold text-text-primary">
+                  {formatPhp(clientAmount)}
                 </Text>
               )}
               {cartUnitCaption ? (
@@ -1945,7 +2079,7 @@ function LineRow({
               ) : null}
               <Text
                 className={
-                  lineHasArtwork(line) ? "text-caption text-text-muted" : "text-caption text-warning"
+                  lineHasArtwork(line) ? "text-caption text-text-secondary" : "text-caption text-warning"
                 }
               >
                 {lineArtworkSummary(line)}
@@ -1973,9 +2107,15 @@ function LineRow({
               ) : null}
             </View>
           </View>
+          {grouped && readyBy ? (
+            <View className="gap-1 px-3 pb-3">
+              <Text className="text-caption text-text-secondary">Ready by {readyBy}</Text>
+              {late ? <Text className="text-caption font-medium text-warning">After your requested date. Check the date above.</Text> : null}
+            </View>
+          ) : null}
         </Pressable>
 
-        <View className="flex-row items-stretch border-t border-outline-subtle">
+        <View className="flex-row flex-wrap items-stretch border-t border-outline-subtle">
           {fixedQuantity ? (
             <View className="justify-center px-4">
               <Text className="text-body font-medium text-text-primary">1 sample</Text>
@@ -2003,14 +2143,22 @@ function LineRow({
           {specsLocked ? null : (
             <>
               <View className="w-px self-stretch bg-outline-subtle" />
-              <RowAction label="Edit" onPress={onEdit} />
+              <RowAction label="Edit" item={name} onPress={onEdit} />
               <View className="w-px self-stretch bg-outline-subtle" />
-              <RowAction
-                label={lineHasArtwork(line) ? "Artwork" : "Add artwork"}
-                onPress={onArtwork}
-              />
+              <RowAction label="Artwork" item={name} onPress={onArtwork} />
             </>
           )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${name}`}
+            accessibilityHint="Asks before removing the item."
+            disabled={busy}
+            onPress={onRemove}
+            className="w-11 min-h-11 items-center justify-center"
+            style={({ pressed }) => ({ opacity: pressed || busy ? 0.55 : 1 })}
+          >
+            <Trash2 size={17} color={colors.textSecondary} aria-hidden />
+          </Pressable>
         </View>
       </View>
     </SwipeToRemove>
@@ -2020,16 +2168,15 @@ function LineRow({
 /**
  * A labelled way to one screen.
  *
- * No `numberOfLines`: on a narrow phone "Add artwork" wraps onto two lines,
- * which is legible, and truncates to "Add artw…", which is not.
+ * Keep both actions legible at large text sizes by allowing them to wrap.
  */
-function RowAction({ label, onPress }: { label: string; onPress: () => void }) {
+function RowAction({ label, item, onPress }: { label: string; item: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      className="gg-touch min-w-0 flex-1 items-center justify-center px-2 py-3"
+      accessibilityLabel={`${label} for ${item}`}
+      className="gg-touch min-w-[64px] flex-1 items-center justify-center px-1 py-3"
       style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
     >
       <Text className="text-center text-button text-text-primary">{label}</Text>
@@ -2113,27 +2260,21 @@ function ChosenTravel({
   hub: api.HubPickup | null;
   legZone: string | null;
 }) {
-  const colors = useThemeColors();
   const pickup = choice.fulfillmentMode === "pickup";
   return (
-    <View className="gap-3">
+    <View className="gap-2">
       {pickup ? (
         <HubPickupPanel hub={hub} showFee={false} />
       ) : (
-        <View className="gg-card-flush flex-row items-start gap-3 p-4" accessible>
-          <Truck size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Text className="text-body-lg font-medium text-text-primary">Delivery</Text>
-            <Text className="text-caption text-text-muted" numberOfLines={2}>
-              {choice.dropoff?.label ?? fulfilmentSummary(choice)}
-            </Text>
-            {legZone ? <Text className="text-caption text-text-secondary">{legZone}</Text> : null}
-          </View>
+        <View className="gg-card gap-1" accessible>
+          <Text className="text-body font-medium text-text-primary">
+            {choice.dropoff?.label ?? fulfilmentSummary(choice)}
+          </Text>
+          {legZone ? <Text className="text-caption text-text-secondary">{legZone}</Text> : null}
         </View>
       )}
-      <Text className="text-caption text-text-muted">
-        {pickup ? "You chose pick-up" : "You chose delivery"} before GRIDGO matched your printer. To
-        change it, start a new order.
+      <Text className="text-caption text-text-secondary">
+        {pickup ? "To change pickup, start a new order." : "To change delivery, start a new order."}
       </Text>
     </View>
   );

@@ -15,6 +15,7 @@ type Props = {
   elapsedLabel: string | null;
   /** Called once when the clock reaches zero, so the screen can read the closed order. */
   onElapsed?: () => void;
+  compact?: boolean;
 };
 
 /**
@@ -29,21 +30,32 @@ type Props = {
  * At zero it says the window is closing and asks the screen to read the order
  * again; the platform, not this clock, is what closes it.
  */
-export function IssueWindowCountdown({ openedAt, expiresAt, windowHours, elapsedLabel, onElapsed }: Props) {
+export function IssueWindowCountdown({ openedAt, expiresAt, windowHours, elapsedLabel, onElapsed, compact }: Props) {
   const colors = useThemeColors();
   const now = useServerNow(1000);
   const clock = issueWindowClock({ openedAt, expiresAt, windowHours, now });
   const elapsed = clock != null && clock.remainingMs <= 0;
 
-  const reported = useRef(false);
+  const reported = useRef<string | null>(null);
+  const deadline = clock?.closesAt;
   useEffect(() => {
-    if (!elapsed || reported.current) return;
-    reported.current = true;
-    onElapsed?.();
-  }, [elapsed, onElapsed]);
+    if (!elapsed) {
+      reported.current = null;
+      return;
+    }
+    if (!onElapsed || !deadline || reported.current === deadline) return;
+    reported.current = deadline;
+    onElapsed();
+  }, [deadline, elapsed, onElapsed]);
 
   if (!clock) return null;
   const closes = `Closes ${formatDeadline(clock.closesAt)}`;
+
+  // The open form keeps the exact cutoff and expiry callback without
+  // putting a second large title and live meter above the first field.
+  if (compact) {
+    return <Text className="text-caption text-text-secondary">{elapsed ? "Checking the deadline…" : closes}</Text>;
+  }
 
   return (
     <View

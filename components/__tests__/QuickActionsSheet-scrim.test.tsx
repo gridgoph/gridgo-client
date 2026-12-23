@@ -16,7 +16,7 @@ it("closes from the dimmed screen behind it", async () => {
   expect(await screen.findByTestId("quick-actions-sheet")).toBeTruthy();
 
   // The dim fades in with the slide, so it is drawn at opacity 0 on the first frame.
-  fireEvent.press(screen.getByTestId("quick-actions-scrim", { includeHiddenElements: true }));
+  await fireEvent.press(screen.getByTestId("quick-actions-scrim", { includeHiddenElements: true }));
 
   await waitFor(() => expect(useQuickActions.getState().open).toBe(false));
   await waitFor(() => expect(screen.queryByTestId("quick-actions-sheet")).toBeNull());

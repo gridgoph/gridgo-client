@@ -22,7 +22,8 @@ import {
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { ShopRatingsPanel } from "@/components/express/ShopRatingsPanel";
 import { ClosedShopAction, OpenShopAction, ShopProfilePanel, ShopSheetPreview, shopProfileKind, useShopProfileOnMap } from "@/components/express/ShopProfile";
-import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
+import { FiltersPanel, FulfilmentPanel, PrinterListPanel, SortPanel } from "@/components/express/PrinterPanels";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 import { SkeletonLine } from "@/components/Skeleton";
 import { useAppActive } from "@/hooks/useAppActive";
@@ -36,8 +37,9 @@ import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation } from "@/lib/api";
 import { placeListLocationNote, requestCurrentLocation } from "@/lib/deviceLocation";
 import { holdExpressBack } from "@/lib/expressBack";
+import { isHomePrinter } from "@/lib/homePrinter";
 import { MY_LOCATION_LABEL } from "@/lib/expressPlace";
-import { OUTSIDE_DAVAO, READING_PLACE } from "@/lib/geocode";
+import { OUTSIDE_DAVAO, READING_PLACE, pointInDavao } from "@/lib/geocode";
 import {
   activeFilterCount,
   activeFilterNames,
@@ -52,6 +54,7 @@ import {
   isClosedPrice,
   isClosedUnavailable,
   isExpressUnavailable,
+  unavailableWords,
   isPricePending,
   mapDetail,
   mapSort,
@@ -59,6 +62,8 @@ import {
   minimumPanelLine,
   NO_FILTERS,
   noShopNotice,
+  allShopsClosed,
+  earliestOpeningLabel,
   orderLine,
   shopPricedWhat,
   orderPages,
@@ -69,6 +74,7 @@ import {
   deliveryMinimumWords,
 } from "@/lib/printerMap";
 import { usesShopPrices } from "@/lib/whoPrints";
+import { originalSizeLabel } from "@/lib/scanCopy";
 import {
   claimMapSend,
   currentPrinters,
@@ -127,26 +133,20 @@ export function Chip({
   );
 }
 
-/** The panel at the map's foot: always the same surface, whatever it says. */
 /** Rows under the count: enough to choose from, with the map still in view on a phone. */
 const LISTED_PRINTERS = 2;
 
-function morePrintersLine(more: number): string {
-  return `${more} more ${more === 1 ? "printer is" : "printers are"} on the map. Tap a pin to see ${more === 1 ? "it" : "them"}.`;
-}
-
-function FootPanel({ children, onLayout }: { children: ReactNode; onLayout: (height: number) => void }) {
+function FootPanel({ children, onLayout, height }: { children: ReactNode; onLayout: (height: number) => void; height: number }) {
   const insets = useSafeAreaInsets();
   return (
     <View
       onLayout={(event) => onLayout(event.nativeEvent.layout.height)}
-      className="rounded-t-card border-t border-outline bg-surface px-6 pt-2"
-      style={{ paddingBottom: Math.max(insets.bottom, 16) }}
+      className="overflow-hidden rounded-t-card border-t border-outline bg-surface"
+      style={{ maxHeight: height ? Math.max(144, height - 88) : undefined }}
     >
-      <View className="items-center pb-3">
-        <View className="h-1 w-10 rounded-pill bg-outline" />
-      </View>
-      {children}
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: Math.max(insets.bottom, 16) }}>
+        {children}
+      </ScrollView>
     </View>
   );
 }
@@ -294,12 +294,13 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const locating = useExpress((state) => state.locating);
   const placeNote = useExpress((state) => state.placeNote);
   const prints = useExpress((state) => state.prints);
+  const paperOriginal = useExpress((state) => state.paperOriginal);
   const perPage = useExpress((state) => state.printVersion === 2);
   // A read for the previous print is not this print's list: absent until the new one lands.
   const readShops = useExpress((state) => state.shops);
   const readPrinters = useExpress((state) => state.printers);
   const printersFor = useExpress((state) => state.printersFor);
-  const { shops, printers } = currentPrinters({ shops: readShops, printers: readPrinters, printersFor, prints });
+  const { shops, printers } = currentPrinters({ shops: readShops, printers: readPrinters, printersFor, prints, paperOriginal });
   // A list read for another place, Pick up or Deliver, or sort is not this
   // map's answer: the sheet keeps looking until this one lands (gridgo-client#546).
   const answered = useExpress(printersAnswered);
@@ -340,7 +341,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   // The selected shop's ratings, opened from the stars on its card.
   const [ratingsOpen, setRatingsOpen] = useState(false);
   const [mapHeight, setMapHeight] = useState(0);
-  const [panel, setPanel] = useState<"sort" | "filters" | "fulfilment" | "place" | null>(null);
+  const [panel, setPanel] = useState<"sort" | "filters" | "fulfilment" | "place" | "list" | null>(null);
   const [footHeight, setFootHeight] = useState(140);
   const [recenterKey, setRecenterKey] = useState(0);
   // The locate arrow's own answer when the phone will not say where it is.
@@ -348,8 +349,10 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const [locatingMe, setLocatingMe] = useState(false);
   const locateTap = useRef(0);
 
-  const shopPrices = usesShopPrices(prints);
+  const shopPrices = !paperOriginal && usesShopPrices(prints);
   const delivering = fulfilment === "delivery";
+  // Keep a remote GPS fix for the quote, but don't zoom the map out to another continent.
+  const outsidePickup = !rerouting && !delivering && !!place?.measured && !pointInDavao(place);
   // Riders deliver only in GRIDGO's hours: on Deliver outside them, delivery
   // is not running, and when it opens if the schedule says (finding C12).
   // Without GRIDGO's hours (the settings read failed or has not arrived), whether
@@ -567,6 +570,11 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     },
     [searching, clearAskError],
   );
+  const showPrinters = () => {
+    if (mapCards.length === 1) selectPrinter(mapCards[0].supplierId);
+    else setPanel("list");
+  };
+  const listLabel = mapCards.length === 1 ? "See shop details" : "View printer list";
   const confirmSpot = () => {
     if (!spot || spot.status === "outside") return;
     useExpressSpot.getState().clear();
@@ -621,7 +629,12 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     },
   };
 
-  const emptyNotice = noShopNotice({ greyed, pause, canSwitch: delivering && !rerouting });
+  const emptyNotice = paperOriginal
+    ? {
+        title: "No Scan and copy shop fits this size",
+        body: `No nearby shop has Scan and copy turned on for ${originalSizeLabel(paperOriginal.size)} right now.`,
+      }
+    : noShopNotice({ greyed, pause, canSwitch: delivering && !rerouting });
   const totalAvailable = openFilterable.length;
   const panelNoShopSummary =
     settled && totalAvailable === 0
@@ -629,6 +642,16 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         ? `${emptyNotice.title}. ${emptyNotice.body}`
         : emptyNotice.body
       : null;
+  // The filter sheet already offers the regular order action. Keep the API's
+  // opening time and special cases without repeating the map instructions.
+  const filterSummary = () => {
+    if (!panelNoShopSummary || paperOriginal || pause || !greyed.length) return panelNoShopSummary;
+    if (allShopsClosed(greyed)) {
+      const opening = earliestOpeningLabel(greyed);
+      return opening ? `First shop opens ${opening}.` : "Nearby shops are closed.";
+    }
+    return "Express unavailable nearby. Check the map for details.";
+  };
   const panelOrderRegular = !rerouting && greyed.length > 0 && !regular.blocked ? orderRegular : undefined;
 
   let foot: ReactNode;
@@ -698,6 +721,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       <View className="gap-1 pb-1">
         <Text className="text-center text-h3 text-text-primary">Ask a shop for its price</Text>
         <Text className="text-center text-body text-text-secondary">{askFootLine(asking.length)}</Text>
+        <SecondaryButton label={listLabel} onPress={showPrinters} />
       </View>
     );
   } else if (
@@ -726,7 +750,15 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       <View className="gap-3">
         <View className="gap-1">
           <Text className="text-center text-h3 text-text-primary">{emptyNotice.title}</Text>
-          <Text className="text-center text-body text-text-secondary">{emptyNotice.body}</Text>
+          <Text className="text-center text-body text-text-secondary">
+            {!pause && !paperOriginal && greyed.length === 1 && !allShopsClosed(greyed)
+              ? unavailableWords(greyed[0])
+              : emptyNotice.body}
+          </Text>
+        </View>
+        <View className="flex-row gap-2">
+          {mapCards.length ? <SecondaryButton className="flex-1" label={listLabel} onPress={showPrinters} /> : null}
+          <SecondaryButton className="flex-1" label="Try again" onPress={() => void retryPrinters()} />
         </View>
         {/* Pick up is not promised: switching shows which shops can take it now. A placed delivery keeps its mode. */}
         {pause && delivering && !rerouting ? (
@@ -759,6 +791,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     );
   } else {
     const detail = mapDetail({
+      hasHome: mapCards.some(isHomePrinter),
       order: orderLine(prints, pages, shopPrices, perPage),
       what: shopPricedWhat(prints),
       fulfilment,
@@ -793,9 +826,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
               }}
             />
           ))}
-          {visible.length > listed.length ? (
-            <Text className="text-caption text-text-muted">{morePrintersLine(visible.length - listed.length)}</Text>
-          ) : null}
+          {mapCards.length > listed.length ? <SecondaryButton label={listLabel} onPress={showPrinters} /> : null}
         </View>
       </View>
     );
@@ -872,7 +903,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       {!rerouting && settings?.bigOrders?.enabled === true ? <ExpressBigOrderNotice pages={pages} className="mx-4 mb-2" /> : null}
       <View className="flex-1" onLayout={(event) => setMapHeight(event.nativeEvent.layout.height)}>
         <PrinterMap
-          place={place}
+          place={outsidePickup ? null : place}
+          frameSinglePrinter={outsidePickup}
           // A failed search takes the directory's "Checking…" pins away: nothing is checking any more.
           locations={failed ? undefined : directory}
           cards={mapCards}
@@ -889,6 +921,18 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           onLongPress={rerouting ? undefined : pressSpot}
           onPrinter={selectPrinter}
         />
+        {outsidePickup && !locateNote && !selected && !spot ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Choose a place in Davao"
+            accessibilityHint="Your phone is outside Davao. Choose a local pickup area."
+            className="absolute left-4 top-4 min-h-12 max-w-[66%] flex-row items-center gap-2 rounded-pill bg-surface px-3 py-2 shadow-sheet"
+            onPress={() => setPanel("place")}
+          >
+            <PrintSticker name="pin" size={24} />
+            <Text className="shrink text-body font-bold text-text-primary">Choose area</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           onPress={() => void locate()}
           disabled={locatingMe}
@@ -909,7 +953,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         ) : null}
         <View className="absolute bottom-0 left-0 right-0">
           {spot && !rerouting ? (
-            <FootPanel onLayout={setFootHeight}>{foot}</FootPanel>
+            <FootPanel height={mapHeight} onLayout={setFootHeight}>{foot}</FootPanel>
           ) : selected && profileTab ? (
             <View>
               {cardTrouble ? <PriceTrouble line={cardTrouble} onRetry={retryCard} inset /> : null}
@@ -1053,11 +1097,24 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
               />
             </View>
           ) : (
-            <FootPanel onLayout={setFootHeight}>{foot}</FootPanel>
+            <FootPanel height={mapHeight} onLayout={setFootHeight}>{foot}</FootPanel>
           )}
         </View>
       </View>
 
+      <PrinterListPanel
+        open={panel === "list" && !searching && mapCards.length > 0}
+        onClose={closePanel("list")}
+        cards={mapCards}
+        fulfilment={fulfilment}
+        shopPrices={shopPrices}
+        minimumMinor={minimumMinor}
+        pause={pause}
+        onSelect={(id) => {
+          setPanel(null);
+          selectPrinter(id);
+        }}
+      />
       <SortPanel
         open={panel === "sort"}
         onClose={closePanel("sort")}
@@ -1076,7 +1133,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         filters={filters}
         onApply={setFilters}
         counting={settled}
-        noShopSummary={panelNoShopSummary}
+        noShopSummary={filterSummary()}
         onOrderRegular={panelOrderRegular}
       />
       <FulfilmentPanel

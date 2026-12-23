@@ -1,4 +1,5 @@
-import { ChevronRight, Search, X } from "lucide-react-native";
+import { ChevronRight, X } from "lucide-react-native";
+import { PrintSticker } from "@/components/PrintSticker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -181,7 +182,7 @@ export function HomeSearch({
             : `min-h-12 flex-row items-center gap-3 ${largeText ? "rounded-xl" : "rounded-pill"} border border-outline bg-surface px-4`
         }
       >
-        <Search size={18} color={colors.textMuted} strokeWidth={2} />
+        <PrintSticker name="search" size={23} />
         <View className="relative min-w-0 flex-1 justify-center">
           {/* Android EditText wraps long hints onto a clipped second line even when single-line;
               at large text sizes draw a single-line Text hint instead while keeping 1.0x native. */}
@@ -198,9 +199,9 @@ export function HomeSearch({
                 numberOfLines={1}
                 ellipsizeMode="tail"
                 maxFontSizeMultiplier={1.5}
-                className="text-body text-text-muted"
+                className="text-body text-text-secondary"
               >
-                {hint}
+                Search prints
               </Text>
             </View>
           ) : null}
@@ -235,7 +236,7 @@ export function HomeSearch({
               if (search.searching) openPicker(true);
             }}
             placeholder={hint}
-            placeholderTextColor={largeText ? "transparent" : colors.textMuted}
+            placeholderTextColor={largeText ? "transparent" : colors.textSecondary}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"

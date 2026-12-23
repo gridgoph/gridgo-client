@@ -58,7 +58,7 @@ it("offers the optional, empty field to a signed-out person, without reading set
   const field = await screen.findByLabelText("Invite code");
   expect(field.props.value).toBe("");
   expect(screen.getByText("Optional")).toBeTruthy();
-  expect(screen.getByText("From the friend who shared GRIDGO with you. You can paste their link.")).toBeTruthy();
+  expect(screen.getByText("Paste your friend’s code or invite link.")).toBeTruthy();
   await waitFor(() => expect(useInviteClaim.getState().handoverChecked).toBe(true));
   expect(api.getSettings).not.toHaveBeenCalled();
 });

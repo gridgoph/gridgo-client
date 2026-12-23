@@ -95,23 +95,25 @@ describe("the identity card", () => {
     await renderAccount();
 
     expect(screen.getByText("Ana Bautista")).toBeTruthy();
-    expect(screen.getByText("ana@bautista.ph")).toBeTruthy();
+    expect(screen.getByText("ana@bautista.ph").props.numberOfLines).toBe(1);
+    expect(screen.getByLabelText("Your account").props.accessibilityValue.text).toContain("ana@bautista.ph");
+    expect(screen.getByRole("header", { name: "Preferences" })).toBeTruthy();
     expect(screen.getByText("Personal account")).toBeTruthy();
     // UX review C-17: three inset lists instead of a wall of cards.
     for (const group of ["Your account", "Help", "Privacy"]) expect(screen.getByTestId(`account-group-${group}`)).toBeTruthy();
     expect(within(screen.getByTestId("account-group-Help")).getByRole("button", { name: "Report a problem" }).props.accessibilityHint).toBe(
-      "Tell GRIDGO support what went wrong. They reply in Chat",
+      "Support replies in Chat",
     );
 
     // The shop app's IA. The card and the row lead to the same screen and are
     // named apart, so a screen reader is not offered one destination twice.
     expect(screen.getByLabelText("Your account")).toBeTruthy();
     expect(screen.getByLabelText("Your order, empty")).toBeTruthy();
-    expect(screen.getByLabelText("Dark theme")).toBeTruthy();
+    expect(screen.getByLabelText("Choose theme")).toBeTruthy();
     expect(screen.queryByLabelText("Chat")).toBeNull();
     expect(screen.getByLabelText("Your details")).toBeTruthy();
     expect(screen.getByLabelText("Register an organization or business")).toBeTruthy();
-    expect(screen.getByLabelText("What GRIDGO matches on")).toBeTruthy();
+    expect(screen.getByLabelText("Printer priorities")).toBeTruthy();
     expect(screen.getByLabelText("Settings")).toBeTruthy();
 
     // None of the shop's own destinations, and no server URL a client cannot

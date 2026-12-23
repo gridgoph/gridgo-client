@@ -39,7 +39,24 @@ export type ReorderAnswers = {
   measureUnit: string | null;
 };
 
-/** A reorder is one job, so an order with several items repeats its first. */
+/** A selected line must not inherit another item's options, product or artwork. */
+export function reorderLine(order: Order, item: ProductionItem): Order {
+  const spec = item.structuredSpec ?? {};
+  const first = item === order.productionItems?.[0];
+  return {
+    ...order,
+    title: item.itemName,
+    productId: first ? order.productId : "",
+    quantity: item.quantity,
+    size: typeof spec.size === "string" ? spec.size : first ? order.size : "",
+    material: typeof spec.material === "string" ? spec.material : first ? order.material : "",
+    finish: typeof spec.finish === "string" ? spec.finish : first ? order.finish : null,
+    productionItems: [item],
+    artworkFileIds: attachmentFileIds(lineAttachments(item)),
+  };
+}
+
+/** Single-item orders and a selected line share the same snapshot format. */
 function firstItem(order: Pick<Order, "productionItems">): ProductionItem | null {
   return order.productionItems?.[0] ?? null;
 }
@@ -133,7 +150,7 @@ export function reorderAnswers(
     quantity: item?.quantity ?? order.quantity,
     pricingUnit: item?.pricingUnit ?? null,
     packageQty: item?.packageQty ?? null,
-    options: item?.options.length
+    options: item?.options?.length
       ? item.options.map(({ groupName, label }) => ({ groupName, label }))
       : labels.map((label) => ({ groupName: null, label })),
     measurement: measurementOf(item),
@@ -214,7 +231,7 @@ export function reorderArtworkNote(
 ): string | null {
   const parts: string[] = [];
   const source = CARRIED_FROM[from];
-  if (carried.length) parts.push(`${carried.join(", ")} came from ${source}. Remove it to use a different file.`);
+  if (carried.length) parts.push(`${carried.join(", ")} came from ${source}. Remove ${carried.length > 1 ? "them to use different files" : "it to use a different file"}.`);
   if (refused.length) parts.push(`${productName} does not take ${refused.join(", ")} from ${source}. Upload a file here instead.`);
   if (failed.length) parts.push(`${failed.join(", ")} from ${source} could not be added. Upload it here.`);
   return parts.length ? parts.join(" ") : null;

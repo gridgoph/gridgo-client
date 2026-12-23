@@ -29,7 +29,7 @@ import { memberPerkLabel, memberPerkOf } from "@/lib/memberships";
 import { organizationDiscountOf } from "@/lib/organization";
 import { voucherDiscountOf } from "@/lib/vouchers";
 import { VOUCHER_CASH_BLOCKED_TITLE, voucherCashBlockedLine } from "@/lib/voucherCashBlocked";
-import { orderPrintingMinor, printingMinor, showsServiceFee } from "@/lib/serviceFee";
+import { orderPrintingMinor, printingMinor } from "@/lib/serviceFee";
 
 export const RECEIPT_HEADLINE = "Order receipt";
 export const RECEIPT_BLURB =
@@ -96,7 +96,7 @@ export function isCheckoutReceipt(from: string | string[] | undefined): boolean 
   return from === RECEIPT_FROM_CHECKOUT;
 }
 
-/** Whether this opening of the receipt is its issue, and so prints. */
+/** Whether to play the issue sound and show the first-issue actions. */
 export function isPrintedReceipt(from: string | string[] | undefined): boolean {
   return from === RECEIPT_FROM_CHECKOUT || from === RECEIPT_FROM_NOTICE;
 }
@@ -492,8 +492,4 @@ export function receiptFulfilmentRow(
     label,
     value: money.deliveryFeeMinor === 0 ? "None — you collect" : formatPhp(money.deliveryFeeMinor),
   };
-}
-
-export function receiptShowsFee(money: Pick<ReceiptMoney, "serviceFeeMinor" | "serviceFeeRateBps">): boolean {
-  return showsServiceFee(money);
 }

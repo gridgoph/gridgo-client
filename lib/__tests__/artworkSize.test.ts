@@ -69,9 +69,7 @@ describe("an image that does not match", () => {
       needs: "A5 · 148 × 210 mm · about 1748 × 2480 pixels",
       file: "1080 × 1920 pixels",
       message:
-        "It is a different shape, so it will be scaled to fit: part of the design may be cut " +
-        "off, or a white border left. Upload a file that matches, or carry on and it will be " +
-        "printed scaled to fit.",
+        "Scaling may cut off part of the design or leave a white border. Upload a matching file or continue with scaling.",
     });
   });
 
@@ -121,9 +119,7 @@ describe("a PDF", () => {
     expect(note(pdf(148_000, 210_000), "A4")).toEqual({
       needs: "A4 · 210 × 297 mm",
       file: "148 × 210 mm page",
-      message:
-        "The page is a different size, so it will be scaled to fit. Upload a file that " +
-        "matches, or carry on and it will be printed scaled to fit.",
+      message: "Upload a matching file or continue with scaling.",
     });
   });
 

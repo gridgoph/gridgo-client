@@ -10,8 +10,9 @@
  * print shop (`lib/gridgoOffice.ts`).
  */
 
-import type { HubSchedule } from "@/lib/api";
+import type { HomeActiveOrder, HubSchedule } from "@/lib/api";
 import { gridgoHoursNow } from "@/lib/gridgoHours";
+import { activeOrderHeadline } from "@/lib/homeSummary";
 import { clockLabel } from "@/lib/hubPickup";
 import { QUOTES_ROUTE } from "@/lib/quoteRequests";
 
@@ -37,7 +38,7 @@ export type QuickActionsInput = {
   chatUnread: number;
   /** GRIDGO's hours, read through `supportHoursLine`. */
   supportLine: string;
-  activeOrderId: string | null;
+  activeOrder: HomeActiveOrder | null;
   reorderTitle: string | null;
   /** "₱15" while a confirmed bug report would still earn the tester's voucher. */
   bugReward: string | null;
@@ -53,8 +54,21 @@ function action(fields: Omit<QuickAction, "badge" | "tag" | "disabledReason"> & 
 }
 
 export function quickActions(input: QuickActionsInput): QuickAction[] {
+  const order = input.activeOrder;
   const list: QuickAction[] = [
     action({ key: "start", title: "Start a new print", detail: "Pick a product. GRIDGO finds the printer.", href: input.startHref }),
+    order
+      ? action({
+          key: "track",
+          title: "Track order",
+          detail: `${activeOrderHeadline(order)} · Step ${order.step} of ${order.stepCount}`,
+          href: `/order/${encodeURIComponent(order.orderId)}`,
+        })
+      : action({ key: "track", title: "Track order", detail: "No order in progress", href: null, disabledReason: "No order in progress" }),
+    input.reorderTitle
+      ? action({ key: "reorder", title: "Reorder", detail: input.reorderTitle, href: null })
+      : action({ key: "reorder", title: "Reorder", detail: "No past print yet", href: null, disabledReason: "No past print yet" }),
+    action({ key: "quote", title: "Get a quote", detail: "Signage and 3D printing", href: QUOTES_ROUTE }),
     action({
       key: "chat",
       title: "Chat with GRIDGO",
@@ -62,19 +76,12 @@ export function quickActions(input: QuickActionsInput): QuickAction[] {
       href: CHAT_ROUTE,
       badge: input.chatUnread > 0 ? `${input.chatUnread > 9 ? "9+" : input.chatUnread} new` : null,
     }),
-    input.activeOrderId
-      ? action({ key: "track", title: "Track order", detail: "Where your order is now", href: `/order/${encodeURIComponent(input.activeOrderId)}` })
-      : action({ key: "track", title: "Track order", detail: "No order in progress", href: null, disabledReason: "No order in progress" }),
-    input.reorderTitle
-      ? action({ key: "reorder", title: "Reorder", detail: input.reorderTitle, href: null })
-      : action({ key: "reorder", title: "Reorder", detail: "No past print yet", href: null, disabledReason: "No past print yet" }),
-    action({ key: "quote", title: "Get a quote", detail: "Signage & 3D, priced by shops", href: QUOTES_ROUTE }),
     action({
       key: "report",
       title: "Report a problem",
       detail: "Tell GRIDGO what went wrong",
       href: REPORT_ROUTE,
-      tag: input.bugReward ? `+${input.bugReward} REWARD` : null,
+      tag: input.bugReward ? `${input.bugReward} reward` : null,
     }),
   ];
   if (input.missions) {

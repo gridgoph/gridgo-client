@@ -47,7 +47,7 @@ it("draws the perk by its label, says the use, and sends back exactly what it sh
   holdVoucherCart(api, withMemberPerk(voucherCart()));
   api.checkoutCart.mockResolvedValue(placed({ downpaymentMinor: 6500, downpaymentStatus: "pending_confirmation", downpaymentMethod: "qr_manual" }));
   await renderInSafeArea(<CheckoutScreen />);
-  await screen.findByText("WHAT GRIDGO IS PRINTING");
+  await screen.findByText("Your order");
   expect(screen.getByLabelText("Sample Guild member, minus ₱4.00")).toBeTruthy();
   expect(screen.getByText("Member perk 3 of 5 this term, applied automatically. 2 left after this order.")).toBeTruthy();
   // Printing stays gross and the total is the quote's own.
@@ -65,7 +65,7 @@ it("draws the perk by its label, says the use, and sends back exactly what it sh
       expect.objectContaining({ accepted: true }),
       null,
       400,
-      expect.any(String),
+      expect.any(String), undefined, { expectedTotalMinor: expect.any(Number), expectedDueNowMinor: expect.any(Number) },
     ),
   );
 });

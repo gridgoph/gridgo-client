@@ -20,10 +20,10 @@ function photo(n: number, altText: string | null = `Sample ${n}`): CatalogPhoto 
   };
 }
 
-async function renderGallery(photos: CatalogPhoto[]) {
+async function renderGallery(photos: CatalogPhoto[], compact = false) {
   const view = await render(
     <SafeAreaProvider initialMetrics={metrics}>
-      <ListingGallery photos={photos} name="Glossy flyers" />
+      <ListingGallery compact={compact} photos={photos} name="Glossy flyers" />
     </SafeAreaProvider>,
   );
   return view;
@@ -44,6 +44,13 @@ describe("ListingGallery", () => {
     expect(screen.getByLabelText("Sample 1")).toBeTruthy();
     expect(screen.queryByTestId("listing-gallery-position")).toBeNull();
     expect(screen.queryByTestId("listing-gallery-thumbs")).toBeNull();
+    await view.unmount();
+  });
+
+  it("fits the whole print into a compact square beside the listing facts", async () => {
+    const view = await renderGallery([photo(1)], true);
+    expect(screen.getByTestId("sample-photo-image").props.contentFit).toBe("contain");
+    expect(JSON.stringify(view.toJSON())).toContain('"aspectRatio":1}');
     await view.unmount();
   });
 

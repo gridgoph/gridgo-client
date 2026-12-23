@@ -10,8 +10,8 @@ import { receivedOrder } from "@/test/receivedOrder";
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   listIssues: jest.fn(async () => []),
-  reportIssue: jest.fn(async () => ({
-    issue: { id: "issue", status: "open", kind: "material_quality", createdAt: new Date().toISOString() },
+  reportIssue: jest.fn(async (orderId: string) => ({
+    issue: { orderId, id: "issue", status: "open", kind: "material_quality", createdAt: new Date().toISOString() },
   })),
 }));
 
@@ -30,7 +30,7 @@ it("blocks release after a report and requests the latest payment status", async
   const description = "The flyers arrived with torn corners.";
   fireEvent.changeText(await screen.findByLabelText("Describe the issue"), description);
   await waitFor(() => expect(screen.getByLabelText("Describe the issue").props.value).toBe(description));
-  fireEvent.press(screen.getByText("Send this to Operations"));
+  fireEvent.press(screen.getByText("Review report"));
   fireEvent.press(await screen.findByText("Send report"));
 
   await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));

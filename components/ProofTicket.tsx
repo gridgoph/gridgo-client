@@ -170,19 +170,3 @@ export function ProofTearLine({
     </View>
   );
 }
-
-/** Small status spot used beside a ticket's headline (yellow on black, ink on white). */
-export function ProofSpot({ color }: { color?: string }) {
-  const ticket = useProofTicketColors();
-  return (
-    <View
-      aria-hidden
-      style={{
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-        backgroundColor: color ?? ticket.spot,
-      }}
-    />
-  );
-}

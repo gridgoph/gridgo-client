@@ -22,7 +22,7 @@ jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), getOrder: je
 
 // dev-vouchercash-20261218 failure 2: "Ready for pickup" stayed current beside the warning, and at
 // text 2.0 the footer cut "Message the shop" and "Call in app" to "Message" and "Call in".
-it("holds the ready step and stacks whole footer labels at text 2.0", async () => {
+it("holds the ready step and shows one working contact action at text 2.0", async () => {
   Dimensions.set({ window: { width: 360, height: 800, scale: 2, fontScale: 2 } });
   seedRequest();
   jest.mocked(api.getOrder).mockResolvedValue(blockedOrder({ pin: true }));
@@ -31,7 +31,6 @@ it("holds the ready step and stacks whole footer labels at text 2.0", async () =
   expect(screen.getByTestId("tracker-step-ready").props.children).toBe("On hold");
   expect(screen.queryByText("Ready for pickup")).toBeNull();
   expect(screen.queryByText("READY SINCE")).toBeNull();
-  expect(screen.getByTestId("tracker-footer-stacked")).toBeTruthy();
   expect(screen.getByText("Message the shop")).toBeTruthy();
-  expect(screen.getByText("Call in app")).toBeTruthy();
+  expect(screen.queryByText("Call in app")).toBeNull();
 });

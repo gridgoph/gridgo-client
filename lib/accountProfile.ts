@@ -52,7 +52,7 @@ export const ACCOUNT_NOT_OPEN_YET =
 
 /** The record moved under the client. Says so, and what to do about it. */
 export const ACCOUNT_STALE =
-  "Your account changed somewhere else while this screen was open. Load the latest so nothing you cannot see is overwritten, then make your change again.";
+  "Your account changed elsewhere. Loading the latest details replaces your edits.";
 
 /** 404/405 mean the route is not there. Anything else is a real failure. */
 function isRouteAbsent(error: unknown): boolean {
@@ -204,6 +204,7 @@ export type AccountProblems = Partial<Record<AccountField, string>>;
 export function accountProblems(
   draft: AccountDraft,
   accountType: AccountType,
+  saved?: Pick<User, "phone"> | null,
 ): AccountProblems {
   const problems: AccountProblems = {};
   const fields = { ...EMPTY_SIGNUP, accountType, ...draft };
@@ -211,8 +212,13 @@ export function accountProblems(
   const name = checkSignupField("name", fields);
   if (!name.ok && name.reason) problems.name = name.reason;
 
-  const phone = mobileNumberProblem(draft.phone);
-  if (phone) problems.phone = phone;
+  // PATCH /me validates the phone only when supplied. A client who signed
+  // up without one can still correct their name. Clearing a saved number is
+  // a change and must pass the normal validation.
+  if (!saved || draft.phone.trim() !== (saved.phone ?? "")) {
+    const phone = mobileNumberProblem(draft.phone);
+    if (phone) problems.phone = phone;
+  }
 
   if (needsOrgName(accountType)) {
     const orgName = checkSignupField("orgName", fields);

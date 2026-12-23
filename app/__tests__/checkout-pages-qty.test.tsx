@@ -182,7 +182,7 @@ beforeEach(() => {
 
 it("changes copies only and leaves the page count on the line", async () => {
   await renderInSafeArea(<CheckoutScreen />);
-  await screen.findByText("WHAT GRIDGO IS PRINTING");
+  await screen.findByText("Your order");
 
   await fireEvent.press(screen.getByLabelText("One more Document printing"));
 

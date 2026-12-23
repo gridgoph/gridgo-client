@@ -8,7 +8,9 @@ it("keeps the held marker and viewport when a host update races dragstart", () =
   const events: Record<string, () => void> = {};
   const send = jest.fn();
   const map = {
-    on: jest.fn(), removeLayer: jest.fn(), setView: jest.fn(),
+    on: jest.fn(), removeLayer: jest.fn(), setView: jest.fn(), panBy: jest.fn(),
+    getSize: () => ({ x: 320, y: 300 }),
+    latLngToContainerPoint: jest.fn(() => ({ x: 180, y: 150 })),
     getContainer: () => ({ addEventListener: jest.fn(), querySelectorAll: () => [] }),
   };
   const marker = {
@@ -45,4 +47,10 @@ it("keeps the held marker and viewport when a host update races dragstart", () =
   expect(map.setView).not.toHaveBeenCalled();
   events.dragend();
   expect(send).toHaveBeenLastCalledWith(JSON.stringify({ type: "pin", lat: 7.074, lng: 125.614 }));
+  expect(map.panBy).not.toHaveBeenCalled();
+  map.latLngToContainerPoint.mockReturnValue({ x: 305, y: 24 });
+  runInNewContext("placedByHand(7.08, 125.62)", context);
+  expect(map.panBy).toHaveBeenCalledWith([14, -89], { animate: false });
+  expect(map.setView).not.toHaveBeenCalled();
+  expect(send).toHaveBeenLastCalledWith(JSON.stringify({ type: "pin", lat: 7.08, lng: 125.62 }));
 });

@@ -25,7 +25,7 @@ it("stops promising the voucher once GRIDGO voids it while the sheet is open (re
 
   expect(await screen.findByText(/The label is yours to keep/)).toBeTruthy();
   expect(screen.queryByText(/in your wallet/)).toBeNull();
-  expect(screen.queryByText(/Use it on an order/)).toBeNull();
+  expect(screen.queryByText(/Use it/)).toBeNull();
   // Still the same moment, not a second celebration.
   expect(screen.getByText(CELEBRATION_TITLE)).toBeTruthy();
 });

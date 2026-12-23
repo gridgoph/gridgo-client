@@ -15,7 +15,7 @@ export const PHYSICAL_INVOICE_ADDRESS_MAX = 240;
 export const PHYSICAL_INVOICE_HOURS_MAX = 80;
 
 export const PHYSICAL_INVOICE_BLURB =
-  "Use this when nobody will be at the drop-off to take a printed invoice. GRIDGO will send it to this office instead.";
+  "No one at drop-off? Send the printed copy to an office. Your order delivery stays the same.";
 
 export type PhysicalInvoiceDraft = {
   contactPerson: string;
@@ -81,10 +81,6 @@ export function firstPhysicalInvoiceError(
     if (message) return { field, message };
   }
   return null;
-}
-
-export function physicalInvoiceReady(draft: PhysicalInvoiceDraft): boolean {
-  return firstPhysicalInvoiceError(draft) == null;
 }
 
 /**

@@ -1,19 +1,27 @@
-import { Check, ChevronLeft, ChevronRight, Clock, House, MapPin, Search, Store, Trophy, X, type LucideIcon } from "lucide-react-native";
-import { useState } from "react";
+import { Check, ChevronLeft, ChevronRight, MapPin, X } from "lucide-react-native";
+import { type ReactNode, useState } from "react";
 import { ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PrinterRow } from "@/components/express/PrinterCard";
+import { PrintSticker } from "@/components/PrintSticker";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Pressable } from "@/components/Pressable";
 import { Sheet } from "@/components/Sheet";
-import { useThemeColors, useThemeName } from "@/hooks/useTheme";
+import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressShop } from "@/lib/api";
+import type { DeliveryPause } from "@/lib/gridgoHours";
+import { isHomePrinter } from "@/lib/homePrinter";
 import type { ExpressFulfilment } from "@/lib/express";
 import {
   activeFilterCount,
   applyFilters,
   filterCounts,
   isClosedPrice,
+  isAskPrice,
+  isExpressUnavailable,
+  unavailableWords,
   MAP_SORTS,
   NO_FILTERS,
   panelActionState,
@@ -27,6 +35,56 @@ import {
   type PriceBasis,
   type PrinterKind,
 } from "@/lib/printerMap";
+
+/** The same results and actions as the map, also usable without tiles or a precise tap on a pin. */
+export function PrinterListPanel({
+  open, onClose, cards, fulfilment, shopPrices, minimumMinor, pause, onSelect,
+}: {
+  open: boolean;
+  onClose: () => void;
+  cards: ExpressShop[];
+  fulfilment: ExpressFulfilment;
+  shopPrices: boolean;
+  minimumMinor: number;
+  pause: DeliveryPause | null;
+  onSelect: (id: string) => void;
+}) {
+  const colors = useThemeColors();
+  return (
+    <Sheet open={open} onClose={onClose} title="Printer list">
+      <ScrollView contentContainerClassName="gap-2 px-4 pb-2 pt-3">
+        {cards.map((card) => {
+          const openCard = () => onSelect(card.supplierId);
+          if (!isExpressUnavailable(card) && !isAskPrice(card)) {
+            return (
+              <PrinterRow key={card.supplierId} card={card} fulfilment={fulfilment} shopPrices={shopPrices}
+                deliveryMinimumMinor={minimumMinor} onPress={openCard} />
+            );
+          }
+          const home = isHomePrinter(card);
+          const name = home ? "Home printer" : card.name;
+          const detail = isAskPrice(card) ? "Ask for a price" : unavailableWords(card, pause);
+          return (
+            <Pressable
+              key={card.supplierId}
+              onPress={openCard}
+              accessibilityRole="button"
+              accessibilityLabel={`${name}, ${detail}`}
+              className="min-h-14 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"
+            >
+              <PrintSticker name={home ? "pin" : "building"} size={32} />
+              <View className="min-w-0 flex-1 gap-1">
+                <Text className="text-body-lg font-medium text-text-primary">{name}</Text>
+                <Text className="text-body text-text-secondary">{detail}</Text>
+              </View>
+              <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </Sheet>
+  );
+}
 
 function Radio({ selected }: { selected: boolean }) {
   return (
@@ -166,15 +224,9 @@ export function FulfilmentPanel({
   );
 }
 
-function Tile({
-  icon: Icon,
-  tint,
-  label,
-  selected,
-  onPress,
-}: {
-  icon: LucideIcon;
-  tint: string;
+function Tile({ icon, label, selected, onPress, horizontal }: {
+  horizontal: boolean;
+  icon: ReactNode;
   label: string;
   selected: boolean;
   onPress: () => void;
@@ -186,63 +238,56 @@ function Tile({
       accessibilityRole="checkbox"
       accessibilityState={{ checked: selected }}
       accessibilityLabel={label}
-      className={
-        selected
-          ? "flex-1 items-center gap-2 rounded-card border-2 border-accent bg-surface px-2 py-3"
-          : "flex-1 items-center gap-2 rounded-card border border-outline bg-surface px-2 py-3"
-      }
+      className={horizontal
+        ? "gg-touch flex-row items-center gap-3 rounded-field border px-3 py-2"
+        : "gg-touch flex-1 items-center justify-center gap-1 rounded-field border px-1 py-2"}
+      style={({ pressed }) => ({
+        backgroundColor: selected ? colors.actionYellow : colors.surface,
+        borderColor: selected ? colors.actionYellow : colors.outline,
+        opacity: pressed ? 0.7 : 1,
+      })}
     >
-      <View className="h-12 w-12 items-center justify-center rounded-field" style={{ backgroundColor: tint }}>
-        <Icon size={24} color={colors.printerMarkInk} strokeWidth={2.25} aria-hidden />
-      </View>
-      <Text className="text-body font-medium text-text-primary" numberOfLines={1}>
+      {icon}
+      <Text className={selected ? "shrink text-center text-body font-bold text-action-yellow-on" : "shrink text-center text-body font-medium text-text-primary"}>
         {label}
       </Text>
+      {selected ? (
+        <View className={horizontal ? "ml-auto" : "absolute right-1 top-1"}>
+          <Check size={14} color={colors.actionYellowOn} strokeWidth={3} aria-hidden />
+        </View>
+      ) : null}
     </Pressable>
   );
 }
 
-function Segment<T extends string>({
-  options,
-  value,
-  onChange,
-  label,
-  compact,
-}: {
-  options: { value: T; label: string; icon?: LucideIcon; tint?: string }[];
+function Segment<T extends string>({ options, value, onChange, label }: {
+  options: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
   label: string;
-  compact?: boolean;
 }) {
   return (
     <View
-      className={compact ? "flex-row rounded-pill bg-surface-variant p-1" : "flex-row rounded-card border border-outline p-1"}
+      className="max-w-full flex-row flex-wrap gap-1 rounded-card bg-surface-variant p-1"
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
     >
       {options.map((option) => {
         const on = option.value === value;
-        const Icon = option.icon;
         return (
           <Pressable
             key={option.value}
             onPress={() => onChange(option.value)}
             accessibilityRole="radio"
-            accessibilityState={{ selected: on }}
+            accessibilityState={{ selected: on, checked: on }}
             accessibilityLabel={option.label}
-            className={
-              compact
-                ? on
-                  ? "min-h-9 items-center justify-center rounded-pill bg-surface px-4"
-                  : "min-h-9 items-center justify-center rounded-pill px-4"
-                : on
-                  ? "min-h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-field border-2 border-accent"
-                  : "min-h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-field"
-            }
+            className={on
+              ? "gg-touch grow items-center justify-center rounded-field bg-action-yellow px-3 py-2"
+              : "gg-touch grow items-center justify-center rounded-field px-3 py-2"}
           >
-            {Icon ? <Icon size={16} color={option.tint} strokeWidth={2.25} aria-hidden /> : null}
-            <Text className={on ? "text-body font-bold text-text-primary" : "text-body text-text-secondary"}>{option.label}</Text>
+            <Text className={on ? "text-center text-body font-bold text-action-yellow-on" : "text-center text-body font-medium text-text-secondary"}>
+              {option.label}
+            </Text>
           </Pressable>
         );
       })}
@@ -310,7 +355,7 @@ function PriceRange({
           );
         })}
       </View>
-      <View className="flex-row justify-between">
+      <View className="flex-row flex-wrap justify-between gap-x-2">
         <Text
           accessible
           accessibilityRole="adjustable"
@@ -347,32 +392,32 @@ function CheckRow({ label, detail, checked, onPress }: { label: string; detail?:
       className="min-h-12 flex-row items-center gap-3 border-b border-outline-subtle py-2"
     >
       <View className="min-w-0 flex-1">
-        <Text className="text-body-lg font-medium text-text-primary">{label}</Text>
+        <Text className="text-body font-medium text-text-primary">{label}</Text>
         {detail ? <Text className="text-caption text-text-muted">{detail}</Text> : null}
       </View>
-      <View className={checked ? "h-6 w-6 items-center justify-center rounded-field bg-accent" : "h-6 w-6 rounded-field border-2 border-outline"}>
-        {checked ? <Check size={15} color={colors.accentOn} strokeWidth={3} aria-hidden /> : null}
+      <View className={checked ? "h-6 w-6 items-center justify-center rounded-pill bg-action-yellow" : "h-6 w-6 rounded-pill border-2 border-outline"}>
+        {checked ? <Check size={15} color={colors.actionYellowOn} strokeWidth={3} aria-hidden /> : null}
       </View>
     </Pressable>
   );
 }
 
-function GroupRow({ title, value, onPress }: { title: string; value: string; onPress: () => void }) {
+function GroupRow({ title, value, onPress }: { title: "Services" | "Payment"; value: string; onPress: () => void }) {
   const colors = useThemeColors();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${title}: ${value}`}
-      className="min-h-14 flex-row items-center gap-3 border-t border-outline-subtle py-2"
+      className="gg-touch flex-row items-center gap-3 px-3 py-3"
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
     >
-      <View className="min-w-0 flex-1">
-        <Text className="text-body-lg font-bold text-text-primary">{title}</Text>
-        <Text className="text-body text-text-secondary" numberOfLines={1}>
-          {value}
-        </Text>
+      <PrintSticker name={title === "Services" ? "booklet" : "wallet"} size={32} />
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="text-body font-bold text-text-primary">{title}</Text>
+        <Text className="text-caption text-text-secondary">{value}</Text>
       </View>
-      <ChevronRight size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+      <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
     </Pressable>
   );
 }
@@ -449,9 +494,10 @@ export function FiltersPanel({
   onApply: (filters: MapFilters) => void;
 }) {
   const colors = useThemeColors();
-  const dark = useThemeName() === "dark";
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, width, fontScale } = useWindowDimensions();
+  // Allow each label 86 scaled points after page padding and the two gaps.
+  const largeText = (width - 32 - 16) / 3 < 86 * fontScale;
   const short = height < 800;
   const [draft, setDraft] = useState(filters);
   const [query, setQuery] = useState("");
@@ -492,84 +538,74 @@ export function FiltersPanel({
     : null;
   const servicesValue = draft.services.length
     ? SERVICE_OPTIONS.filter((option) => draft.services.includes(option.value)).map((option) => option.label).join(", ")
-    : "Stapling, binding, lamination, rush";
+    : "Any service";
   const paymentsValue = draft.payments.length
     ? PAYMENT_OPTIONS.filter((option) => draft.payments.includes(option.value)).map((option) => option.label).join(", ")
-    : "Cash at pickup, QR Ph";
+    : "Any payment method";
 
   return (
     <Sheet open={open} onClose={onClose} title="Filters" header="none" maxHeightRatio={1}>
       <View style={{ height: height - insets.top, paddingBottom: Math.max(insets.bottom, 12) }}>
+        <View className="flex-row items-center gap-2 px-4 py-2">
+          {group ? (
+            <Pressable onPress={() => setGroup(null)} accessibilityRole="button" accessibilityLabel="Back to filters" className="gg-touch items-center justify-center">
+              <ChevronLeft size={24} color={colors.textPrimary} aria-hidden />
+            </Pressable>
+          ) : <PrintSticker name="priorities" size={32} />}
+          <Text accessibilityRole="header" className="min-w-0 flex-1 text-h2 font-bold text-text-primary">
+            {group === "services" ? "Services" : group === "payments" ? "Payment" : "Filters"}
+          </Text>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close filters" className="gg-touch items-center justify-center rounded-pill bg-surface-variant">
+            <X size={21} color={colors.textPrimary} aria-hidden />
+          </Pressable>
+        </View>
         <ScrollView
+          key={group ?? "filters"}
           className="flex-1"
-          contentContainerClassName={short ? "gap-3 px-6 pb-3 pt-2" : "gap-4 px-6 pb-4 pt-3"}
+          contentContainerClassName={short ? "gap-3 px-4 pb-3" : "gap-4 px-4 pb-4"}
           keyboardShouldPersistTaps="handled"
         >
-          {short && !group ? null : (
-            <View className="flex-row items-center justify-end">
-              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close filters" className="gg-touch items-center justify-center">
-                <X size={26} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
-              </Pressable>
-            </View>
-          )}
           {group ? (
-            <>
-              <Pressable onPress={() => setGroup(null)} accessibilityRole="button" accessibilityLabel="Back to filters" className="flex-row items-center gap-1">
-                <ChevronLeft size={22} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
-                <Text accessibilityRole="header" className="text-h2 text-text-primary">
-                  {group === "services" ? "Services" : "Payment"}
-                </Text>
-              </Pressable>
-              <View>
-                {(group === "services" ? SERVICE_OPTIONS : PAYMENT_OPTIONS).map((option) => {
-                  const list = group === "services" ? draft.services : draft.payments;
-                  const count = (group === "services" ? counts.services : counts.payments)[option.value] ?? 0;
-                  return (
-                    <CheckRow
-                      key={option.value}
-                      label={option.label}
-                      detail={counting ? `${count} ${count === 1 ? "printer" : "printers"}` : undefined}
-                      checked={list.includes(option.value)}
-                      onPress={() =>
-                        setDraft(
-                          group === "services"
-                            ? { ...draft, services: toggle(draft.services, option.value) }
-                            : { ...draft, payments: toggle(draft.payments, option.value) },
-                        )
-                      }
-                    />
-                  );
-                })}
-              </View>
-            </>
+            <View>
+              {(group === "services" ? SERVICE_OPTIONS : PAYMENT_OPTIONS).map((option) => {
+                const list = group === "services" ? draft.services : draft.payments;
+                const count = (group === "services" ? counts.services : counts.payments)[option.value] ?? 0;
+                return (
+                  <CheckRow
+                    key={option.value}
+                    label={option.label}
+                    detail={counting ? `${count} ${count === 1 ? "printer" : "printers"}` : undefined}
+                    checked={list.includes(option.value)}
+                    onPress={() =>
+                      setDraft(
+                        group === "services"
+                          ? { ...draft, services: toggle(draft.services, option.value) }
+                          : { ...draft, payments: toggle(draft.payments, option.value) },
+                      )
+                    }
+                  />
+                );
+              })}
+            </View>
           ) : (
             <>
-              {short ? (
-                // A short phone: the X shares the title's row, so the panel still fits without scrolling.
-                <View className="flex-row items-center justify-between">
-                  <Text accessibilityRole="header" className="text-h1 text-text-primary">
-                    Filters
-                  </Text>
-                  <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close filters" className="gg-touch items-center justify-center">
-                    <X size={26} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
-                  </Pressable>
-                </View>
-              ) : (
-                <Text accessibilityRole="header" className="text-h1 text-text-primary">
-                  Filters
-                </Text>
-              )}
-              <View className="h-14 flex-row items-center justify-center gap-2 rounded-pill bg-surface-variant px-5">
-                <Search size={20} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+              <View className="min-h-12 flex-row items-center gap-2 rounded-pill bg-surface-variant pl-4 pr-2">
+                <PrintSticker name="search" size={24} />
                 <TextInput
                   value={query}
                   onChangeText={setQuery}
                   placeholder="Search all filters"
-                  placeholderTextColor={colors.textPrimary}
+                  placeholderTextColor={colors.textSecondary}
                   accessibilityLabel="Search all filters"
-                  className="min-w-0 text-body-lg text-text-primary"
-                  style={{ flexShrink: 1, paddingVertical: 0, includeFontPadding: false, minWidth: query ? 200 : undefined }}
+                  className="min-h-11 min-w-0 flex-1 text-body text-text-primary"
+                  style={{ paddingVertical: 6 }}
+                  returnKeyType="search"
                 />
+                {query ? (
+                  <Pressable onPress={() => setQuery("")} accessibilityRole="button" accessibilityLabel="Clear search" className="gg-touch items-center justify-center">
+                    <X size={18} color={colors.textPrimary} aria-hidden />
+                  </Pressable>
+                ) : null}
               </View>
               {matches ? (
                 <View>
@@ -589,27 +625,27 @@ export function FiltersPanel({
                 </View>
               ) : (
                 <>
-                  <Text className="text-h3 text-text-primary">Recommended for you</Text>
-                  <View className="flex-row gap-3">
-                    <Tile icon={Check} tint={colors.verifiedTick} label="Verified" selected={draft.verified} onPress={() => setDraft({ ...draft, verified: !draft.verified })} />
-                    <Tile icon={Clock} tint={colors.printerShop} label="Open now" selected={draft.openNow} onPress={() => setDraft({ ...draft, openNow: !draft.openNow })} />
-                    <Tile icon={Trophy} tint={colors.printerHome} label="Top Shops" selected={draft.topShops} onPress={() => setDraft({ ...draft, topShops: !draft.topShops })} />
+                  <View className={largeText ? "gap-2" : "flex-row gap-2"}>
+                    <Tile horizontal={largeText} icon={<PrintSticker name="shield" size={34} />} label="Verified" selected={draft.verified} onPress={() => setDraft({ ...draft, verified: !draft.verified })} />
+                    <Tile horizontal={largeText} icon={<PrintSticker name="clock" size={34} />} label="Open now" selected={draft.openNow} onPress={() => setDraft({ ...draft, openNow: !draft.openNow })} />
+                    <Tile horizontal={largeText} icon={<QuickActionIcon name="missions" size={34} disabled={false} />} label="Top Shops" selected={draft.topShops} onPress={() => setDraft({ ...draft, topShops: !draft.topShops })} />
                   </View>
-                  <Text className="text-h3 text-text-primary">Type of printer</Text>
-                  <Segment<PrinterKind>
-                    label="Type of printer"
-                    value={draft.printerType}
-                    onChange={(printerType) => setDraft({ ...draft, printerType })}
-                    options={[
-                      { value: "any", label: "Any type" },
-                      { value: "shop", label: "Shop", icon: Store, tint: colors.printerShop },
-                      { value: "home", label: "Home", icon: House, tint: colors.printerHome },
-                    ]}
-                  />
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-h3 text-text-primary">Price</Text>
+                  <View className="gap-2">
+                    <Text className="text-body-lg font-bold text-text-primary">Printer type</Text>
+                    <Segment<PrinterKind>
+                      label="Type of printer"
+                      value={draft.printerType}
+                      onChange={(printerType) => setDraft({ ...draft, printerType })}
+                      options={[
+                        { value: "any", label: "Any type" },
+                        { value: "shop", label: "Shop" },
+                        { value: "home", label: "Home" },
+                      ]}
+                    />
+                  </View>
+                  <View className="flex-row flex-wrap items-center justify-between gap-2">
+                    <Text className="text-body-lg font-bold text-text-primary">Price</Text>
                     <Segment<PriceBasis>
-                      compact
                       label="Price by"
                       value={draft.priceBasis}
                       onChange={(priceBasis) => setDraft({ ...draft, priceBasis, minMinor: null, maxMinor: null })}
@@ -628,56 +664,37 @@ export function FiltersPanel({
                       emptyLine={openPriceCards.length === 0 && noShopSummary ? "No open shop prices right now." : undefined}
                     />
                   ) : (
-                    <Text className="text-body text-text-secondary">Prices show once GRIDGO has found the printers.</Text>
+                    <Text className="text-body text-text-secondary">Finding printer prices…</Text>
                   )}
-                  <View>
+                  <View className="gg-card-flush">
                     <GroupRow title="Services" value={servicesValue} onPress={() => setGroup("services")} />
-                    <View className="border-b border-outline-subtle">
-                      <GroupRow title="Payment" value={paymentsValue} onPress={() => setGroup("payments")} />
-                    </View>
+                    <View className="gg-divider" />
+                    <GroupRow title="Payment" value={paymentsValue} onPress={() => setGroup("payments")} />
                   </View>
                 </>
               )}
             </>
           )}
+          {counting && cards.length === 0 && noShopSummary && !matches && !group ? (
+            <View className="flex-row items-center gap-2 rounded-field bg-surface-variant px-3 py-2">
+              <PrintSticker name="pin" size={26} />
+              <Text className="min-w-0 flex-1 text-body text-text-secondary">{noShopSummary}</Text>
+            </View>
+          ) : null}
         </ScrollView>
-        {counting && cards.length === 0 && noShopSummary ? (
-          <View className="border-t border-outline-subtle bg-surface px-6 pt-3">
-            <Text className="text-body text-text-secondary">{noShopSummary}</Text>
-          </View>
-        ) : null}
-        <View
-          className={
-            counting && cards.length === 0 && noShopSummary
-              ? "flex-row items-center justify-between gap-4 bg-surface px-6 pt-3"
-              : "flex-row items-center justify-between gap-4 border-t border-outline-subtle bg-surface px-6 pt-3"
-          }
-        >
-          <Pressable onPress={() => setDraft(NO_FILTERS)} accessibilityRole="button" className="gg-touch justify-center">
-            <Text className="text-body-lg font-bold text-text-primary underline">Clear all</Text>
+        <View className={largeText ? "gap-1 border-t border-outline-subtle px-4 pt-2" : "flex-row items-center gap-4 border-t border-outline-subtle px-4 pt-3"}>
+          <Pressable onPress={() => setDraft(NO_FILTERS)} accessibilityRole="button" className="gg-touch items-center justify-center px-1">
+            <Text className="text-button text-text-primary">Clear all</Text>
           </Pressable>
           <Pressable
             onPress={handleAction}
             disabled={action.disabled}
             accessibilityRole="button"
             accessibilityState={{ disabled: action.disabled }}
-            className={
-              action.disabled
-                ? "gg-btn-primary gg-disabled px-6"
-                : dark || action.mode === "regular"
-                  ? "gg-btn-primary px-6"
-                  : "min-h-12 items-center justify-center rounded-pill bg-accent px-6"
-            }
+            className="min-h-12 min-w-0 items-center justify-center rounded-field bg-action-yellow px-3 py-2"
+            style={({ pressed }) => ({ flex: largeText ? undefined : 1, opacity: action.disabled ? 0.5 : pressed ? 0.75 : 1 })}
           >
-            <Text
-              className={
-                action.disabled || dark || action.mode === "regular"
-                  ? "text-button text-action-yellow-on"
-                  : "text-button text-accent-on"
-              }
-            >
-              {action.label}
-            </Text>
+            <Text className="text-center text-button text-action-yellow-on">{action.label}</Text>
           </Pressable>
         </View>
       </View>

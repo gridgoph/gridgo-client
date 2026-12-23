@@ -8,6 +8,7 @@ import {
   foundingTesterView,
   inviteCounts,
   missionVoucher,
+  missionVoucherState,
   INVITE_CONDITIONS,
   inviteExplainer,
   mayHaveSurvey,
@@ -392,7 +393,7 @@ describe("what the celebration says about the voucher", () => {
     const copy = celebrationCopy(earned({ foundingTester: earnedTester }));
     expect(copy.title).toBe("You're a Founding User");
     expect(copy.body).toBe(
-      "You finished all five steps, from your first cart to the survey. A ₱15 voucher is in your wallet. Use it on an order before Thu, 19 Nov, 4:00 PM.",
+      "All five steps complete. A ₱15 voucher is in your wallet. Use it before Thu, 19 Nov, 4:00 PM.",
     );
     expect(copy.action).toBe("See my voucher");
   });
@@ -417,7 +418,7 @@ describe("what the celebration says about the voucher", () => {
   it("promises nothing to spend once the voucher is used or expired", () => {
     for (const status of ["used", "expired", "void"]) {
       const copy = celebrationCopy(earned({ foundingTester: { ...earnedTester, reward: { ...earnedTester.reward!, status } } }));
-      expect(copy.body).not.toMatch(/Use it on an order/);
+      expect(copy.body).not.toMatch(/Use it/);
     }
   });
 
@@ -453,6 +454,25 @@ describe("Founding Tester screen step rules (client#335)", () => {
   it("ticks nothing GRIDGO did not send", () => {
     const view = foundingTesterView(user({ added: true }) as never);
     expect(view?.kind === "missions" && view.steps).toHaveLength(1);
+  });
+
+  it("offers the mission voucher only while both reads allow redemption", () => {
+    const view = earned({ foundingTester: earnedTester });
+    const voucher = {
+      voucherId: "vch_1", kind: "mission", code: "ABC", valueMinor: 1500, expiresAt: "2026-11-19T08:00:00.000Z",
+      secondsRemaining: 86400, daysLeft: 1, redeemable: true, reserved: false,
+    };
+    const now = Date.parse(voucher.expiresAt) - 86400000;
+    expect(missionVoucherState(view, voucher, now).canUse).toBe(true);
+    for (const change of [{ reserved: true }, { redeemable: false }, { voucherId: "other" }, { kind: "referral" }, { code: null }]) {
+      expect(missionVoucherState(view, { ...voucher, ...change }, now).canUse).toBe(false);
+    }
+    for (const status of ["used", "expired", "void"]) {
+      expect(missionVoucherState({ ...view, reward: { ...view.reward!, status } }, voucher, now).canUse).toBe(false);
+    }
+    expect(missionVoucherState(view, null, now).canUse).toBe(false);
+    expect(missionVoucherState(view, voucher, Date.parse(voucher.expiresAt))).toEqual({ detail: "Expired", canUse: false });
+    expect(missionVoucherState({ ...view, rewardStatus: "existing_survey_reward" }, voucher, now).canUse).toBe(false);
   });
 
   it("shows only the mission's own voucher as its reward", () => {

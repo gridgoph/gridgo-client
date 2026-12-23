@@ -12,12 +12,14 @@ import { renderScreen } from "@/test/renderScreen";
  * bonus park items (only once earned), rewards & voucher code.
  */
 
+let mockFocused = true;
+
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useFocusEffect: (effect: () => void) => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { useEffect } = require("react");
-    useEffect(effect, [effect]);
+    const { useEffect } = jest.requireActual("react");
+    const active = mockFocused;
+    useEffect(() => active ? effect() : undefined, [active, effect]);
   },
 }));
 
@@ -35,8 +37,7 @@ jest.mock("@/lib/api", () => {
   };
 });
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const api = require("@/lib/api");
+const api = jest.requireMock("@/lib/api");
 
 function stepsDone(count: number): FoundingTester {
   const keys = ["added", "placed", "tracked", "received", "rated"] as const;
@@ -52,6 +53,7 @@ function stepsDone(count: number): FoundingTester {
 }
 
 beforeEach(() => {
+  mockFocused = true;
   api.getHomeSummary.mockResolvedValue(null);
   api.getFoundingTester.mockResolvedValue(null);
   api.listOrders.mockResolvedValue([]);
@@ -133,6 +135,26 @@ it("places the gold trophy and friend in the park once GRIDGO confirms both bonu
   expect(screen.queryByText(/Earn ₱15/)).toBeNull();
 });
 
+it("keeps a new level off a screen above the quest until focus returns", async () => {
+  mockFocused = false;
+  setUpTester(STEPS_TWO_DONE);
+  useFoundingTester.setState({ questMemory: { u1: { seenSteps: 1 } } });
+  await renderScreen(<FoundingTesterScreen />);
+  expect(screen.queryByTestId("quest-level-scroll")).toBeNull();
+  expect(useFoundingTester.getState().questMemory.u1?.seenSteps).toBe(1);
+  mockFocused = true;
+  await screen.rerender(<FoundingTesterScreen />);
+  expect(await screen.findByTestId("quest-level-scroll")).toBeTruthy();
+});
+
+it("shows the server's pause after all steps are done without promising an unissued voucher", async () => {
+  setUpTester({ ...EARNED, awardedAt: null, label: null, reward: null, rewardStatus: "paused" });
+  await renderScreen(<FoundingTesterScreen />);
+  expect(screen.getByText("Reward awaiting approval/budget")).toBeTruthy();
+  expect(screen.queryByText(/FINISH ALL/)).toBeNull();
+  expect(screen.queryByText("USE MY VOUCHER")).toBeNull();
+});
+
 it("shows stage5, Xeno wearing the crown and both rewards once earned", async () => {
   setUpTester(EARNED);
   useFoundingTester.setState({
@@ -147,7 +169,7 @@ it("shows stage5, Xeno wearing the crown and both rewards once earned", async ()
         kind: "mission",
         valueMinor: 1500,
         code: "A1B2C3D4E5F60718",
-        expiresAt: "2026-11-19T08:00:00.000Z",
+        expiresAt: "2099-11-19T08:00:00.000Z",
         secondsRemaining: 1,
         daysLeft: 17,
         redeemable: true,

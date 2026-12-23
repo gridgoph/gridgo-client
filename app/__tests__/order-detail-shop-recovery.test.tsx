@@ -43,6 +43,8 @@ it("offers the new shop with its ready date, beside a full refund, as the one de
   expect(screen.getByText("Get a full refund instead")).toBeTruthy();
   expect(screen.getByText(/All ₱1,150\.00 you paid comes back/)).toBeTruthy();
   // The decision offers its own refund; the generic entry would be a second one.
+  await fireEvent.press(screen.getByRole("tab", { name: "Help" }));
+  expect(screen.getByText("Message GRIDGO")).toBeTruthy();
   expect(screen.queryByText("Request a refund")).toBeNull();
 });
 

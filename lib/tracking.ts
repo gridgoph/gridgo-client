@@ -112,6 +112,8 @@ export type TrackingSnapshot = {
   tracking: RiderTracking | null;
   /** Local time the answer arrived, so the age can keep counting between reads. */
   receivedAt: number;
+  /** The order's state when this was asked, so an answer from before pick-up is not read as the end. */
+  orderState?: string;
 };
 
 export type TrackingView = {
@@ -209,7 +211,7 @@ export function trackingView({
     const status = tracking?.status;
     if (status === "inactive" || (!tracking && !ping)) {
       if (state === "rider_assigned") return "before_pickup";
-      return status === "inactive" ? "closed" : "waiting";
+      return status === "inactive" && snapshot?.orderState !== "rider_assigned" ? "closed" : "waiting";
     }
     if (status === "stale") return "stale";
     if (!ping) return "waiting";

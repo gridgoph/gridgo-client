@@ -1,5 +1,4 @@
 import { useRouter } from "expo-router";
-import { Bell } from "lucide-react-native";
 
 import { HeaderIconButton } from "@/components/HeaderIconButton";
 import { bellLabel } from "@/lib/notificationNudge";
@@ -23,7 +22,7 @@ export const INBOX_ROUTE = "/inbox";
  * to the Notifications tab, which would throw away the order or the basket
  * the client was in the middle of. Back returns them to it.
  *
- * Same geometry and monochrome plate as Cart and Chat (`HeaderIconButton`).
+ * Same geometry and count as Cart (`HeaderIconButton`).
  * Draws nothing signed out or while terms wait to be agreed, when the inbox
  * is not a place the client can go.
  */
@@ -37,7 +36,7 @@ export function HeaderNotificationBell() {
 
   return (
     <HeaderIconButton
-      icon={Bell}
+      icon="notifications"
       swing
       accessibilityLabel={bellLabel(unread)}
       count={unread > 0 ? unread : undefined}

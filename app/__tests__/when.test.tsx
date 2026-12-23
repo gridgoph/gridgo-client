@@ -55,7 +55,7 @@ describe("WhenScreen", () => {
   it("lets a client say they are not in a hurry, and treats that as an answer", async () => {
     await renderInSafeArea(<WhenScreen />);
 
-    fireEvent.press(screen.getByText("No rush — show me anyone"));
+    fireEvent.press(screen.getByText("No rush · skip date"));
 
     // Answered, with no date: the match filters nobody out rather than being
     // handed a deadline the client never gave.
@@ -74,6 +74,17 @@ describe("WhenScreen", () => {
 
     fireEvent.press(screen.getByText("Pick a date"));
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("offers a preference without promising a printer when the first read fails", async () => {
+    api.deadlineDays.mockRejectedValueOnce(new Error("offline"));
+    await renderInSafeArea(<WhenScreen />);
+
+    expect(await screen.findByText(/could not check which dates/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByLabelText(/: Secured/)).toBeNull();
+    expect(screen.queryByText("Secured")).toBeNull();
+    expect(screen.getByText("No rush · skip date")).toBeTruthy();
   });
 
   it("says when nobody in the window can make it, without painting an error", async () => {

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import AccountDetailsScreen from "@/app/account-details";
@@ -32,7 +32,7 @@ jest.mock("@clerk/expo", () => ({
 
 jest.mock("@/lib/api", () => {
   const actual = jest.requireActual("@/lib/api");
-  return { ...actual, getAccount: jest.fn() };
+  return { ...actual, getAccount: jest.fn(), patchAccount: jest.fn() };
 });
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -100,6 +100,7 @@ describe("Your details, while /me has not answered", () => {
 
   beforeEach(() => {
     api.getAccount.mockReset();
+    api.patchAccount.mockReset();
     useSession.setState({
       user: CLIENT,
       source: "clerk",
@@ -121,6 +122,39 @@ describe("Your details, while /me has not answered", () => {
     expect(screen.queryByText("old@gridgo.ph")).toBeNull();
   });
 
+  it("keeps typing intact if the account read arrives late", async () => {
+    let finish!: (user: typeof CLIENT) => void;
+    api.getAccount.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await renderInSafeArea();
+    expect(screen.getByLabelText("Your name").props.returnKeyType).toBe("next");
+    await fireEvent.changeText(screen.getByLabelText("Your name"), "Typed while waiting");
+    await act(async () => finish({ ...CLIENT, name: "Changed elsewhere", version: 4 }));
+    expect(screen.getByLabelText("Your name").props.value).toBe("Typed while waiting");
+    api.patchAccount.mockRejectedValueOnce(new api.ApiError(409, { error: "account_version_conflict" }));
+    await fireEvent.press(screen.getByText("Save changes"));
+    expect(api.patchAccount).toHaveBeenCalledWith({ name: "Typed while waiting" }, 3);
+    expect(await screen.findByText("Load the latest")).toBeTruthy();
+    api.getAccount.mockResolvedValueOnce({ ...CLIENT, name: "Changed elsewhere", version: 4 });
+    await fireEvent.press(screen.getByText("Load the latest"));
+    await waitFor(() => expect(screen.getByLabelText("Your name").props.value).toBe("Changed elsewhere"));
+  });
+
+  it("does not sync a late write into a different session", async () => {
+    let finish!: (user: typeof CLIENT) => void;
+    api.getAccount.mockResolvedValue(CLIENT);
+    api.patchAccount.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await renderInSafeArea();
+    await fireEvent.changeText(screen.getByLabelText("Your name"), "Ana");
+    await fireEvent.press(screen.getByText("Save changes"));
+    expect(api.patchAccount).toHaveBeenCalledTimes(1);
+    await act(async () => useSession.setState({ user: { ...CLIENT, id: "other", name: "New account" } }));
+    expect(screen.getByLabelText("Your name").props.value).toBe("New account");
+    expect(screen.queryByText("Save changes")).toBeNull();
+    await act(async () => finish({ ...CLIENT, name: "Ana", version: 4 }));
+    expect(useSession.getState().user?.id).toBe("other");
+    expect(mockClerkUser.update).not.toHaveBeenCalled();
+  });
+
   it("shows the editable fields rather than skeleton bars", async () => {
     api.getAccount.mockImplementation(hangingAccount);
 
@@ -140,7 +174,7 @@ describe("Your details, while /me has not answered", () => {
 
     // Delivery messages keep numbers private (#198); the helper must agree.
     expect(
-      screen.getByText("Used by GRIDGO to reach you about your orders. Riders and shops do not see it."),
+      screen.getByText("For GRIDGO order updates. Riders and shops don’t see it."),
     ).toBeTruthy();
     expect(screen.queryByText(/rider delivering your job gets/i)).toBeNull();
   });
@@ -150,7 +184,7 @@ describe("Your details, while /me has not answered", () => {
 
     await renderInSafeArea();
 
-    expect(screen.getByLabelText("Password, ••••••••")).toBeTruthy();
+    expect(screen.getByLabelText("Change password")).toBeTruthy();
     // `hasImage` is true, so the control offers to replace rather than add.
     expect(screen.getByLabelText("Change your picture")).toBeTruthy();
     expect(screen.getByText("Change photo")).toBeTruthy();

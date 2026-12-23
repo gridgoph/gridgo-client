@@ -1,18 +1,17 @@
 import { onboardingSteps } from "@/data/onboarding";
-import { images } from "@/constants/images";
 
 /**
- * gridgo-client#159: features first, the notification ask straight after the
+ * gridgo-client#159: a job first, the notification ask straight after the
  * tracking preview, the ranking last, and nothing that asks where the client is.
  */
 describe("client onboarding sequence", () => {
-  it("runs tracking, notifications, payment, checks, scheduling, then the ranking", () => {
+  it("introduces a print, proof, payment, tracking, alerts and matching", () => {
     expect(onboardingSteps.map((step) => step.id)).toEqual([
+      "scheduling",
+      "quality",
+      "escrow",
       "tracking",
       "notifications",
-      "escrow",
-      "quality",
-      "scheduling",
       "ranking",
     ]);
   });
@@ -39,10 +38,10 @@ describe("client onboarding sequence", () => {
     }
   });
 
-  it("uses artwork the app already ships, never a new illustration", () => {
+  it("keeps each screen to one short heading and a compact explanation", () => {
     for (const step of onboardingSteps) {
-      if (step.kind !== "feature" || step.visual.type !== "art") continue;
-      expect(Object.keys(images.onboarding)).toContain(step.visual.art);
+      expect(step.title.length).toBeLessThanOrEqual(28);
+      expect(step.body.length).toBeLessThanOrEqual(115);
     }
   });
 

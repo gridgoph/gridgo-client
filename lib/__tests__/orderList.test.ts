@@ -251,3 +251,13 @@ describe("ORDER_CONTROLS_MIN", () => {
     expect(ORDER_CONTROLS_MIN).toBe(4);
   });
 });
+
+it("finds a reference as shown, copied with a hash or combined with a product", () => {
+  const item = order({ id: "ord_3ff0128e105a" });
+  expect(matchesQuery(item, "#3FF0-128E-105A")).toBe(true);
+  expect(matchesQuery(item, "3ff0128e105a")).toBe(true);
+  expect(matchesQuery(item, "flyers 3ff0-128e")).toBe(true);
+  expect(matchesQuery(item, "3FF0-128E-105B")).toBe(false);
+  expect(matchesQuery(item, "ord_3ff0128e105a")).toBe(true);
+  expect(matchesQuery(item, "user_client")).toBe(false);
+});

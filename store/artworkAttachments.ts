@@ -24,13 +24,16 @@ import {
   artworkPickRefusal,
   DOCX_CONTENT_TYPE,
   normalizeFileName,
+  wrongTypeRefusal,
   type ArtworkFormatCheck,
 } from "@/lib/artworkUpload";
 import { acceptanceAfter } from "@/lib/artworkGuidance";
 import { userFacingError } from "@/lib/copy";
+import { androidPicker, discardPickerCopy, PICK_READ_ERROR, pickForAttempt, type PickedAsset, type PickResult } from "@/lib/expressPicker";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { COVER_FILE_IN_USE, COVER_FILE_LABEL } from "@/lib/coverSpine";
 import { useCart } from "@/store/cart";
+import { usePickerResume } from "@/store/pickerResume";
 
 /**
  * The files and links on each basket item, while they are being added.
@@ -97,6 +100,11 @@ type AttachmentState = {
    * the main file pages are priced from. Resolves its id once it is on the item.
    */
   pickCover: (lineId: string, guard?: ArtworkFormatCheck & { accept: string[] }) => Promise<string | null>;
+  /**
+   * Send files that came back after Android ended the app behind the picker.
+   * None means the file could not be read, and the item says so.
+   */
+  addPicked: (lineId: string, picked: PickedAsset[], guard?: ArtworkFormatCheck & { accept: string[] }, replaces?: string) => Promise<void>;
   /** Pick one file to take the place of a file on the item (a better export). */
   replace: (lineId: string, fileId: string, guard?: ArtworkFormatCheck & { accept: string[] }) => Promise<void>;
   /**
@@ -137,6 +145,8 @@ const handles = new Map<string, api.UploadHandle>();
 const assets = new Map<string, PreparedAsset>();
 /** Each picked file's idempotency key, so Try again sends the same request. */
 const uploadKeys = new Map<string, string>();
+/** What each picked file's product takes, in words, for a refusal that comes back from GRIDGO. */
+const acceptedByKey = new Map<string, string>();
 const chains = new Map<string, Promise<unknown>>();
 const reading = new Set<string>();
 /**
@@ -151,6 +161,19 @@ let generation = 0;
 function lineOf(lineId: string) {
   return useCart.getState().cart?.lines.find((entry) => entry.id === lineId) ?? null;
 }
+
+/** The upload is over: its key and the phone's own copy of the file go. */
+function forget(key: string) {
+  const asset = assets.get(key);
+  if (asset) discardPickerCopy(asset.uri);
+  assets.delete(key);
+  uploadKeys.delete(key);
+  acceptedByKey.delete(key);
+}
+
+const UNREADABLE = "That file could not be read. Pick it again, or copy it into Files first.";
+/** Room over the item's own limit, so files left off are still counted aloud. */
+const PICK_LIMIT = MAX_ARTWORK_ATTACHMENTS * 2;
 
 const LIMIT_REACHED = `An item can have ${MAX_ARTWORK_ATTACHMENTS} files and design links at most. Remove one, then add this again.`;
 
@@ -284,8 +307,7 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
         patchUpload(lineId, key, { phase: "failed", error: unusable, refusal: "check" });
         return null;
       }
-      assets.delete(key);
-      uploadKeys.delete(key);
+      forget(key);
       return (await attach(lineId, key, file.fileId)) ? file.fileId : null;
     } catch (error) {
       if (owner !== generation) return null;
@@ -293,15 +315,17 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
         error instanceof api.ApiError &&
         (error.body as { error?: string } | null)?.error === "upload_cancelled";
       if (cancelled) {
-        assets.delete(key);
-        uploadKeys.delete(key);
+        forget(key);
         patchUpload(lineId, key, null);
         return null;
       }
       // The same bytes meet the same limit: only another file helps.
       const code = uploadErrorCode(error);
       const tooBig = isLocalRefusal(error) || code === "file_too_large" || code === api.UPLOAD_PROXY_TOO_LARGE;
-      patchUpload(lineId, key, { phase: "failed", error: artworkErrorMessage(error), refusal: tooBig ? "size" : null });
+      patchUpload(lineId, key, { phase: "failed",
+        error: artworkErrorMessage(error, acceptedByKey.get(key)),
+        refusal: tooBig ? "size" : wrongTypeRefusal(error) ? "format" : null,
+      });
       return null;
     } finally {
       handles.delete(key);
@@ -318,35 +342,67 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
     swap?: { onPicked: () => void },
   ): Promise<string[]> {
     patch("notice", lineId, null);
-    const picker = getDocumentPickerNative();
-    if (!picker) {
+    // GRIDGO's own Android picker keeps the answer if Android ends the app
+    // behind it. A cover page also fills in the book's cover, which a restart
+    // cannot finish, so it keeps Expo's.
+    const android = label == null ? androidPicker() : null;
+    const picker = android ? null : getDocumentPickerNative();
+    if (!android && !picker) {
       patch("notice", lineId, FILE_PICKER_NEEDS_REBUILD);
       return [];
     }
-    let result: Awaited<ReturnType<typeof picker.getDocumentAsync>>;
+    const owner = generation;
+    const type = guard?.accept.length ? guard.accept : PICKER_TYPES;
+    // A replacement is one file for one file, and a cover is one page.
+    const multiple = replaces == null && label == null && !swap;
+    const resume = usePickerResume.getState();
+    const attempt = android ? await resume.begin({ kind: "artwork", lineId, ...(replaces ? { replaces } : {}) }) : null;
+    // Another picker is open, or the account changed.
+    if (android && !attempt) return [];
+    let result: PickResult;
     try {
-      result = await picker.getDocumentAsync({
-        type: guard?.accept.length ? guard.accept : PICKER_TYPES,
-        // A replacement is one file for one file, and a cover is one page.
-        multiple: replaces == null && label == null && !swap,
+      if (attempt) resume.launched(attempt);
+      result = android && attempt
+        ? await pickForAttempt(android, attempt, type, multiple ? PICK_LIMIT : 1)
         // A URI the uploader streams from; the bytes never enter JavaScript.
-        copyToCacheDirectory: true,
-      });
-    } catch {
-      patch("notice", lineId, "The file picker did not open. Try again, and check GRIDGO has access to your files.");
+        : await picker!.getDocumentAsync({ type, multiple, copyToCacheDirectory: true });
+    } catch (error) {
+      if (owner !== generation) return [];
+      patch("notice", lineId, error instanceof Error && error.message === PICK_READ_ERROR
+        ? UNREADABLE
+        : "The file picker did not open. Try again, and check GRIDGO has access to your files.");
       return [];
+    } finally {
+      if (attempt) void resume.settled(attempt);
     }
     if (result.canceled) return [];
+    if (owner !== generation) {
+      result.assets.forEach(({ uri }) => discardPickerCopy(uri));
+      return [];
+    }
     const picked = (result.assets ?? []).filter((asset) => asset?.uri);
     if (!picked.length) {
-      patch("notice", lineId, "That file could not be read. Pick it again, or copy it into Files first.");
+      patch("notice", lineId, UNREADABLE);
       return [];
     }
     // A cancelled picker leaves the failed row, and its reason, where it was.
     swap?.onPicked();
+    return take(lineId, picked, guard, replaces, label, swap != null);
+  }
+
+  /** Put picked files on their way to the item, up to the room it has left. */
+  async function take(
+    lineId: string,
+    picked: PickedAsset[],
+    guard: (ArtworkFormatCheck & { accept: string[] }) | undefined,
+    replaces: string | null,
+    label?: string,
+    single = false,
+  ): Promise<string[]> {
     const busy = (get().uploads[lineId] ?? []).filter((upload) => upload.phase !== "failed").length;
-    const room = replaces ? 1 : Math.min(label || swap ? 1 : Infinity, slotsLeft(lineAttachments(lineOf(lineId)).length + busy));
+    const room = replaces ? 1 : Math.min(label || single ? 1 : Infinity, slotsLeft(lineAttachments(lineOf(lineId)).length + busy));
     const taken = picked.slice(0, room);
+    picked.slice(room).forEach(({ uri }) => discardPickerCopy(uri));
     patch("notice", lineId, overflowNote(picked.length, taken.length));
 
     // Weighed before anything is sent: a picker that leaves the size out is
@@ -374,7 +430,11 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
         ...(label ? { label } : {}),
       };
       set((state) => ({ uploads: { ...state.uploads, [lineId]: [...(state.uploads[lineId] ?? []), upload] } }));
-      if (refused) continue;
+      if (refused) {
+        discardPickerCopy(asset.uri);
+        continue;
+      }
+      if (guard?.accepted) acceptedByKey.set(key, guard.accepted);
       assets.set(key, {
         uri: asset.uri,
         name,
@@ -392,6 +452,10 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
     ...initial,
     pick: async (lineId, guard) => {
       await choose(lineId, guard, null);
+    },
+    addPicked: async (lineId, picked, guard, replaces) => {
+      if (picked.length) await take(lineId, picked, guard, replaces ?? null);
+      else patch("notice", lineId, UNREADABLE);
     },
     pickCover: async (lineId, guard) => (await choose(lineId, guard, null, COVER_FILE_LABEL))[0] ?? null,
     replace: async (lineId, fileId, guard) => {
@@ -445,8 +509,7 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
       if (!upload || upload.phase !== "failed") return;
       await choose(lineId, guard, upload.replaces ?? null, upload.label, {
         onPicked: () => {
-          assets.delete(key);
-          uploadKeys.delete(key);
+          forget(key);
           patchUpload(lineId, key, null);
         },
       });
@@ -458,7 +521,7 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
         handle.cancel();
         return;
       }
-      assets.delete(key);
+      forget(key);
       patchUpload(lineId, key, null);
     },
     remove: async (lineId, entryKey) => {
@@ -529,7 +592,9 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
       generation += 1;
       for (const handle of handles.values()) handle.cancel();
       handles.clear();
+      for (const asset of assets.values()) discardPickerCopy(asset.uri);
       assets.clear();
+      acceptedByKey.clear();
       chains.clear();
       reading.clear();
       fileVersions.clear();

@@ -1,4 +1,4 @@
-/** Express picker attempts survive Android process death (gridgo-client#548). */
+/** Picker attempts that survive Android ending the app behind the picker (gridgo-client#548). */
 import type { activeExpressUploads, useExpress } from "@/store/express";
 import type { Order } from "@/lib/api";
 import { acceptFirstStage, isAcceptFirst, payChoices } from "@/lib/acceptFirst";
@@ -18,7 +18,9 @@ export function filesDraft(state: FilesDraft): FilesDraft {
 
 export type PickerResumeTarget =
   | { kind: "express_files"; draft: FilesDraft; pending?: ReturnType<typeof activeExpressUploads> }
-  | { kind: "express_receipt"; orderId: string; payBy?: string | null; reference?: string };
+  | { kind: "express_receipt"; orderId: string; payBy?: string | null; reference?: string }
+  /** A regular order's artwork: the basket item, and the file a better export takes the place of. */
+  | { kind: "artwork"; lineId: string; replaces?: string };
 
 export type PickerResumeRecord = PickerResumeTarget & {
   /** The one picker attempt that wrote it: only that attempt's answer removes it. */
@@ -56,6 +58,11 @@ export function parsePickerResume(raw: string | null): PickerResumeRecord | null
       if (payBy != null && (typeof payBy !== "string" || !Number.isFinite(Date.parse(payBy)))) return null;
       if (reference !== undefined && typeof reference !== "string") return null;
       return { kind: "express_receipt", orderId, payBy, reference, ...base };
+    }
+    if (value.kind === "artwork" && typeof value.lineId === "string" && value.lineId) {
+      const { lineId, replaces } = value;
+      if (replaces !== undefined && typeof replaces !== "string") return null;
+      return { kind: "artwork", lineId, ...(replaces ? { replaces } : {}), ...base };
     }
     if (value.kind === "express_files" && value.draft) {
       const { files, prints, links, planPreset, group, printVersion, fulfilment } = value.draft;

@@ -87,6 +87,8 @@ type NotificationsState = {
    * swipes this phone has not yet seen come back on the list.
    */
   readIds: string[];
+  /** Rollback feedback is local to the current account and never persisted. */
+  readFailedIds: string[];
   /** Echoed to `PATCH /notifications/read-all`. Null until the first list. */
   snapshot: string | null;
   loading: boolean;
@@ -167,6 +169,7 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
       items: [],
       hiddenUnread: false,
       readIds: [],
+      readFailedIds: [],
       snapshot: null,
       loading: false,
       error: null,
@@ -197,6 +200,7 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
   items: [],
   hiddenUnread: false,
   readIds: [],
+  readFailedIds: [],
   snapshot: null,
   loading: false,
   error: null,
@@ -248,7 +252,7 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
       return !item || !isNotificationRead(item, readIds);
     });
     if (!unread.length) return;
-    set({ readIds: [...readIds, ...unread] });
+    set({ readIds: [...readIds, ...unread], readFailedIds: get().readFailedIds.filter((id) => !unread.includes(id)) });
     if (!hold || hold.generation !== currentGeneration) {
       dropHold();
       hold = { generation: currentGeneration, batches: 0, pending: false, timer: null, waiters: [], reading: null };
@@ -265,7 +269,7 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
       unread.filter((_id, index) => results[index].status === "rejected"),
     );
     if (failed.size) {
-      set({ readIds: get().readIds.filter((id) => !failed.has(id)) });
+      set({ readIds: get().readIds.filter((id) => !failed.has(id)), readFailedIds: [...get().readFailedIds, ...failed] });
     }
     saveCache(get());
     // The last batch and its rollback are in: the reads it held become one.
@@ -281,14 +285,14 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
     if (hiddenUnread) return get().markManyRead(unread.map((item) => item.id));
     if (!unread.length || !snapshot) return;
     const overlay = unread.map((item) => item.id);
-    set({ readIds: [...readIds, ...overlay] });
+    set({ readIds: [...readIds, ...overlay], readFailedIds: [] });
     try {
       await api.markAllNotificationsRead(snapshot);
       if (generation === currentGeneration) saveCache(get());
     } catch {
       if (generation !== currentGeneration) return;
       const drop = new Set(overlay);
-      set({ readIds: get().readIds.filter((id) => !drop.has(id)) });
+      set({ readIds: get().readIds.filter((id) => !drop.has(id)), readFailedIds: overlay });
     }
   },
 }));
@@ -331,6 +335,7 @@ async function readInboxNow(): Promise<void> {
       loading: false,
       error: null,
       readIds,
+      readFailedIds: pruneReadIds(items, get().readFailedIds),
       seenIds: nextBaseline(seenIds, items),
     });
     saveCache(get());

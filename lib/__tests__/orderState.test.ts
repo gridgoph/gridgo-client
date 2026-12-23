@@ -168,6 +168,15 @@ describe("orderNextAction", () => {
     ).toBe("Pay the 75% downpayment");
   });
 
+  it("tells a proof the client turned down from a file Operations turned down", () => {
+    const at = "2026-12-22T17:59:00Z";
+    const via = (...states: string[]) => order({ state: "client_correction", timeline: states.map((state) => ({ at, state })) as never });
+    const asked = orderNextAction(via("needs_qa", "proof_approval", "client_correction", "client_correction"));
+    expect(asked?.title).toBe("Send your artwork again");
+    expect(asked?.body).toMatch(/You asked for a change to your proof/);
+    expect(orderNextAction(via("proof_approval", "client_correction", "needs_qa", "client_correction"))?.title).toBe("Replace the artwork");
+  });
+
   it("asks for the downpayment with the real figures on it", () => {
     const body = orderNextAction(pricedOrder({ state: "awaiting_downpayment" }))?.body ?? "";
     expect(body).toContain("₱843.75");
@@ -565,8 +574,21 @@ describe("waiting after an agreed price", () => {
     });
 
   it("keeps the old flow, ordinary matches and unconfirmed payments distinct", () => {
-    expect(orderWaitingOn(paid)).toContain("set the price");
-    expect(orderWaitingOn({ ...paid, scheduling: null }, true)).toContain("set the price");
+    // Paid means priced: the shop only checks the work, and "starts next" waits for the agreed flow.
+    const checking = "Your payment is confirmed. The shop is checking the job before it starts.";
+    expect(orderWaitingOn(paid)).toBe(checking);
+    expect(orderWaitingOn({ ...paid, scheduling: null }, true)).toBe(checking);
+    expect(orderWaitingOn(withPayments(pricedOrder({ state: "supplier_assigned" }), "confirmed", "not_submitted")))
+      .toBe("Your downpayment is confirmed. The shop is checking the job before it starts.");
+    // Cash is priced too, with no payment to call confirmed.
+    expect(orderWaitingOn(pricedOrder({ state: "supplier_assigned", cash: { method: "cash", status: "due", version: 1 } })))
+      .toBe("The shop is checking the job before it starts.");
+    // No total yet, or an Express price still being asked for: the shop does set it.
+    expect(orderWaitingOn(order({ state: "supplier_assigned" }))).toContain("set the price");
+    const express = (over: object) => ({ ...paid, expressOrder: over as Order["expressOrder"] });
+    expect(orderWaitingOn(express({ askPrice: true }))).toContain("set the price");
+    expect(orderWaitingOn(express({ priceDiscussion: { status: "discussing" } }))).toContain("set the price");
+    expect(orderWaitingOn(express({ askPrice: true, priceDiscussion: { status: "agreed" } }))).toBe(checking);
     expect(orderWaitingOn(withPayments(agreed, "pending_confirmation", "not_required"), true)).toContain("checking your payment");
     expect(orderWaitingOn(withPayments(agreed, "not_submitted", "not_required"), true)).not.toBe(message);
     expect(orderWaitingOn(withPayments(agreed, "confirmed", "not_submitted"), true)).not.toBe(message);

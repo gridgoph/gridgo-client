@@ -1,10 +1,12 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
-import { View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 
-import { LinkRow, PartnerBadge } from "@/components/organization/MemberParts";
+import { Pressable } from "@/components/Pressable";
+import { PrintSticker } from "@/components/PrintSticker";
+import { PartnerBadge } from "@/components/organization/MemberParts";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { MEMBER_INVITE_ROUTE, MEMBERS_ROUTE, membersRowDetail, PARTNERSHIP_ROUTE, partnershipRowDetail } from "@/lib/organizationMembers";
+import { EVENTS_ROUTE, MEMBER_INVITE_ROUTE, MEMBERS_ROUTE, membersRowDetail, PARTNERSHIP_ROUTE, partnershipRowDetail } from "@/lib/organizationMembers";
 import { useOrganizationMembers } from "@/store/organizationMembers";
 import { useSession } from "@/store/session";
 
@@ -20,8 +22,10 @@ export function AccountPartnerBadge() {
   return shown ? <PartnerBadge /> : null;
 }
 
-/** Members and Partnership. Reads both each time Account comes back into view. */
+/** Read the partner-only actions again on focus, including after reviewing a request. */
 export function AccountPartnerRows() {
+  const { width, fontScale } = useWindowDimensions();
+  const wrap = width - 40 < fontScale * 264;
   const partner = useOrganizationMembers((s) => s.partner);
   const summary = useOrganizationMembers((s) => s.summary);
   const partnership = useOrganizationMembers((s) => s.partnership);
@@ -34,30 +38,34 @@ export function AccountPartnerRows() {
   }, []);
 
   useLiveRefresh(["identity"], load, { refreshOnFocus: false });
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   if (!isOrganization || partner !== "live") return null;
-  const waiting = summary?.logoFileId !== undefined && summary.requestCount > 0;
+  const actions = [
+    { icon: "members", label: "Members", title: "Members", route: MEMBERS_ROUTE, detail: membersRowDetail(summary) },
+    { icon: "invite", label: "Invite", title: "Invite members", route: MEMBER_INVITE_ROUTE, detail: "QR, invite link and member list" },
+    { icon: "events", label: "Events", title: "Events", route: EVENTS_ROUTE, detail: "Orders and statements by event" },
+    { icon: "certificate", label: "Partner", title: "Partnership", route: PARTNERSHIP_ROUTE, detail: partnershipRowDetail(partnership) },
+  ] as const;
   return (
-    <View className="gap-2" testID="account-partner-rows">
-      <LinkRow
-        boxed
-        title="Members"
-        badge={waiting ? `${summary.requestCount} waiting` : undefined}
-        detail={waiting ? `${summary.memberCount} active · ${summary.term.label}` : membersRowDetail(summary)}
-        onPress={() => router.push(MEMBERS_ROUTE)}
-      />
-      <LinkRow boxed title="Invite members" detail="Your org QR and link · upload a member list" onPress={() => router.push(MEMBER_INVITE_ROUTE)} />
-      <LinkRow
-        boxed
-        title="Partnership"
-        detail={partnershipRowDetail(partnership)}
-        onPress={() => router.push(PARTNERSHIP_ROUTE)}
-      />
+    <View testID="account-partner-rows" className="flex-row flex-wrap items-start py-1">
+      {actions.map(({ icon, title, label, route, detail }) => (
+        <Pressable key={icon} onPress={() => router.push(route)}
+          accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail}
+          className={wrap ? "w-1/2 items-center gap-1 py-2" : "w-1/4 items-center gap-1 py-2"}
+          style={({ pressed }) => pressed ? { opacity: 0.65 } : undefined}
+        >
+          <View>
+            <PrintSticker name={icon} size={36} />
+            {icon === "members" && !!summary?.requestCount ? (
+              <View className="absolute left-7 -top-1 min-w-5 items-center rounded-pill border border-surface bg-action-yellow px-1">
+                <Text className="text-caption font-bold text-action-yellow-on">{summary.requestCount > 99 ? "99+" : summary.requestCount}</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text className="text-center text-caption font-medium text-text-primary">{label}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }

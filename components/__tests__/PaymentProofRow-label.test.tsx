@@ -18,7 +18,6 @@ const row = (state: Record<string, unknown>) => (
     reading={false}
     error={null}
     onPick={jest.fn()}
-    onView={jest.fn()}
     onReset={jest.fn()}
     onRetry={jest.fn()}
   />

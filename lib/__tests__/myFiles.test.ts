@@ -108,7 +108,7 @@ describe("reuse", () => {
   it("allows artwork the listing takes and explains everything else", () => {
     expect(reuseRefusal(savedFile(), pngOnly)).toBeNull();
     expect(reuseRefusal(savedFile({ originalFilename: "a.psd", detectedContentType: "image/vnd.adobe.photoshop" }), pngOnly))
-      .toBe("T-shirts does not take this kind of file.");
+      .toBe("Choose a file in PNG or PDF format.");
     expect(reuseRefusal(savedFile({ purpose: "mockup" }), null)).toMatch(/mockup cannot be used/);
     expect(reuseRefusal(savedFile({ unavailable: true }), null)).toMatch(/cannot be opened/);
   });

@@ -43,11 +43,11 @@ export function PinDetailsFields({
 }) {
   return (
     <View className="gap-4">
-      <FormField label="Notes for the rider" optional helper="A gate, a floor, a shop sign — what to look for when they arrive.">
+      <FormField label="Notes for the rider" optional>
         <TextField
           value={value.notes}
           onChangeText={(notes) => onChange({ ...value, notes })}
-          placeholder="Blue gate beside the pharmacy"
+          placeholder="Gate or floor"
           accessibilityLabel="Notes for the rider"
           autoCapitalize="sentences"
           maxLength={PIN_NOTES_MAX}
@@ -58,7 +58,7 @@ export function PinDetailsFields({
         checked={value.someoneElse}
         onChange={(someoneElse) => onChange({ ...value, someoneElse })}
         label="Someone else will receive it"
-        hint="The rider is given their name only. Phone numbers stay private."
+        hint={value.someoneElse ? "Only their name is shared with the rider." : undefined}
         disabled={disabled}
       />
       {value.someoneElse ? (
@@ -66,7 +66,7 @@ export function PinDetailsFields({
           <TextField
             value={value.receiverName}
             onChangeText={(receiverName) => onChange({ ...value, receiverName })}
-            placeholder="Who will meet the rider"
+            placeholder="Full name"
             accessibilityLabel="Name of the person receiving it"
             autoCapitalize="words"
             maxLength={PIN_RECEIVER_MAX}

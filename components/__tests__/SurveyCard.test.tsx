@@ -37,7 +37,7 @@ describe("the survey on the order screen", () => {
     show(survey());
     await render(<SurveyCard orderId={ORDER} primary />);
 
-    expect(screen.getByText("How did your order go?")).toBeTruthy();
+    expect(screen.getByText("GRIDGO survey")).toBeTruthy();
     expect(screen.getByText("₱15.00 voucher for the first three answers")).toBeTruthy();
     expect(screen.getByText(/^Open until /)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Answer the survey" })).toBeTruthy();
@@ -82,7 +82,7 @@ describe("the survey on the order screen", () => {
     api.dismissOrderSurvey.mockResolvedValue({ serverTime: new Date().toISOString(), survey: skipped });
     await render(<SurveyCard orderId={ORDER} primary />);
 
-    fireEvent.press(screen.getByRole("button", { name: "Skip the survey" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Skip the survey" }));
 
     expect(await screen.findByText("Order survey")).toBeTruthy();
     expect(api.dismissOrderSurvey).toHaveBeenCalledWith(ORDER);

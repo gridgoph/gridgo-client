@@ -40,7 +40,7 @@ it("shows the offering shops while the pages prepare, and a pending card cannot 
   fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "shop_2" }) } });
   expect(await screen.findByText("Second Print")).toBeTruthy();
   expect(screen.getByText("Finding price…")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Send order" }).props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByRole("button", { name: "Review order" }).props.accessibilityState).toMatchObject({ disabled: true });
   // A screen reader hears why, not only "dimmed".
-  expect(screen.getByRole("button", { name: "Send order" }).props.accessibilityHint).toBe("You can send once the price is ready");
+  expect(screen.getByRole("button", { name: "Review order" }).props.accessibilityHint).toBe("You can send once the price is ready");
 });

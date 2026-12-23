@@ -18,7 +18,7 @@ export const CHAT_THREADS: readonly ChatThread[] = [
   {
     peer: "ops",
     name: "Operations",
-    role: "GRIDGO operations",
+    role: "GRIDGO support",
   },
 ] as const;
 
@@ -39,6 +39,11 @@ export const CHAT_LIST_ROUTE = "/chat";
 export const CHAT_THREAD_ROUTE = "/chat/[thread]";
 export const CHAT_OPS_PARAMS = { thread: CHAT_PEER } as const;
 
-export function chatThreadRoute(threadId: string): { pathname: "/chat/[thread]"; params: { thread: string } } {
-  return { pathname: "/chat/[thread]", params: { thread: threadId } };
+/** Only accept the short, visible order reference. Never prefill arbitrary link text. */
+export function chatOrderReference(value: unknown): string | undefined {
+  return typeof value === "string" && /^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(value) ? value : undefined;
+}
+
+export function chatThreadRoute(threadId: string, orderRef?: string) {
+  return { pathname: CHAT_THREAD_ROUTE, params: { thread: threadId, ...(orderRef ? { orderRef } : {}) } } as const;
 }

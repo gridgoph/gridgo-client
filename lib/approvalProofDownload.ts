@@ -7,6 +7,7 @@
 import * as api from "@/lib/api";
 import { approvalProofFileName } from "@/lib/approvalProof";
 import { refusalCode, saveSignedInFile } from "@/lib/fileSave";
+import { privateFileScope } from "@/lib/privateFileScope";
 
 export type DownloadResult = { ok: true; message: string | null } | { ok: false; message: string };
 
@@ -22,11 +23,14 @@ function refusedMessage(status: number, body: string): string {
 
 export async function downloadApprovalProof(orderId: string): Promise<DownloadResult> {
   try {
+    const isCurrent = privateFileScope();
     const outcome = await saveSignedInFile(
       await api.approvalProofDownloadRequest(orderId),
       approvalProofFileName(orderId),
       "application/pdf",
+      isCurrent,
     );
+    if (!isCurrent() || outcome.kind === "cancelled") return { ok: true, message: null };
     if (outcome.kind === "unavailable") return { ok: false, message: APPROVAL_DOWNLOAD_NEEDS_REBUILD };
     if (outcome.kind === "refused") return { ok: false, message: refusedMessage(outcome.status, outcome.body) };
     return { ok: true, message: outcome.message };

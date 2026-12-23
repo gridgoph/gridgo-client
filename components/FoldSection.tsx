@@ -1,6 +1,8 @@
 import { ChevronDown } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
+import { OrderRecordContext } from "@/components/SpecRow";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 import Animated, { FadeIn } from "react-native-reanimated";
 
@@ -9,8 +11,15 @@ import { useThemeColors } from "@/hooks/useTheme";
 import type { OrderSectionKey } from "@/lib/orderSections";
 import { useOrderSections } from "@/store/orderSections";
 
+const stickers = {
+  specifications: "document",
+  artwork: "folder",
+  payment: "wallet",
+  approval: "layers",
+} as const;
+
 type Props = {
-  section: OrderSectionKey;
+  section: Exclude<OrderSectionKey, "history">;
   title: string;
   /** The one fact the section holds, said while it is folded. */
   summary: string;
@@ -40,14 +49,17 @@ export function FoldSection({ section, title, summary, divided = false, children
         accessibilityLabel={`${title}. ${summary}`}
         accessibilityState={{ expanded: open }}
         accessibilityHint={open ? `Folds ${title.toLowerCase()} away` : `Shows ${title.toLowerCase()}`}
-        className="gg-touch flex-row items-center gap-3 px-4 py-3.5"
+        className={open
+          ? "gg-touch flex-row items-center gap-3 bg-surface-variant px-4 py-3"
+          : "gg-touch flex-row items-center gap-3 px-4 py-3.5"}
         style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
       >
+        <PrintSticker name={stickers[section]} size={36} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-body-lg font-medium text-text-primary">{title}</Text>
+          <Text className="text-body font-bold text-text-primary">{title}</Text>
           {/* The summary wraps: cut to one line at large text it lost the amount at its end
               ("Cannot be paid in cash …", dev-vouchercash-20261218b). */}
-          <Text testID={`fold-summary-${section}`} className="text-caption text-text-muted">
+          <Text testID={`fold-summary-${section}`} className="text-caption text-text-secondary">
             {summary}
           </Text>
         </View>
@@ -58,9 +70,9 @@ export function FoldSection({ section, title, summary, divided = false, children
       {open ? (
         <Animated.View
           entering={reducedMotion ? undefined : FadeIn.duration(180)}
-          className="px-4 pb-4"
+          className="px-4 pb-3 pt-2"
         >
-          {children}
+          <OrderRecordContext.Provider value>{children}</OrderRecordContext.Provider>
         </Animated.View>
       ) : null}
     </View>

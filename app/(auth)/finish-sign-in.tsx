@@ -4,7 +4,7 @@ import { Mail, Smartphone } from "lucide-react-native";
 import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
+import { OTP_KEYBOARD_CLEARANCE, OtpCodeStep } from "@/components/auth/OtpCodeStep";
 import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRedirect";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
@@ -224,7 +224,7 @@ export default function FinishSignInScreen() {
         ? linkCodeCopy(signIn?.identifier)
         : codeStepCopy(kind, contact.trim(), existing);
     return (
-      <FormScreen edges={["bottom"]} contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
+      <FormScreen edges={["bottom"]} bottomOffset={OTP_KEYBOARD_CLEARANCE} contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
         <View className="gg-page gap-7 py-8">
           <OtpCodeStep
             heading={copy.heading}

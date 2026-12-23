@@ -91,19 +91,21 @@ export function countdownTickMs(remainingMs: number): number {
   return remainingMs > 0 && remainingMs < HOUR ? 1000 : 30_000;
 }
 
-/** "Fri, 16 Oct, 4:00 PM" — the exact moment, in Davao time. */
-export function exactTime(iso: string): string {
+/** Davao time. For dates more than a month away the year helps more than the weekday. */
+export function exactTime(iso: string, serverNow?: number): string {
   const at = new Date(iso);
   if (!Number.isFinite(at.getTime())) return "—";
+  const showYear = serverNow != null && Math.abs(at.getTime() - serverNow) > 31 * DAY;
   // Assembled from parts: engines disagree on the order of day and month.
   const parts = new Intl.DateTimeFormat("en-PH", {
     timeZone: VOUCHER_TIME_ZONE,
-    weekday: "short",
+    ...(showYear ? { year: "numeric" as const } : { weekday: "short" as const }),
     day: "numeric",
     month: "short",
   }).formatToParts(at);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${part("weekday")}, ${part("day")} ${part("month")}, ${shortTime(iso)}`;
+  const day = `${part("day")} ${part("month")}`;
+  return `${showYear ? day + " " + part("year") : part("weekday") + ", " + day}, ${shortTime(iso)}`;
 }
 
 /** "4:00 PM" in Davao time. */
@@ -174,18 +176,18 @@ export function voucherState(voucher: Voucher, serverNow: number, cartId: string
 }
 
 /** The one line under a voucher that says where it stands, when the tone alone cannot. */
-export function voucherStateLine(state: VoucherState, voucher: Voucher): string | null {
+export function voucherStateLine(state: VoucherState, voucher: Voucher, serverNow?: number): string | null {
   switch (state.kind) {
     case "held":
       return state.onThisBasket
         ? `Held for your current order until ${shortTime(state.until)}. Place the order before then.`
         : "Held for an order. It is used once GRIDGO confirms the payment, and comes back here if that order does not go through.";
     case "paused":
-      return "GRIDGO has paused this offer. It stays in your wallet, but it cannot be used right now.";
+      return "This voucher stays here until the offer resumes.";
     case "used":
-      return "Used on an order.";
+      return null;
     case "expired":
-      return `Expired ${exactTime(voucher.expiresAt)}.`;
+      return `Expired ${exactTime(voucher.expiresAt, serverNow)}.`;
     case "void":
       return "Withdrawn by GRIDGO.";
     default:
@@ -225,9 +227,20 @@ export function voucherDisplayName(name: string | null | undefined, fallback = V
   return name?.trim().replace(/\bFounding Tester\b/gi, "Founding User") || fallback;
 }
 
+export function voucherLabel(voucher: Pick<Voucher, "valueMinor">): string {
+  return voucher.valueMinor == null ? "Delivery reward" : `${formatPhp(voucher.valueMinor)} voucher`;
+}
+
 /** What a wallet item is called: its offer's name, or plainly what it is. */
 export function voucherTitle(voucher: Pick<Voucher, "name" | "valueMinor">): string {
-  return voucherDisplayName(voucher.name, `${formatPhp(voucher.valueMinor)} voucher`);
+  return voucherDisplayName(voucher.name, voucherLabel(voucher));
+}
+
+/** Avoid reading the same benefit twice when GRIDGO already names it in the offer. */
+export function voucherDescription(voucher: Voucher): string {
+  const title = voucherTitle(voucher);
+  const label = voucherLabel(voucher);
+  return title.toLowerCase().includes(label.toLowerCase()) ? title : `${label}, ${title}`;
 }
 
 /** "₱15" for a whole amount, "₱12.50" otherwise — the stub's big figure. */
@@ -238,10 +251,10 @@ export function stubAmount(minor: number): string {
 /** Account's line for the wallet row. */
 export function walletSummary(list: VoucherList | null, serverNow: number): string {
   const ready = list ? walletTab(list.vouchers, "available", serverNow) : [];
-  if (!ready.length) return "Add a voucher code, or see the ones you have used";
+  if (!ready.length) return "Add a voucher code or view history";
   const first = ready[0];
-  const count = ready.length === 1 ? `${formatPhp(first.valueMinor)} voucher` : `${ready.length} vouchers`;
-  return `${count} · the next expires ${exactTime(first.expiresAt)}`;
+  const count = ready.length === 1 ? voucherLabel(first) : `${ready.length} vouchers`;
+  return `${count} · the next expires ${exactTime(first.expiresAt, serverNow)}`;
 }
 
 /** How many wallet items can be used now, for a count beside the row. */
@@ -259,9 +272,11 @@ export function groupedCode(code: string): string {
   return code.replace(/\s+/g, "").replace(/(.{4})(?=.)/g, "$1 ");
 }
 
-/** A code as GRIDGO compares it: trimmed and upper case. */
+/** Accept a selection copied from this wallet as well as the raw code from Copy. */
 export function normalizeCode(code: string): string {
-  return code.trim().toUpperCase();
+  const upper = code.trim().toUpperCase();
+  // Only the 16-character personal rewards are displayed in groups of four.
+  return /^(?:[A-F0-9]{4}\s){3}[A-F0-9]{4}$/.test(upper) ? upper.replace(/\s/g, "") : upper;
 }
 
 /** Letters, digits and hyphens, 4 to 40 — GRIDGO's own rule, checked before a wrong guess is counted. */
@@ -285,7 +300,7 @@ export type CodeOutcome =
  */
 export function codeAdded(result: { voucher: Voucher; issued: boolean }, serverNow: number): CodeOutcome {
   const { voucher, issued } = result;
-  const amount = formatPhp(voucher.valueMinor);
+  const label = voucherLabel(voucher);
   const tab = walletTabOf(voucher, serverNow);
   if (tab === "used") {
     return { ok: true, usable: false, voucher, message: "You have already used the voucher from this code." };
@@ -298,7 +313,17 @@ export function codeAdded(result: { voucher: Voucher; issued: boolean }, serverN
       message:
         voucher.status === "void"
           ? "GRIDGO withdrew the voucher from this code."
-          : `The voucher from this code expired ${exactTime(voucher.expiresAt)}.`,
+          : `The voucher from this code expired ${exactTime(voucher.expiresAt, serverNow)}.`,
+    };
+  }
+  if (!voucher.redeemable || voucher.reservation) {
+    return {
+      ok: true,
+      usable: false,
+      voucher,
+      message: voucher.reservation
+        ? "This voucher is already held for an order."
+        : "This offer is paused. Your voucher stays in your wallet.",
     };
   }
   return {
@@ -306,8 +331,8 @@ export function codeAdded(result: { voucher: Voucher; issued: boolean }, serverN
     usable: true,
     voucher,
     message: issued
-      ? `${amount} voucher added. Use it before ${exactTime(voucher.expiresAt)}.`
-      : `This ${amount} voucher is already in your wallet.`,
+      ? `${label} added. Use it before ${exactTime(voucher.expiresAt, serverNow)}.`
+      : `This ${label} is already in your wallet.`,
   };
 }
 
@@ -315,6 +340,10 @@ function errorCode(error: unknown): string | null {
   if (!(error instanceof ApiError)) return null;
   const body = error.body;
   return typeof body === "object" && body && "error" in body ? String((body as { error: unknown }).error) : null;
+}
+
+export function voucherRetryMessage(until: string): string {
+  return `Too many attempts. Try again at ${shortTime(until)}.`;
 }
 
 /** When a locked code entry opens again, from a `429 voucher_code_locked`. */
@@ -331,12 +360,12 @@ export function lockedUntilOf(error: unknown): string | null {
 export function voucherErrorMessage(error: unknown, fallback: string): string {
   switch (errorCode(error)) {
     case "voucher_code_invalid":
-      return "GRIDGO does not recognise that code. Check each letter and try again. Codes that have ended stop working too.";
+      return "Check the code. It may have expired.";
     case "voucher_code_locked": {
       const until = lockedUntilOf(error);
       return until
-        ? `Too many codes that did not work. You can try again at ${shortTime(until)}.`
-        : "Too many codes that did not work. Wait 15 minutes, then try again.";
+        ? voucherRetryMessage(until)
+        : "Too many attempts. Try again in 15 minutes.";
     }
     case "voucher_campaign_unavailable":
       return "This offer has ended, so its code no longer works.";
@@ -348,7 +377,7 @@ export function voucherErrorMessage(error: unknown, fallback: string): string {
     case "voucher_already_checked_out":
       return "This voucher is already on an order you placed. It is used once GRIDGO confirms that payment.";
     case "voucher_not_better_than_organization":
-      return "Your organization discount saves as much or more on this order, so it stays. The voucher stays in your wallet.";
+      return "This voucher won’t lower your total. It stays in your wallet.";
     case "cart_checked_out":
     case "cart_not_found":
       return "This order has already been placed. Start a new order to use a voucher.";
@@ -392,11 +421,13 @@ export function checkoutCandidates(
   wallet: readonly Voucher[] | null,
   cartId: string | null,
   serverNow: number,
+  fulfillmentMode?: "delivery" | "pickup" | null,
 ): Voucher[] {
   if (!wallet) return [];
-  return walletTab([...wallet], "available", serverNow).filter((voucher) =>
-    voucher.reservation ? Boolean(cartId) && voucher.reservation.cartId === cartId : voucher.redeemable,
-  );
+  return walletTab([...wallet], "available", serverNow).filter((voucher) => {
+    if (voucher.kind === "delivery_reward" && fulfillmentMode !== "delivery") return false;
+    return voucher.reservation ? Boolean(cartId) && voucher.reservation.cartId === cartId : voucher.redeemable;
+  });
 }
 
 export function checkoutVoucherView({
@@ -439,7 +470,9 @@ export function checkoutVoucherView({
  */
 export function appliedNote(view: Extract<CheckoutVoucherView, { kind: "applied" }>): string {
   const parts: string[] = [];
-  if (view.amountMinor < view.voucher.valueMinor && coversOrderTotal(view.voucher)) {
+  if (view.voucher.kind === "delivery_reward") {
+    parts.push("This reward reduces your delivery fee.");
+  } else if (view.amountMinor < view.voucher.valueMinor && coversOrderTotal(view.voucher)) {
     parts.push(
       `${formatPhp(view.amountMinor)} of this ${formatPhp(view.voucher.valueMinor)} voucher applies here, because that is the whole order. The rest is not kept, and you pay nothing.`,
     );
@@ -479,6 +512,21 @@ export function voucherDiscountOf(source: { voucherDiscountMinor?: number | null
   const minor = source?.voucherDiscountMinor;
   return typeof minor === "number" && Number.isFinite(minor) && minor > 0 ? minor : 0;
 }
+
+/** A reservation can expire or move between the last quote and the Pay tap. */
+export function voucherPriceChanged(
+  shown: Pick<CartQuote, "totalMinor" | "downpaymentMinor" | "voucher" | "voucherDiscountMinor">,
+  fresh: CartQuote,
+): boolean {
+  return fresh.totalMinor !== shown.totalMinor ||
+    fresh.downpaymentMinor !== shown.downpaymentMinor ||
+    fresh.voucher?.id !== shown.voucher?.id ||
+    voucherDiscountOf(fresh) !== voucherDiscountOf(shown) ||
+    voucherSettlesUpFront(fresh) !== voucherSettlesUpFront(shown);
+}
+
+export const VOUCHER_PRICE_CHANGED = "Your total changed. Check the amount and payment method before ordering.";
+export const VOUCHER_PRICE_UNAVAILABLE = "Couldn’t confirm the total. Check your connection and try again.";
 
 /* --------------------------------------------------------------------------
    Inbox

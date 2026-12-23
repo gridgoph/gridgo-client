@@ -14,18 +14,20 @@ import { renderScreen } from "@/test/renderScreen";
   (nothing to send yet, or the name is fine), so a letter redraws the field.
 */
 
-const mockRenders = { pickers: 0 };
-jest.mock("@/components/form/OptionPicker", () => {
+const mockRenders = { photos: 0 };
+jest.mock("@/components/EvidencePhotoList", () => {
   const React = jest.requireActual<typeof import("react")>("react");
-  const actual = jest.requireActual("@/components/form/OptionPicker").OptionPicker;
+  const actual = jest.requireActual("@/components/EvidencePhotoList").EvidencePhotoList;
   return {
-    OptionPicker: (props: object) => {
-      mockRenders.pickers += 1;
+    EvidencePhotoList: (props: object) => {
+      mockRenders.photos += 1;
       return React.createElement(actual, props);
     },
   };
 });
+jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: jest.fn() }));
 jest.mock("expo-router", () => ({
+  useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ orderId: "ord_refund_1" }),
 }));
@@ -51,7 +53,7 @@ it("keeps every key of the reason at 80 ms a key, redrawing only the field", asy
   );
   const field = await screen.findByLabelText("Tell Operations what happened");
   await wait(0);
-  mockRenders.pickers = 0;
+  mockRenders.photos = 0;
 
   const name = "The flyers came cut short";
   for (let index = 1; index <= name.length; index += 1) {
@@ -60,7 +62,7 @@ it("keeps every key of the reason at 80 ms a key, redrawing only the field", asy
   }
 
   expect(screen.getByLabelText("Tell Operations what happened").props.value).toBe(name);
-  // The kind and wallet pickers redraw only when the reason's verdict changes
+  // The photos redraw only when the reason's verdict changes
   // (empty, then too short, then fine), never for a letter (before: 50).
-  expect(mockRenders.pickers).toBe(4);
+  expect(mockRenders.photos).toBe(2);
 });

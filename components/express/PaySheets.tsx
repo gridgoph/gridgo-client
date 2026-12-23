@@ -1,8 +1,9 @@
 import { useRouter } from "expo-router";
-import { Banknote, Check, Clock, LocateFixed, MapPin, Plus, QrCode } from "lucide-react-native";
+import { Banknote, Check, Clock, LocateFixed, Plus, QrCode } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { FormField } from "@/components/form/FormField";
@@ -45,16 +46,54 @@ function Tag({ label, tone }: { label: string; tone: "info" | "warning" }) {
 export function ShopTags({ shop }: { shop: api.ExpressShop }) {
   if (!shop.isNew && !shop.busy) return null;
   return (
-    <View className="flex-row gap-1">
+    <View className="flex-row flex-wrap gap-1">
       {shop.isNew ? <Tag label="New" tone="info" /> : null}
       {shop.busy ? <Tag label="Busy" tone="warning" /> : null}
     </View>
   );
 }
 
+/** Preserve every ready time and printer name, including at large type. */
+export function ExpressShopChoice({
+  shop, selected, disabled = false, onPress,
+}: {
+  shop: api.ExpressShop;
+  selected: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const colors = useThemeColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="radio"
+      accessibilityState={{ selected, checked: selected, disabled }}
+      accessibilityLabel={`${printerName(shop)}${shop.isNew ? ", new" : ""}${shop.busy ? ", busy" : ""}. ${shopFacts(shop)}`}
+      className={selected
+        ? "min-h-14 gap-1 rounded-card border-2 border-accent bg-surface-high p-3"
+        : "min-h-14 gap-1 rounded-card border border-outline bg-surface p-3"}
+    >
+      <View className="flex-row items-center gap-2">
+        <PrintSticker name="pin" size={26} />
+        <Text className="min-w-0 flex-1 text-body font-bold text-text-primary">{printerName(shop)}</Text>
+        <View
+          aria-hidden
+          className={selected
+            ? "h-6 w-6 items-center justify-center rounded-pill bg-accent"
+            : "h-6 w-6 rounded-pill border-2 border-outline"}
+        >
+          {selected ? <Check size={16} color={colors.accentOn} strokeWidth={3} aria-hidden /> : null}
+        </View>
+      </View>
+      <ShopTags shop={shop} />
+      <Text className="text-caption text-text-secondary">{shopFacts(shop)}</Text>
+    </Pressable>
+  );
+}
+
 /** Open Express shops near the client, sorted three ways. Same price at every one. */
 export function ShopSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const colors = useThemeColors();
   const shops = useExpress((state) => state.shops);
   const shopsError = useExpress((state) => state.shopsError);
   const sort = useExpress((state) => state.sort);
@@ -62,48 +101,29 @@ export function ShopSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const rows = sortExpressShops(shops ?? [], sort);
   return (
     <Sheet open={open} onClose={onClose} title="Choose a shop" subtitle="Same price at every shop" maxHeightRatio={0.8}>
-      <View className="px-4 pb-2 pt-3 gap-3">
+      <ScrollView
+        style={{ flexShrink: 1 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, gap: 12 }}
+      >
         <ChoiceChips label="Sort shops" options={SORT_OPTIONS} value={sort} onChange={(next) => useExpress.getState().setSort(next)} />
         {shopsError ? <Text className="text-caption text-error">{shopsError}</Text> : null}
         {shops && !rows.length ? (
           <Text className="py-6 text-center text-body text-text-secondary">No Express shop is open near you right now.</Text>
         ) : null}
-        <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 8 }}>
-          {rows.map((shop) => {
-            const chosen = shop.supplierId === supplierId;
-            return (
-              <Pressable
-                key={shop.supplierId}
-                onPress={() => {
-                  useExpress.getState().chooseShop(shop.supplierId);
-                  onClose();
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: chosen }}
-                accessibilityLabel={`${printerName(shop)}${shop.isNew ? ", new" : ""}${shop.busy ? ", busy" : ""}. ${shopFacts(shop)}`}
-                className={
-                  chosen
-                    ? "flex-row items-center gap-3 rounded-card border-2 border-accent bg-surface-high px-3 py-2.5"
-                    : "flex-row items-center gap-3 rounded-card border-2 border-outline bg-surface px-3 py-2.5"
-                }
-              >
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <View className="flex-row items-center gap-2">
-                    <Text className="min-w-0 shrink text-body font-bold text-text-primary" numberOfLines={1}>
-                      {printerName(shop)}
-                    </Text>
-                    <ShopTags shop={shop} />
-                  </View>
-                  <Text className="text-caption text-text-secondary" numberOfLines={1}>
-                    {shopFacts(shop)}
-                  </Text>
-                </View>
-                {chosen ? <Check size={20} color={colors.textPrimary} strokeWidth={2.5} aria-hidden /> : null}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+        <View className="gap-2">
+          {rows.map((shop) => (
+            <ExpressShopChoice
+              key={shop.supplierId}
+              shop={shop}
+              selected={shop.supplierId === supplierId}
+              onPress={() => {
+                useExpress.getState().chooseShop(shop.supplierId);
+                onClose();
+              }}
+            />
+          ))}
+        </View>
+      </ScrollView>
     </Sheet>
   );
 }
@@ -217,10 +237,12 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
               accessibilityState={{ selected: chosen }}
               className="min-h-12 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"
             >
-              <MapPin size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
+              <PrintSticker name="pin" size={28} />
               <View className="min-w-0 flex-1">
-                <Text className="text-body font-medium text-text-primary" numberOfLines={1}>{address.label}</Text>
-                <Text className="text-caption text-text-muted" numberOfLines={1}>{address.addressLine}</Text>
+                <Text className="text-body font-medium text-text-primary">{address.label}</Text>
+                {address.addressLine.trim() !== address.label.trim() ? (
+                  <Text className="text-caption text-text-secondary">{address.addressLine}</Text>
+                ) : null}
               </View>
               {chosen ? <Check size={18} color={colors.textPrimary} strokeWidth={2.5} aria-hidden /> : null}
             </Pressable>
@@ -263,7 +285,8 @@ export function PayWithSheet({
   amountMinor: number | null;
 }) {
   const colors = useThemeColors();
-  const method = useExpressPayment((state) => state.method);
+  // A shop or price change can withdraw cash while the payment draft survives.
+  const method = useExpressPayment((state) => cash.eligible ? state.method : "qr_manual");
   const reference = useExpressPayment((state) => state.reference);
   const [touched, setTouched] = useState(false);
   const check = checkPaymentReference(reference);
@@ -271,16 +294,23 @@ export function PayWithSheet({
 
   return (
     <Sheet open={open} onClose={onClose} title="Pay with" subtitle={amountMinor != null ? `${api.formatPhp(amountMinor)} to GRIDGO` : undefined} maxHeightRatio={0.9}>
-      <View className="px-4 pb-2 pt-3 gap-3">
-        <ChoiceChips
-          label="Payment method"
-          options={[
-            { value: "qr_manual", label: "QR Ph" },
-            ...(cash.eligible ? [{ value: "cash" as const, label: "Cash on delivery" }] : []),
-          ]}
-          value={method}
-          onChange={(next) => useExpressPayment.getState().chooseMethod(next)}
-        />
+      <ScrollView
+        testID="express-payment-fields"
+        style={{ flexShrink: 1 }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, gap: 12 }}
+      >
+        {cash.eligible && (
+          <ChoiceChips
+            label="Payment method"
+            options={[
+              { value: "qr_manual", label: "QR Ph" },
+              { value: "cash", label: "Cash on delivery" },
+            ]}
+            value={method}
+            onChange={(next) => useExpressPayment.getState().chooseMethod(next)}
+          />
+        )}
         {method === "cash" ? (
           <View className="flex-row items-center gap-3 rounded-card border border-outline bg-surface p-3">
             <Banknote size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
@@ -294,14 +324,15 @@ export function PayWithSheet({
               className="min-h-12 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3"
             >
               <QrCode size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-              <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">Show the QR to scan</Text>
+              <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">Show QR Ph code</Text>
             </Pressable>
             <PaymentProofRow
+              compact
+              primaryUpload
               state={proof.state}
               reading={reading}
               error={null}
               onPick={() => void proof.pick()}
-              onView={() => undefined}
               onReset={proof.reset}
               onRetry={() => void proof.retry()}
             />
@@ -331,7 +362,7 @@ export function PayWithSheet({
           </View>
         ) : null}
         <SecondaryButton label="Done" onPress={onClose} />
-      </View>
+      </ScrollView>
     </Sheet>
   );
 }

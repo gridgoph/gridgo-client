@@ -1,3 +1,4 @@
+import * as Updates from "expo-updates";
 import { createElement } from "react";
 import { render } from "@testing-library/react-native";
 import { Platform } from "react-native";
@@ -45,6 +46,14 @@ describe("the update check, by distribution", () => {
     await render(createElement(Probe));
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(useAppUpdate.getState().offersUpdates).toBe(true);
+  });
+
+  it("ignores a cached APK release on the native Play channel even without the JS flag", async () => {
+    jest.replaceProperty(Updates, "channel", "production-play");
+    useAppUpdate.setState({ latest: { versionCode: 95, versionName: "1.0.95", whatsNew: [] } });
+    await render(createElement(Probe));
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(useAppUpdate.getState()).toMatchObject({ offersUpdates: false, promptOpen: false });
   });
 
   it("never reads GitHub or offers the APK in a Google Play build", async () => {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -96,12 +96,12 @@ describe("signing out", () => {
   it("asks first, and backing out keeps the session", async () => {
     await renderAccount();
 
-    fireEvent.press(screen.getByText("Sign out"));
+    await fireEvent.press(screen.getByText("Sign out"));
 
     // The question names the phone and what is lost, not "Are you sure?".
     expect(await screen.findByText("Sign out of GRIDGO on this phone?")).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Stay signed in"));
+    await fireEvent.press(screen.getByText("Stay signed in"));
     await waitFor(() =>
       expect(screen.queryByText("Sign out of GRIDGO on this phone?")).toBeNull(),
     );
@@ -111,10 +111,10 @@ describe("signing out", () => {
   it("only signs out once the client has answered the question", async () => {
     await renderAccount();
 
-    fireEvent.press(screen.getByText("Sign out"));
+    await fireEvent.press(screen.getByText("Sign out"));
     await screen.findByText("Sign out of GRIDGO on this phone?");
-    // The dialog's own confirm, named apart from the button that opened it.
-    fireEvent.press(screen.getByLabelText("Sign out"));
+    const dialog = within(screen.getByTestId("confirmation-dialog"));
+    await fireEvent.press(dialog.getByRole("button", { name: "Sign out" }));
 
     await waitFor(() => expect(useSession.getState().user).toBeNull());
     expect(mockReplace).toHaveBeenCalledWith("/(auth)/welcome");

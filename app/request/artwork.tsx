@@ -1,6 +1,6 @@
-import { CircleAlert, FileCheck, Lightbulb, Palette } from "lucide-react-native";
+import { CircleAlert, FileCheck } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image, Text, TextInput, View } from "react-native";
+import { Image, Platform, Text, TextInput, View } from "react-native";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -50,12 +50,13 @@ import { guidanceRule, orderedSizeMilli, prepareFileGuide, withPrepareFileAdvice
 import { a3LimitOf, colourAwaitsPriceCheck, colourBlocksCheckout, lineMeasuresColour } from "@/lib/colourPricing";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { measuredSizeLabel, measuredSizeMilli, physicalSizeMilli } from "@/lib/printSize";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
 import { reorderArtworkNote } from "@/lib/reorder";
 import { leaveToTab } from "@/lib/tabReturn";
-import { documentPagesSummary, pageRangeError, pageTotalError } from "@/lib/documentPages";
+import { pageExample, pageRangeError, pageTotalError } from "@/lib/documentPages";
 import { userFacingError } from "@/lib/copy";
 import { isFullListing, listingTrusted, takeListing } from "@/lib/listingCache";
 import { THIN_FILE_NOTE, describeArtworkFile } from "@/lib/requestValidation";
@@ -84,6 +85,7 @@ import { useCart } from "@/store/cart";
 import { useMyFiles } from "@/store/myFiles";
 import { useReorderJob } from "@/store/reorderJob";
 import { MY_FILES_ROUTE, listingTakes } from "@/lib/myFiles";
+import { usePickerResume } from "@/store/pickerResume";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { checkKey, currentProblem, useDesignLink } from "@/store/designLink";
 import { coverFileOnItem, coverSpineDirty, coverSpineInput, lineAsksCoverSpine, lineMissingCoverSpine } from "@/lib/coverSpine";
@@ -146,6 +148,14 @@ export default function ArtworkScreen() {
     focus?: string;
   }>();
   const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
+  const reducedMotion = useReducedMotion();
+  const viewport = useRef({ top: 0, height: 0, rightsY: null as number | null });
+  const [rightsVisible, setRightsVisible] = useState(false);
+  // Once the checkbox is in view, the scroll shortcut would do nothing.
+  const updateViewport = (change: Partial<typeof viewport.current>) => {
+    const { top, height, rightsY } = Object.assign(viewport.current, change);
+    setRightsVisible(rightsY != null && top <= rightsY && rightsY + 64 <= top + height);
+  };
   const [layoutY, setLayoutY] = useState<number | null>(null);
   const [coverY, setCoverY] = useState<number | null>(null);
   /**
@@ -161,8 +171,8 @@ export default function ArtworkScreen() {
     const y = focus === "layout" ? layoutY : focus === "cover" ? coverY : null;
     if (focusedRef.current || y == null) return;
     focusedRef.current = true;
-    scrollRef.current?.scrollTo?.({ y: Math.max(0, y - 12), animated: true });
-  }, [focus, layoutY, coverY]);
+    scrollRef.current?.scrollTo?.({ y: Math.max(0, y - 12), animated: !reducedMotion });
+  }, [focus, layoutY, coverY, reducedMotion]);
 
   const cart = useCart((state) => state.cart);
   const rightsScope = cart ? cartRightsScope(cart.id) : null;
@@ -239,6 +249,7 @@ export default function ArtworkScreen() {
           formats: uploads,
           links: links.length ? designLinkPhrase(links) : null,
         }),
+      accepted: formatSentence(uploads),
     };
   })();
 
@@ -285,6 +296,16 @@ export default function ArtworkScreen() {
       jobs.update(carriedJobId, { artworkNote: reorderArtworkNote(item.name, carried, refused, carriedFrom, failed) });
     })();
   }, [carriedJobId, carriedFiles, carriedFrom, line, item]);
+  // A file picked here before Android ended the app: sent once the item's
+  // formats are known, so it is checked like any other pick.
+  const recoveredPick = usePickerResume((state) => state.artwork?.lineId === lineId && state.artwork !== null);
+  useEffect(() => {
+    if (!recoveredPick || !line || !item) return;
+    const recovered = usePickerResume.getState().takeArtwork(line.id);
+    if (recovered) void useArtworkAttachments.getState().addPicked(line.id, recovered.assets, guard, recovered.replaces);
+    // `guard` is rebuilt every render from `item`; the pick is taken once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recoveredPick, line, item]);
   // "Save to My files" on each file, and a file held from My files for a new order.
   const savePending = useMyFiles((state) => state.pendingSave);
   const saveErrors = useMyFiles((state) => state.saveError);
@@ -548,7 +569,11 @@ export default function ArtworkScreen() {
   }
 
   const size = typeof line.structuredSpec.size === "string" ? line.structuredSpec.size : "";
-  const summary = detectedSummary(detected);
+  // The page selector below shows the server count. Keep file details like
+  // orientation and page size, without repeating the same count above it.
+  const summary = detectedSummary(detected && line.documentPages && line.documentPages.total === detected.pageCount
+    ? { ...detected, pageCount: null }
+    : detected);
   // GRIDGO's own check of each file, at the size ordered. Absent on an older API.
   const lineGuidance = line.artworkGuidance ?? null;
   // The byte count is a proxy, said only on an API that does not judge resolution.
@@ -584,6 +609,9 @@ export default function ArtworkScreen() {
   const advice = layoutAdvice(layoutCheck, { layout: shownLayout, listing: item });
   const layoutMissing = lineNeedsLayout(line);
   const documentPages = line.documentPages;
+  const pageCountLabel = documentPages
+    ? `${documentPages.total} ${documentPages.total === 1 ? "page" : "pages"} in this file`
+    : null;
   const rangeText = rangeDraft?.fileId === line.artworkFileId ? rangeDraft.text : documentPages?.range ?? "";
   const rangeDirty = rangeText !== (documentPages?.range ?? "");
   const rangeError = documentPages ? pageRangeError(rangeText, documentPages.total) : null;
@@ -627,12 +655,12 @@ export default function ArtworkScreen() {
   );
   const fileProblem = fileIds.some((fileId) => artworkCheckFailure(files[fileId]?.artworkCheck));
   const checkoutProblem = currentProblem(artworkProblems, line);
-  const canCheckout =
+  const artworkReady =
     hasArtwork &&
-    rightsAgreed &&
     (!asksPages || (primaryFile !== undefined && !saveError)) &&
     !saving &&
     !listSaving &&
+    !accepting &&
     inFlight === 0 &&
     !linkSaving &&
     !savedLinkChecking &&
@@ -652,7 +680,8 @@ export default function ArtworkScreen() {
   const coverDirty = asksCover && coverSpineDirty(coverShown, line.coverSpine);
   const coverReady = coverSpineInput(coverShown) != null;
   const coverMissing = asksCover && lineMissingCoverSpine(line) && !(coverDirty && coverReady);
-  const checkoutReady = canCheckout && !coverMissing && !coverSaving;
+  const readyForRights = artworkReady && !coverMissing && !coverSaving;
+  const checkoutReady = readyForRights && rightsAgreed;
   const goToCheckout = async () => {
     if (!checkoutReady) return;
     if (coverDirty && coverReady) {
@@ -661,7 +690,9 @@ export default function ArtworkScreen() {
       }
       if (!(await useCoverSpine.getState().save(line.id))) return;
     }
-    router.replace("/checkout");
+    // Reuse checkout when editing a draft. On the first pass there is
+    // no checkout yet, so dismissTo replaces this step.
+    router.dismissTo("/checkout");
   };
   const name = item?.name ?? "this item";
   /** Check the link and, once it is proven public, add it to the item. */
@@ -675,12 +706,19 @@ export default function ArtworkScreen() {
 
       <KeyboardAwareScrollView
         ref={scrollRef}
+        testID="artwork-scroll"
+        onLayout={({ nativeEvent }) => updateViewport({ height: nativeEvent.layout.height })}
+        onScroll={({ nativeEvent }) => updateViewport({ top: nativeEvent.contentOffset.y })}
+        scrollEventThrottle={64}
         className="gg-screen"
-        contentContainerClassName="gg-page pb-8 pt-4"
+        contentContainerClassName="gg-page pb-8 pt-3"
+        overScrollMode="never"
         bottomOffset={KEYBOARD_CARET_GAP}
         keyboardShouldPersistTaps="handled"
       >
-        <Text className="text-h1 text-text-primary">Your artwork</Text>
+        <Text accessibilityRole="header" className="text-h3 text-text-primary">
+          {name}{size ? ` · ${size}` : ""}
+        </Text>
         {/*
           Why checkout sent the client back here, until the artwork it was
           about is replaced. The server's own words: it names the file or link
@@ -701,24 +739,11 @@ export default function ArtworkScreen() {
             </View>
           </View>
         ) : null}
-        {/*
-          One line for the task, then the short reminder and its link. How to
-          prepare a file is folded under the list: it is advice, and the
-          upload is the work (ux-findings-1030 #5).
-        */}
-        <Text className="mt-3 text-body-lg text-text-secondary">
-          For {name}
-          {size ? ` · ${size}` : ""}:{" "}
-          {takesFiles && links.length
-            ? `upload files, paste ${designLinkPhrase(links)}, or both.`
-            : links.length
-              ? `paste ${designLinkPhrase(links)}.`
-              : "upload the files you want printed."}
-        </Text>
-
-        <View className="mt-3">
-          <ProhibitedItemsNote compact onOpen={(href) => router.push(href)} />
-        </View>
+        {links.length ? (
+          <Text className="mt-1 text-body text-text-secondary">
+            {takesFiles ? `You can upload files, paste ${designLinkPhrase(links)}, or both.` : `Paste ${designLinkPhrase(links)}.`}
+          </Text>
+        ) : null}
 
         {reorderNote ? <Text className="mt-3 text-body text-text-secondary">{reorderNote}</Text> : null}
 
@@ -741,7 +766,7 @@ export default function ArtworkScreen() {
         ) : null}
 
         {takesFiles || links.length ? (
-          <TourTarget step="artwork" className="mt-6">
+          <TourTarget step="artwork" className="mt-3">
             {/*
               Until there is artwork the list's "Upload from phone" is the one thing
               on the screen a client can act on, so it carries the screen's
@@ -750,6 +775,7 @@ export default function ArtworkScreen() {
             */}
             <ArtworkAttachmentList
               entries={entries}
+              takesLinks={links.length > 0}
               uploads={uploads}
               files={files}
               linkChecks={linkChecks}
@@ -811,8 +837,12 @@ export default function ArtworkScreen() {
           </View>
         ) : null}
 
+        <View className="mt-3">
+          <ProhibitedItemsNote compact onOpen={(href) => router.push(href)} />
+        </View>
+
         {takesFiles ? (
-          <View className="mt-4 gap-3">
+          <View className="mt-3 gap-3">
             <OrderDisclosure
               title="Preparing your files"
               summary={
@@ -820,7 +850,7 @@ export default function ArtworkScreen() {
                   ? "Colour, sharpness, and labelling a front and back."
                   : "Labelling a front and back, or a separate logo."
               }
-              icon={Lightbulb}
+              icon="layers"
               open={prepareOpen}
               onToggle={() => setPrepareOpen((open) => !open)}
             />
@@ -858,7 +888,7 @@ export default function ArtworkScreen() {
           absent entirely when the file said nothing, because an empty
           confident sentence is worse than no sentence.
         */}
-        {summary ? (
+        {summary && summary !== sizeNote?.file ? (
           <View className="mt-3 flex-row items-start gap-2">
             <View className="pt-0.5">
               <FileCheck
@@ -876,7 +906,6 @@ export default function ArtworkScreen() {
 
         {asksPages && (manualTotal || documentPages || unreadPages) ? (
           <View className="mt-4 gap-3">
-            <Text className="text-overline text-text-muted">DOCUMENT PAGES</Text>
             {/*
               A Word file that did not save its page count. The client says how
               many pages it has; a count GRIDGO read is never typed over.
@@ -884,11 +913,10 @@ export default function ArtworkScreen() {
             {manualTotal ? (
               <>
                 <Text className="text-body-lg text-text-primary">
-                  {documentPages ? `${documentPages.total} pages in this file` : "How many pages does your file have?"}
+                  {pageCountLabel ?? "How many pages does your file have?"}
                 </Text>
                 <Text className="text-caption text-text-secondary">
-                  Your Word file did not say how many pages it has. Enter the total and GRIDGO
-                  prices your pages from it. Copies are set at checkout.
+                  Enter the page count so we can price your Word document.
                 </Text>
                 <Text className="text-body font-medium text-text-primary">Total pages in this file</Text>
                 <TextInput
@@ -896,6 +924,7 @@ export default function ArtworkScreen() {
                   onChangeText={(text) => setTotalDraft({ fileId: line.artworkFileId ?? "", text })}
                   editable={!saving}
                   placeholder="For example 12"
+                  placeholderTextColor={colors.textMuted}
                   accessibilityLabel="Total pages in this file"
                   keyboardType="number-pad"
                   maxLength={6}
@@ -910,38 +939,48 @@ export default function ArtworkScreen() {
             ) : null}
             {documentPages ? (
               <>
-                {manualTotal ? null : (
+                <View className="flex-row flex-wrap items-baseline justify-between gap-1">
+                  {documentPages.total > 1 || rangeText || rangeDirty ? (
+                    <Text className="text-body font-medium text-text-primary">Pages to print</Text>
+                  ) : null}
+                  {!manualTotal ? (
+                    <Text className="text-caption text-text-secondary">{pageCountLabel}</Text>
+                  ) : null}
+                </View>
+                {documentPages.total > 1 || rangeText || rangeDirty ? (
                   <>
-                    <Text className="text-body-lg text-text-primary">
-                      {documentPages.total} pages in this file
-                    </Text>
-                    <Text className="text-caption text-text-secondary">
-                      {measuresColour ? "Read from your file." : "Read from your file. Copies are set at checkout."}
-                    </Text>
+                    <TextInput
+                      value={rangeText}
+                      onChangeText={(text) => setRangeDraft({ fileId: line.artworkFileId ?? "", text })}
+                      editable={!saving}
+                      placeholder="All pages"
+                      placeholderTextColor={colors.textMuted}
+                      accessibilityLabel="Pages to print"
+                      accessibilityHint={`${pageCountLabel}. Leave blank for all pages, or enter ${pageExample(documentPages.total)}. Duplicates print once.`}
+                      keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
+                      returnKeyType="done"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      maxLength={1000}
+                      className="gg-field px-4 text-body-lg text-text-primary"
+                    />
+                    {rangeError ? (
+                      <Text accessibilityRole="alert" className="text-body text-error">{rangeError}</Text>
+                    ) : (
+                      <Text className="text-caption text-text-secondary">
+                        {rangeText ? "Clear for all pages." : `Choose pages like ${pageExample(documentPages.total)}.`} Duplicates print once.
+                      </Text>
+                    )}
+                    {rangeDirty ? (
+                      <SecondaryButton label="Apply pages" disabled={saving || Boolean(rangeError)}
+                        onPress={() => void savePageRange(rangeText.trim() || null)} />
+                    ) : documentPages.range ? (
+                      <Text className="text-body text-text-primary" accessibilityLiveRegion="polite">
+                        {documentPages.printed} {documentPages.printed === 1 ? "page" : "pages"} per copy
+                      </Text>
+                    ) : null}
                   </>
-                )}
-                <Text className="text-body font-medium text-text-primary">Pages to print</Text>
-                <TextInput
-                  value={rangeText}
-                  onChangeText={(text) => setRangeDraft({ fileId: line.artworkFileId ?? "", text })}
-                  editable={!saving}
-                  placeholder="All pages"
-                  accessibilityLabel="Pages to print"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  maxLength={1000}
-                  className="gg-field px-4 text-body-lg text-text-primary"
-                />
-                <Text className="text-caption text-text-secondary">
-                  Leave blank for all pages, or enter 1-4, 7. Overlapping pages print once per copy.
-                </Text>
-                {rangeError ? <Text accessibilityRole="alert" className="text-body text-error">{rangeError}</Text> : null}
-                {rangeDirty ? (
-                  <SecondaryButton label="Apply pages" disabled={saving || Boolean(rangeError)}
-                    onPress={() => void savePageRange(rangeText.trim() || null)} />
-                ) : (
-                  <Text className="text-body text-text-primary">{documentPagesSummary(documentPages)}</Text>
-                )}
+                ) : null}
               </>
             ) : unreadPages ? <Text className="text-body text-error">{unreadPages}</Text> : null}
           </View>
@@ -1025,13 +1064,15 @@ export default function ArtworkScreen() {
 
         {onLine && !layouts.length ? (
           <View className="mt-8 gap-3">
-            <Text className="text-overline text-text-muted">HOW IT WOULD LOOK</Text>
             <ProductPreview
               subcategoryCode={item?.subcategoryCode}
               artworkFileId={line.artworkPreviewFileId ?? primaryId}
-              artworkName={primary.fileName || name}
+              artworkName={line.artworkPreviewFileId
+                ? files[line.artworkPreviewFileId]?.originalFilename
+                : primary.fileName || name}
               productName={name}
-              size={size || null}
+              size={size || measuredSizeLabel(line.measurement, item?.measureUnit)}
+              printSize={orderedSize}
             />
           </View>
         ) : null}
@@ -1041,7 +1082,7 @@ export default function ArtworkScreen() {
           from each file sit under the client's, so a file that does not say
           what they asked for is seen here rather than on the print.
         */}
-        <View className="mt-8 gap-3">
+        <View className="mt-4 gap-3">
           <OrderDisclosure
             title="Exact colours"
             summary={
@@ -1049,7 +1090,7 @@ export default function ArtworkScreen() {
                 ? `Optional · ${colorTargetsOf(line).length} named`
                 : "Optional · match brand or school colours"
             }
-            icon={Palette}
+            icon="swatches"
             open={coloursOpen ?? colorTargetsOf(line).length > 0}
             onToggle={() =>
               setColoursOpen((open) => !(open ?? colorTargetsOf(line).length > 0))
@@ -1073,36 +1114,13 @@ export default function ArtworkScreen() {
           </Text>
         ) : null}
 
-        {/*
-          Drawn only once there is a file to take to checkout. A disabled yellow
-          slab under a card with no way to fill it was the whole of the reported
-          problem: the screen's one loud control did nothing, and the control
-          that would have done something did not exist.
-
-          Checkout is the only way on. Adding another product is offered there,
-          beside the whole basket, never here: a basket can hold several
-          products, and "add something else first" read as a step this one
-          still owed.
-        */}
-        {/*
-          The per-order rights statement, where the artwork goes in. Checkout
-          draws the same box again and records it against every order.
-        */}
+        {/* Checkout shares the same per-cart permission. */}
         {hasArtwork && rightsScope ? (
-          <View className="mt-8">
+          <View testID="artwork-rights" className="mt-5" onLayout={(event) => { updateViewport({ rightsY: event.nativeEvent.layout.y }); }}>
             <ArtworkRightsBox scope={rightsScope} onOpen={(href) => router.push(href)} />
           </View>
         ) : null}
 
-        {hasArtwork ? (
-          <PrimaryButton
-            label={saving || listSaving || coverSaving ? "Saving…" : linkChecking || savedLinkChecking ? "Checking your link…" : "Go to checkout"}
-            accessibilityLabel="Go to checkout"
-            disabled={!checkoutReady}
-            onPress={() => void goToCheckout()}
-            className="mt-4"
-          />
-        ) : null}
         {hasArtwork && (linkBlocked || fileProblem) ? (
           <Text className="mt-2 text-center text-caption text-error">
             {linkBlocked
@@ -1141,6 +1159,24 @@ export default function ArtworkScreen() {
           </Text>
         ) : null}
       </KeyboardAwareScrollView>
+      {hasArtwork ? (
+        <View className="gg-page border-t border-outline-subtle bg-surface py-2">
+          {readyForRights && rightsScope && !rightsAgreed && !rightsVisible ? (
+            <PrimaryButton
+              label="Review print rights"
+              accessibilityLabel="Review print rights"
+              onPress={() => scrollRef.current?.scrollTo({ y: Math.max(0, (viewport.current.rightsY ?? 0) - 16), animated: !reducedMotion })}
+            />
+          ) : (
+            <PrimaryButton
+              label={saving || listSaving || coverSaving || accepting ? "Saving…" : linkChecking || savedLinkChecking ? "Checking your link…" : "Go to checkout"}
+              accessibilityLabel="Go to checkout"
+              disabled={!checkoutReady}
+              onPress={() => void goToCheckout()}
+            />
+          )}
+        </View>
+      ) : null}
     </Screen>
   );
 }

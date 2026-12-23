@@ -60,6 +60,8 @@ it("shows what was approved as it was frozen, with the signature, who and when",
 
   expect(await screen.findByText("Order approval")).toBeTruthy();
   expect(screen.getByText("Signed")).toBeTruthy();
+  expect(screen.queryByText("Approval record")).toBeNull();
+  expect(screen.getByRole("header", { name: "Order approval" })).toBeTruthy();
   expect(screen.getByText('"I approve this order"')).toBeTruthy();
   expect(screen.getByText("Sample Client")).toBeTruthy();
   expect(screen.getByText("web · version 1.0.0")).toBeTruthy();

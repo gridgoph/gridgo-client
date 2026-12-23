@@ -132,7 +132,7 @@ describe("my orgs", () => {
   });
 
   it("says one line on Account for every standing", () => {
-    expect(myOrgsLine([], [])).toBe("Join your org to get member perks on your orders");
+    expect(myOrgsLine([], [])).toBe("Join for member perks");
     expect(myOrgsLine([], [membershipMatch()])).toBe("Sample Guild lists you as a member. Open to confirm");
     expect(myOrgsLine([membership()], [])).toBe("Sample Guild · up to ₱10.00 off · 3 of 5 left");
     expect(myOrgsLine([membership({ perk: null })], [])).toBe("Sample Guild · member");

@@ -4,7 +4,7 @@ import ExpressOrderRoute from "@/app/express/order/[id]";
 import * as api from "@/lib/api";
 import { seedRequest } from "@/test/acceptFirstFixtures";
 import { renderScreen } from "@/test/renderScreen";
-import { blockedOrder, WAIT_MESSAGE } from "@/test/voucherCashBlockedFixtures";
+import { blockedOrder } from "@/test/voucherCashBlockedFixtures";
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn(), canGoBack: () => true };
 jest.mock("expo-router", () => {

@@ -1,4 +1,4 @@
-import { isLongOrderReference, orderReference, orderReferenceSpoken, orderReferenceWraps } from "@/lib/orderReference";
+import { orderReference, orderReferenceSpoken, orderReferenceWraps } from "@/lib/orderReference";
 
 describe("orderReference", () => {
   it("turns the platform key into a reference a person can read out", () => {
@@ -25,15 +25,6 @@ describe("orderReference", () => {
   it("is spoken as groups of characters, not as one word", () => {
     expect(orderReferenceSpoken("ord_3ff0128e105a")).toBe("Order reference 3FF0 128E 105A");
     expect(orderReferenceSpoken(null)).toBeNull();
-  });
-});
-
-describe("isLongOrderReference", () => {
-  it("is true only for a reference longer than any grouped one, such as a full UUID", () => {
-    expect(isLongOrderReference("3f2c1a9e-1b2c-4d5e-8f90-123456789abc")).toBe(true);
-    expect(isLongOrderReference("ord_3ff0128e105a")).toBe(false);
-    expect(isLongOrderReference("ord_3ff0128e105a77c1")).toBe(false);
-    expect(isLongOrderReference(null)).toBe(false);
   });
 });
 

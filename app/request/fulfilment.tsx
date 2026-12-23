@@ -1,4 +1,6 @@
-import { Check, ChevronRight, MapPin, Package, Plus, Truck, type LucideIcon } from "lucide-react-native";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
+import { PrintSticker } from "@/components/PrintSticker";
+import { Check, ChevronRight, Plus } from "lucide-react-native";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -150,6 +152,9 @@ export default function FulfilmentScreen() {
 
   const hub = hubPickupOf(settings);
   const fee = hubFeeLabel(hub?.feeMinor);
+  const loadingAddresses = mode === "delivery" && listed == null && !chosen;
+  const needsAddress = mode === "delivery" && !chosen && listed?.length === 0;
+  const firstAddress = !pickupAvailable && needsAddress && !loadError;
   const ready = mode === "pickup" || (mode === "delivery" && chosen != null);
 
   const addAddress = () =>
@@ -161,7 +166,7 @@ export default function FulfilmentScreen() {
   const proceed = () => {
     // Delivery with nothing saved to choose from: the address is the next
     // thing to do, so the button goes there rather than scolding.
-    if (mode === "delivery" && !chosen && listed?.length === 0) {
+    if (needsAddress) {
       addAddress();
       return;
     }
@@ -193,37 +198,57 @@ export default function FulfilmentScreen() {
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen" contentContainerClassName="gg-page pb-8 pt-2">
+      <ScrollView
+        overScrollMode="never"
+        className="gg-screen flex-1"
+        contentContainerClassName="gg-page grow pb-8 pt-2"
+      >
         {forQuote ? null : <MatchPrepNote current="delivery" />}
-        <Text className="text-h2 text-text-primary">How should it reach you?</Text>
-        <Text className="mt-2 text-body-lg text-text-secondary">
-          {forQuote
-            ? "Shops quote for where it is going."
-            : "GRIDGO matches a printer for where it is going, so this comes first."}
-        </Text>
+        {firstAddress ? (
+          <View className="grow items-center justify-center gap-3 py-6">
+            <PrintSticker name="pin" size={80} />
+            <Text className="text-center text-h2 text-text-primary" accessibilityRole="header">
+              Where should we deliver?
+            </Text>
+            <Text className="max-w-[320px] text-center text-body-lg text-text-secondary">
+              {forQuote
+                ? "Pin your address so shops can quote for delivery."
+                : "Pin your address to find a printer. Checkout shows the delivery fee based on distance."}
+            </Text>
+            <View className="mt-3 w-full">
+              <PrimaryButton label="Add an address" onPress={addAddress} />
+            </View>
+          </View>
+        ) : (
+          <Text className="text-h2 text-text-primary" accessibilityRole="header">
+            {pickupAvailable ? "How should it reach you?" : "Where should we deliver?"}
+          </Text>
+        )}
 
-        <View className="mt-6 gap-3" accessibilityRole="radiogroup" accessibilityLabel={pickupAvailable ? "Delivery or pick-up" : "Delivery"}>
-          <ChoiceRow
-            icon={Truck}
-            title={fulfilmentTitle("delivery")}
-            body={fulfilmentBlurb("delivery")}
-            aside="Priced by zone"
-            selected={mode === "delivery"}
-            onPress={() => setMode("delivery")}
-          />
-          {pickupAvailable ? <ChoiceRow
-            icon={Package}
-            title={fulfilmentTitle("pickup")}
-            body={fulfilmentBlurb("pickup")}
-            aside={fee}
-            selected={mode === "pickup"}
-            onPress={() => setMode("pickup")}
-          /> : null}
-        </View>
+        {pickupAvailable ? (
+          <View className="mt-4 gap-3" accessibilityRole="radiogroup" accessibilityLabel="Delivery or pick-up">
+            <ChoiceRow
+              icon={<QuickActionIcon name="track" disabled={false} size={38} />}
+              title={fulfilmentTitle("delivery")}
+              body={fulfilmentBlurb("delivery")}
+              aside="Priced by zone"
+              selected={mode === "delivery"}
+              onPress={() => setMode("delivery")}
+            />
+            <ChoiceRow
+              icon={<PrintSticker name="bag" size={38} />}
+              title={fulfilmentTitle("pickup")}
+              body={fulfilmentBlurb("pickup")}
+              aside={fee}
+              selected={mode === "pickup"}
+              onPress={() => setMode("pickup")}
+            />
+          </View>
+        ) : null}
 
         {mode === "delivery" ? (
-          <View className="mt-8 gap-3">
-            <Text className="text-overline text-text-muted">DELIVER TO</Text>
+          <View className="mt-5 gap-3">
+            {pickupAvailable ? <Text className="text-overline text-text-muted">DELIVER TO</Text> : null}
             {loadError ? (
               <ErrorState label="Saved addresses" body={loadError} onRetry={() => void loadAddresses()} />
             ) : null}
@@ -233,13 +258,13 @@ export default function FulfilmentScreen() {
                 <SkeletonLine width="w-1/3" />
                 <SkeletonLine width="w-2/3" />
               </View>
-            ) : (
+            ) : !needsAddress ? (
               <View className="gg-card-flush">
                 {[...listed, ...extraPoint(listed, dropoff)].map((address, index) => (
                   <AddressRow
                     key={address.id}
                     title={address.label}
-                    line={address.addressLine}
+                    line={address.addressLine.trim() === address.label.trim() ? "" : address.addressLine}
                     selected={chosen != null && samePoint(chosen, address.point)}
                     first={index === 0}
                     onPress={() => setDropoff(pointOf(address))}
@@ -254,47 +279,49 @@ export default function FulfilmentScreen() {
                   onPress={addAddress}
                   accessibilityRole="button"
                   accessibilityLabel="Add a new address"
-                  className={
-                    listed.length || dropoff
-                      ? "gg-touch flex-row items-center gap-3 border-t border-outline-subtle p-4"
-                      : "gg-touch flex-row items-center gap-3 p-4"
-                  }
+                  className="gg-touch flex-row items-center gap-3 border-t border-outline-subtle p-4"
                   style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
                 >
                   <Plus size={18} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
                   <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">
-                    {listed.length ? "Add a new address" : "Add your delivery address"}
+                    Add a new address
                   </Text>
                   <ChevronRight size={16} color={colors.textMuted} strokeWidth={2} aria-hidden />
                 </Pressable>
               </View>
-            )}
-            <Text className="text-caption text-text-muted">
-              Delivery is charged by how far the printer is from this pin. Checkout shows the
-              amount.
-            </Text>
+            ) : null}
+            {!firstAddress && !loadingAddresses ? (
+              <Text className="text-body text-text-secondary">
+                {forQuote
+                  ? "Shops use this address to quote for delivery."
+                  : "Checkout shows the delivery fee based on distance from the printer."}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
         {mode === "pickup" ? (
-          <View className="mt-8 gap-3">
+          <View className="mt-5 gap-3">
             <Text className="text-overline text-text-muted">COLLECT AT</Text>
             <HubPickupPanel hub={hub} showFee={false} />
           </View>
         ) : null}
       </ScrollView>
 
-      <View className="gg-page gap-2 pb-2 pt-2">
-        <PrimaryButton
-          label={ready || !mode ? (forQuote ? "Use this" : FULFILMENT_CONTINUE_LABEL) : listed?.length === 0 ? "Add an address" : "Choose an address"}
-          onPress={proceed}
-        />
-        {attempted && !ready ? (
-          <Text className="text-center text-caption text-error" accessibilityLiveRegion="polite">
-            {mode ? "Choose where it is going, or add an address." : "Choose delivery or pick-up."}
-          </Text>
-        ) : null}
-      </View>
+      {!firstAddress ? (
+        <View className="gg-page gap-2 pb-2 pt-2">
+          <PrimaryButton
+            label={loadingAddresses ? "Loading addresses…" : needsAddress ? "Add an address" : forQuote ? "Use this" : FULFILMENT_CONTINUE_LABEL}
+            disabled={loadingAddresses}
+            onPress={proceed}
+          />
+          {attempted && !ready && !needsAddress && !loadingAddresses ? (
+            <Text className="text-center text-caption text-error" accessibilityLiveRegion="polite">
+              {mode ? "Choose an address." : "Choose delivery or pick-up."}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
     </Screen>
   );
 }
@@ -334,14 +361,14 @@ function extraPoint(addresses: ClientAddress[], dropoff: OrderPoint | null): Cli
  * mark — because the screen's one yellow is Continue.
  */
 function ChoiceRow({
-  icon: Icon,
+  icon,
   title,
   body,
   aside,
   selected,
   onPress,
 }: {
-  icon: LucideIcon;
+  icon: ReactNode;
   title: string;
   body: string;
   aside: string | null;
@@ -357,17 +384,15 @@ function ChoiceRow({
       accessibilityLabel={`${title}. ${body}${aside ? ` ${aside}.` : ""}`}
       className={
         selected
-          ? "gg-card-flush gg-touch flex-row items-start gap-3 border-2 border-accent p-4"
+          ? "gg-card-flush gg-touch flex-row items-start gap-3 border-2 border-brand p-4"
           : "gg-card-flush gg-touch flex-row items-start gap-3 border-2 border-transparent p-4"
       }
       style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
     >
-      <View className="mt-0.5 h-10 w-10 items-center justify-center rounded-pill bg-surface-variant" aria-hidden>
-        <Icon size={20} color={colors.textPrimary} strokeWidth={2} />
-      </View>
+      {icon}
       <View className="min-w-0 flex-1 gap-1">
-        <View className="flex-row items-baseline justify-between gap-2">
-          <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary">{title}</Text>
+        <View className="flex-row flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+          <Text className="max-w-full text-body-lg font-bold text-text-primary">{title}</Text>
           {aside ? <Text className="text-caption text-text-secondary">{aside}</Text> : null}
         </View>
         <Text className="text-body text-text-secondary">{body}</Text>
@@ -417,11 +442,11 @@ function AddressRow({
         className="gg-touch min-w-0 flex-1 flex-row items-center gap-3 p-4"
         style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
       >
-        <MapPin size={18} color={selected ? colors.textPrimary : colors.textMuted} strokeWidth={2} aria-hidden />
+        <PrintSticker name="pin" size={28} />
         <View className="min-w-0 flex-1">
           <Text className="text-body font-medium text-text-primary">{title}</Text>
           {line ? (
-            <Text className="text-caption text-text-muted" numberOfLines={2}>
+            <Text className="text-caption text-text-secondary">
               {line}
             </Text>
           ) : null}

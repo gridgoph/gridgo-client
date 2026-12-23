@@ -2,8 +2,12 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { CircleCheck, TriangleAlert } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
+import { useOrderIssueStatus } from "@/hooks/useOrderIssueStatus";
+import { useFontScale } from "@/hooks/useFontScale";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 
+import { OrderDocumentState } from "@/components/OrderDocumentState";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
@@ -18,11 +22,12 @@ import {
   QuestionMark,
   RecommendScale,
   RewardMeter,
+  SurveyExtra,
   TagPicker,
 } from "@/components/survey/SurveyControls";
 import { VoucherTicket } from "@/components/VoucherTicket";
 import { useThemeColors } from "@/hooks/useTheme";
-import { useServerNow } from "@/hooks/useVoucherClock";
+import { useVoucherDeadline } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { orderTotalMinor } from "@/lib/orderState";
@@ -36,7 +41,7 @@ import {
   REPORT_PROBLEM_LABEL,
   REPORT_PROBLEM_TITLE,
   SURVEY_NOTE_MAX,
-  surveyReward,
+  rewardOffer,
   canSend,
   directShopLabel,
   directShopOptionsFor,
@@ -66,19 +71,13 @@ import { surveyRewardAmount } from "@/lib/promotions";
 import { usePromotions } from "@/store/promotions";
 import { useOrderShare } from "@/store/orderShare";
 import { useSurvey } from "@/store/survey";
+import { useSession } from "@/store/session";
 
 /**
  * The post-order survey (report 81CA4493; gridgo-api `docs/SURVEY_API.md`).
  *
- * One page, not a wizard. Five questions paged one at a time would be five
- * screens and four "Next"s for something promised to take thirty seconds;
- * on one page the whole length is visible from the first star, which is what
- * makes "about 30 seconds" believable.
- *
- * The three questions that count for the voucher are numbered and come
- * first, and a meter in the pinned bar fills as they are answered — so the
- * reward is earned in front of the client rather than described. The rest
- * sits under "If you have a moment", plainly optional.
+ * Keep the three numbered questions together. Optional answers are grouped
+ * under their topic. Open any group with an existing draft on return.
  *
  * Answers are kept per order for as long as the app is open (`useSurvey`), so
  * leaving to check something and coming back finds them as they were. There
@@ -89,9 +88,18 @@ import { useSurvey } from "@/store/survey";
  * reports anything or asks for a refund.
  */
 export default function OrderSurveyScreen() {
-  const { orderId = "", from } = useLocalSearchParams<{ orderId: string; from?: string }>();
+  const { orderId, from } = useLocalSearchParams<{ orderId?: string; from?: string }>();
+  const owner = useSession((s) => s.user?.id);
+  if (typeof orderId !== "string" || !orderId.trim()) {
+    return <OrderDocumentState title="Choose an order" body="Open a received order to answer its survey." />;
+  }
+  return <SurveyForm key={JSON.stringify([owner, orderId])} orderId={orderId} owner={owner} from={from} />;
+}
+
+function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string; from?: string }) {
   const router = useRouter();
   const colors = useThemeColors();
+  const largeText = useFontScale() > 1.35;
 
   const survey = useSurvey((state) => state.surveys[orderId]);
   const status = useSurvey((state) => state.status[orderId]);
@@ -106,7 +114,8 @@ export default function OrderSurveyScreen() {
   const submit = useSurvey((state) => state.submit);
   const dismiss = useSurvey((state) => state.dismiss);
   const requestReport = useSurvey((state) => state.requestReport);
-  const now = useServerNow(60_000);
+  const now = useVoucherDeadline(survey?.expiresAt);
+  const issueCheck = useOrderIssueStatus(survey?.reportProblem ? orderId : null);
 
   // The order's name and total: context only, so a failed read costs nothing.
   const [order, setOrder] = useState<api.Order | null>(null);
@@ -116,13 +125,13 @@ export default function OrderSurveyScreen() {
     api
       .getOrder(orderId)
       .then((value) => {
-        if (live) setOrder(value);
+        if (live && value.id === orderId && (!owner || value.clientId === owner)) setOrder(value);
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [orderId]);
+  }, [orderId, owner]);
 
   // Re-read on every visit: the low-score shortcut and the reward preview are
   // GRIDGO's to decide each time, and a survey can close while away.
@@ -137,6 +146,7 @@ export default function OrderSurveyScreen() {
       return () => {
         onScreenRef.current = false;
         sendAttempt.current++;
+        useOrderShare.getState().release(orderId);
       };
     }, [orderId, load]),
   );
@@ -147,22 +157,32 @@ export default function OrderSurveyScreen() {
     a survey can earn never lands on top of it; the card is pushed over the
     thank-you, which is where closing it returns to.
   */
+  const current = () => onScreenRef.current && useSession.getState().user?.id === owner;
   const send = async () => {
+    if (!current() || useSurvey.getState().busy[orderId]) return;
     const share = useOrderShare.getState();
     const attempt = ++sendAttempt.current;
     share.holdForSurvey(orderId);
+    let deferUntilBlur = false;
     try {
-      if (!(await submit(orderId))) return;
+      if (!(await submit(orderId)) || attempt !== sendAttempt.current || !current()) return;
+      // The issue window is time-sensitive. Keep the thank-you clear of
+      // prompts when help is needed. Manual sharing stays on the order.
+      const sent = useSurvey.getState().surveys[orderId];
+      if (sent?.needsFollowUp || sent?.reportProblem) {
+        deferUntilBlur = true;
+        return;
+      }
       const prepared = await share.prepare(orderId);
       // The client left the thank-you while GRIDGO answered: the moment passed.
-      if (attempt !== sendAttempt.current || !onScreenRef.current) return;
+      if (attempt !== sendAttempt.current || !current() || prepared?.orderId !== orderId) return;
       if (useOrderShare.getState().presenting) return;
       if (prepared?.available && prepared.card.showAfterSurvey) {
         share.setPresenting({ orderId, presentation: "after_survey" });
         router.push({ pathname: "/order/share", params: { orderId, presentation: "after_survey" } });
       }
     } finally {
-      share.release(orderId);
+      if (!deferUntilBlur && attempt === sendAttempt.current && current()) share.release(orderId);
     }
   };
 
@@ -172,18 +192,28 @@ export default function OrderSurveyScreen() {
       // card put off here may come back there.
       if (from !== "order") useOrderShare.getState().dropPutOff(orderId);
       router.back();
-    } else router.replace(`/order/${orderId}`);
+    } else router.replace({ pathname: "/order/[id]", params: { id: orderId } });
+  };
+  const skip = async () => {
+    if (!current() || useSurvey.getState().busy[orderId]) return;
+    const attempt = ++sendAttempt.current;
+    if (await dismiss(orderId) && current() && attempt === sendAttempt.current) leave();
   };
   const reportProblem = () => {
+    if (!current()) return;
     requestReport(orderId);
     // Opened from the order: the issue form is one step back. Opened from a
     // notification: the order replaces the survey, with its form open.
     if (from === "order" && router.canGoBack()) router.back();
-    else router.replace(`/order/${orderId}`);
+    else router.replace({ pathname: "/order/[id]", params: { id: orderId, full: "1" } });
   };
 
-  const view = surveyView(survey, now);
+  const view = surveyView(survey?.orderId === orderId ? survey : null, now);
   const update = (patch: Partial<SurveyDraft>) => setDraft(orderId, patch);
+
+  if (status === "unavailable") {
+    return <OrderDocumentState title="Survey unavailable" body="Open one of your orders to check for a survey." />;
+  }
 
   if (survey === undefined) {
     return (
@@ -232,42 +262,44 @@ export default function OrderSurveyScreen() {
     const thanks = surveyThanks(view.survey);
     const reward = thanks.rewardIssued ? view.survey.reward : null;
     const report = view.survey.reportProblem;
+    const reported = issueCheck.status === "reported";
     return (
       <FormScreen
+        key="thanks"
         footer={
           <View className="gap-3 border-t border-outline bg-surface px-4 pb-2 pt-3">
             {report ? <SecondaryButton label="Done" onPress={leave} /> : <PrimaryButton label="Done" onPress={leave} />}
           </View>
         }
       >
-        <View className="gg-page gap-6 pb-8 pt-4">
-          <View className="gap-3" accessible accessibilityRole="header" accessibilityLabel={`${thanks.title}. ${thanks.body}`}>
-            <CircleCheck size={40} color={colors.success} strokeWidth={1.75} aria-hidden />
-            <Text className="text-h1 text-text-primary">{thanks.title}</Text>
-            <Text className="text-body-lg text-text-secondary">{thanks.body}</Text>
+        <View className="gg-page gap-4 pb-8 pt-4">
+          <View className="flex-row items-center gap-3" accessible accessibilityRole="header">
+            <CircleCheck size={28} color={colors.success} strokeWidth={1.75} aria-hidden />
+            <Text className="min-w-0 flex-1 text-h2 text-text-primary">{thanks.title}</Text>
           </View>
+          {report ? (
+            <View className={reported ? "gg-card gap-3" : "gg-card gap-3 border-warning"} testID="survey-report">
+              <View className="flex-row items-start gap-3">
+                {reported ? <PrintSticker name="clock" size={24} /> : <TriangleAlert size={20} color={colors.warning} strokeWidth={2} aria-hidden />}
+                <View className="flex-1 gap-1">
+                  <Text className="text-body-lg font-medium text-text-primary">{reported ? "Report under review" : REPORT_PROBLEM_TITLE}</Text>
+                  {!reported ? <Text className="text-body text-text-secondary">{REPORT_PROBLEM_BODY}</Text> : null}
+                </View>
+              </View>
+              <PrimaryButton
+                label={reported ? "View your report" : issueCheck.status === "clear" ? report.label || REPORT_PROBLEM_LABEL : "Check order"}
+                disabled={issueCheck.status === "checking"}
+                onPress={reportProblem}
+              />
+            </View>
+          ) : null}
+
+          <Text className="text-body text-text-secondary">{thanks.body}</Text>
 
           {reward ? (
             <View className="gap-3">
               <VoucherTicket voucher={reward} />
-              <Text className="text-caption text-text-muted">
-                GRIDGO applies it at checkout on its own. The code is yours alone: it finds this same voucher and cannot
-                be given to someone else.
-              </Text>
               <SecondaryButton label="See your vouchers" onPress={() => router.push(VOUCHERS_ROUTE)} />
-            </View>
-          ) : null}
-
-          {report ? (
-            <View className="gg-card gap-3 border-warning" testID="survey-report">
-              <View className="flex-row items-start gap-3">
-                <TriangleAlert size={20} color={colors.warning} strokeWidth={2} aria-hidden />
-                <View className="flex-1 gap-1">
-                  <Text className="text-body-lg font-medium text-text-primary">{REPORT_PROBLEM_TITLE}</Text>
-                  <Text className="text-body text-text-secondary">{REPORT_PROBLEM_BODY}</Text>
-                </View>
-              </View>
-              <PrimaryButton label={report.label || REPORT_PROBLEM_LABEL} onPress={reportProblem} />
             </View>
           ) : null}
         </View>
@@ -283,7 +315,9 @@ export default function OrderSurveyScreen() {
   const ready = canSend(draft);
   const priceProblem = expectedPriceProblem(draft.expectedPrice);
   const missing = missingLine(draft, kind);
-  const reward = surveyReward(view.survey, rewardMinor);
+  const reward = rewardOffer(view.survey, rewardMinor);
+  const priceCount = [draft.expectedPrice.trim(), draft.directShopComparison, draft.priceWorthTags.length, draft.orderAgainAtPrice].filter(Boolean).length;
+  const detailCount = [draft.qualityStars, draft.recommendScore != null, draft.improvementNote.trim()].filter(Boolean).length;
   const noReward = noRewardLine(view.survey);
   const total = order ? orderTotalMinor(order) : null;
   const skipped = view.kind === "skipped";
@@ -291,46 +325,51 @@ export default function OrderSurveyScreen() {
   return (
     <FormScreen
       footer={
-        <View testID="survey-footer" className="gap-3 border-t border-outline bg-surface px-4 pb-2 pt-3">
-          <RewardMeter answered={answered} reward={reward} />
+        <View testID="survey-footer" className="gap-2 border-t border-outline bg-surface px-4 py-2">
           {error ? (
-            <Text className="text-body text-error" accessibilityRole="alert">
-              {error}
-            </Text>
+            <Text className="text-caption text-error" accessibilityRole="alert">{error}</Text>
           ) : !ready && answered === 3 && priceProblem ? (
-            <Text className="text-caption text-text-muted">Fix the expected price, or clear it, to send.</Text>
-          ) : null}
-          <PrimaryButton
-            label={busy === "submitting" ? "Sending…" : "Send answers"}
-            onPress={() => void send()}
-            disabled={!ready || busy != null}
-          />
-          <Pressable
-            onPress={() => (skipped ? leave() : void dismiss(orderId).then((ok) => ok && leave()))}
-            disabled={busy != null}
-            accessibilityRole="button"
-            accessibilityLabel={skipped ? "Not now" : "Skip this survey"}
-            accessibilityState={{ disabled: busy != null }}
-            className="gg-touch items-center justify-center"
-            style={({ pressed }) => (pressed ? { opacity: 0.6 } : busy ? { opacity: 0.38 } : undefined)}
-          >
-            <Text className="text-button text-text-secondary">
-              {skipped ? "Not now" : busy === "dismissing" ? "Skipping…" : "Skip this survey"}
-            </Text>
-          </Pressable>
+            <Text className="text-caption text-error" accessibilityRole="alert">Check Price feedback</Text>
+          ) : <RewardMeter answered={answered} />}
+          <View className="flex-row items-center gap-3">
+            <Pressable
+              onPress={skipped ? leave : () => void skip()}
+              disabled={busy != null}
+              accessibilityRole="button"
+              accessibilityLabel={skipped ? "Not now" : "Skip this survey"}
+              accessibilityState={{ disabled: busy != null, busy: busy === "dismissing" }}
+              className="gg-touch max-w-[40%] items-center justify-center px-2"
+              style={({ pressed }) => (pressed ? { opacity: 0.6 } : busy ? { opacity: 0.38 } : undefined)}
+            >
+              <Text className="text-center text-button text-text-secondary">
+                {skipped ? "Not now" : busy === "dismissing" ? "Skipping…" : "Skip"}
+              </Text>
+            </Pressable>
+            <PrimaryButton
+              className="flex-1"
+              label={busy === "submitting" ? "Sending…" : largeText ? "Send" : "Send answers"}
+              accessibilityLabel={busy === "submitting" ? "Sending answers" : "Send answers"}
+              accessibilityHint={!ready ? missing ?? priceProblem ?? undefined : "Submits your answers. You can’t edit them later."}
+              onPress={() => void send()}
+              disabled={!ready || busy != null}
+            />
+          </View>
         </View>
       }
     >
-      <View className="gg-page gap-6 pb-8 pt-2">
-        <View className="gap-2">
-          <Text className="text-h1 text-text-primary" accessibilityRole="header">
-            How did your order go?
+      <View className="gg-page gap-4 pb-6 pt-2">
+        <View className="gap-1.5">
+          <Text className="text-h3 text-text-primary" accessibilityRole="header">
+            {order?.title || "Your order"}
           </Text>
-          {order?.title ? <Text className="text-body-lg text-text-secondary">{order.title}</Text> : null}
-          <Text className="text-caption text-text-muted">
-            About 30 seconds. {openUntilLine(view.survey)}.
-          </Text>
-          {noReward ? <Text className="text-caption text-text-muted">{noReward}</Text> : null}
+          <Text className="text-caption text-text-secondary">{openUntilLine(view.survey)}</Text>
+          {reward ? (
+            <View className="flex-row items-start gap-2 pt-1">
+              <PrintSticker name="gift" size={22} />
+              <Text className="min-w-0 flex-1 text-caption text-text-secondary">{reward}</Text>
+            </View>
+          ) : null}
+          {noReward ? <Text className="text-caption text-text-secondary">{noReward}</Text> : null}
         </View>
 
         {/* The three that count, on one board. */}
@@ -343,6 +382,7 @@ export default function OrderSurveyScreen() {
             />
             {draft.fulfillmentStars > 0 ? (
               <TagGroup
+                label={kind === "pickup" ? "Pickup details" : "Delivery details"}
                 group={question.title}
                 tags={fulfillmentTagsFor(options, kind)}
                 selected={draft.fulfillmentTags}
@@ -359,6 +399,7 @@ export default function OrderSurveyScreen() {
             />
             {draft.easeStars > 0 ? (
               <TagGroup
+                label="Ordering details"
                 group="Ordering"
                 tags={easeTagsFor(options)}
                 selected={draft.easeTags}
@@ -369,106 +410,105 @@ export default function OrderSurveyScreen() {
 
           <Question number={3} answered={draft.priceFeeling > 0} title="How did the price feel?" divided>
             {total != null ? (
-              <Text className="text-caption text-text-muted">This order came to {formatPhp(total)}.</Text>
+              <Text className="text-body font-medium text-text-secondary">Order total · {formatPhp(total)}</Text>
             ) : null}
             <PriceScale value={draft.priceFeeling} onChange={(value) => update({ priceFeeling: value })} />
-            {draft.priceFeeling > 0 ? (
-              <View className="gap-2 pt-1">
-                <View className="flex-row items-baseline justify-between gap-3">
-                  <Text className="flex-1 text-body text-text-primary">What price would have felt right?</Text>
-                  <Text className="text-caption text-text-muted">Optional</Text>
-                </View>
-                <TextField
-                  value={draft.expectedPrice}
-                  onChangeText={(text) => update({ expectedPrice: text })}
-                  placeholder="₱ amount"
-                  keyboardType="decimal-pad"
-                  accessibilityLabel="What price would have felt right, in pesos, optional"
-                  maxLength={14}
-                />
-                {priceProblem ? <Text className="text-caption text-error">{priceProblem}</Text> : null}
-              </View>
-            ) : null}
           </Question>
         </View>
 
-        <View className="gap-3">
-          <View className="gap-1">
-            <Text className="text-h3 text-text-primary">If you have a moment</Text>
-            <Text className="text-caption text-text-muted">Optional. Leave any of these empty.</Text>
-          </View>
+        <View className="gap-2">
+          <Text className="text-caption font-medium text-text-secondary">Optional feedback</Text>
           <View className="gg-card-flush">
-            {/* The price questions come first, straight after the price itself. */}
-            <Question title={DIRECT_SHOP_QUESTION}>
-              <ChoicePicker
-                choices={directShopOptionsFor(options)}
-                value={draft.directShopComparison}
-                onChange={(code) => update({ directShopComparison: toggleChoice(draft.directShopComparison, code) })}
-                group="Compared with a print shop:"
-                labelFor={directShopLabel}
-              />
-            </Question>
-            <Question title={PRICE_WORTH_QUESTION} divided>
-              <Text className="text-caption text-text-muted">Pick any.</Text>
-              <TagPicker
-                tags={priceWorthTagsFor(options, kind)}
-                selected={draft.priceWorthTags}
-                onToggle={(code) => update({ priceWorthTags: toggleWorthTag(draft.priceWorthTags, code) })}
-                group="Worth it for"
-                labelFor={priceWorthLabel}
-              />
-              {offersNotWorthIt(options) ? (
-                // The opposite answer, set apart: choosing it clears the reasons above.
-                <View className="flex-row items-center gap-3 pt-1">
-                  <Text className="text-caption text-text-muted">or</Text>
+            <View className="px-4 py-1">
+              <SurveyExtra label="Price feedback" count={priceCount}>
+                <View className="gap-2 pb-4 pt-2">
+                  <Text className="text-body-lg font-medium text-text-primary">What price would have felt right?</Text>
+                  <TextField
+                    value={draft.expectedPrice}
+                    onChangeText={(text) => update({ expectedPrice: text })}
+                    placeholder="₱ amount"
+                    keyboardType="decimal-pad"
+                    accessibilityLabel="What price would have felt right, in pesos, optional"
+                    maxLength={14}
+                  />
+                  {priceProblem ? <Text className="text-caption text-error">{priceProblem}</Text> : null}
+                </View>
+                <Question title={DIRECT_SHOP_QUESTION} inset={false} divided>
+                  <ChoicePicker
+                    choices={directShopOptionsFor(options)}
+                    value={draft.directShopComparison}
+                    onChange={(code) => update({ directShopComparison: toggleChoice(draft.directShopComparison, code) })}
+                    group="Compared with a print shop:"
+                    labelFor={directShopLabel}
+                  />
+                </Question>
+                <Question title={PRICE_WORTH_QUESTION} inset={false} divided>
+                  <Text className="text-caption text-text-muted">Pick any.</Text>
                   <TagPicker
-                    tags={[NOT_WORTH_IT]}
+                    tags={priceWorthTagsFor(options, kind)}
                     selected={draft.priceWorthTags}
                     onToggle={(code) => update({ priceWorthTags: toggleWorthTag(draft.priceWorthTags, code) })}
-                    group="Price"
+                    group="Worth it for"
                     labelFor={priceWorthLabel}
                   />
-                </View>
-              ) : null}
-            </Question>
-            <Question title={ORDER_AGAIN_QUESTION} divided>
-              <ChoicePicker
-                choices={orderAgainOptionsFor(options)}
-                value={draft.orderAgainAtPrice}
-                onChange={(code) => update({ orderAgainAtPrice: toggleChoice(draft.orderAgainAtPrice, code) })}
-                group="Order again at this price:"
-                labelFor={orderAgainLabel}
-                layout="row"
-              />
-            </Question>
-            <Question title="How was the print quality?" divided>
-              <StarRating
-                label="Print quality"
-                value={draft.qualityStars}
-                onChange={(stars) => update({ qualityStars: stars === draft.qualityStars ? 0 : stars })}
-              />
-            </Question>
-            <Question title="How likely are you to recommend GRIDGO to a friend?" divided>
-              <RecommendScale
-                value={draft.recommendScore}
-                onChange={(score) => update({ recommendScore: score === draft.recommendScore ? null : score })}
-              />
-              <Text aria-hidden className={draft.recommendScore == null ? "text-body text-text-muted" : "text-body text-text-primary"}>
-                {draft.recommendScore == null ? "Not answered" : recommendWord(draft.recommendScore)}
-              </Text>
-            </Question>
-            <Question title="One thing GRIDGO could do better" divided>
-              <TextField
-                value={draft.improvementNote}
-                onChangeText={(text) => update({ improvementNote: text })}
-                placeholder="Anything at all, from ordering to delivery."
-                multiline
-                maxLength={SURVEY_NOTE_MAX}
-                accessibilityLabel="One thing GRIDGO could do better, optional"
-              />
-            </Question>
+                  {offersNotWorthIt(options) ? (
+                    // The opposite answer, set apart: choosing it clears the reasons above.
+                    <View className="gap-2 pt-1">
+                      <Text className="text-caption text-text-muted">or</Text>
+                      <TagPicker
+                        tags={[NOT_WORTH_IT]}
+                        selected={draft.priceWorthTags}
+                        onToggle={(code) => update({ priceWorthTags: toggleWorthTag(draft.priceWorthTags, code) })}
+                        group="Price"
+                        labelFor={priceWorthLabel}
+                      />
+                    </View>
+                  ) : null}
+                </Question>
+                <Question title={ORDER_AGAIN_QUESTION} inset={false} divided>
+                  <ChoicePicker
+                    choices={orderAgainOptionsFor(options)}
+                    value={draft.orderAgainAtPrice}
+                    onChange={(code) => update({ orderAgainAtPrice: toggleChoice(draft.orderAgainAtPrice, code) })}
+                    group="Order again at this price:"
+                    labelFor={orderAgainLabel}
+                    layout="row"
+                  />
+                </Question>
+              </SurveyExtra>
+            </View>
+            <View className="border-t border-outline-subtle px-4 py-1">
+              <SurveyExtra label="Print quality and comments" count={detailCount}>
+                <Question title="How was the print quality?" inset={false}>
+                  <StarRating
+                    label="Print quality"
+                    value={draft.qualityStars}
+                    onChange={(stars) => update({ qualityStars: stars === draft.qualityStars ? 0 : stars })}
+                  />
+                </Question>
+                <Question title="How likely are you to recommend GRIDGO to a friend?" inset={false} divided>
+                  <RecommendScale
+                    value={draft.recommendScore}
+                    onChange={(score) => update({ recommendScore: score === draft.recommendScore ? null : score })}
+                  />
+                  <Text aria-hidden className={draft.recommendScore == null ? "text-body text-text-muted" : "text-body text-text-primary"}>
+                    {draft.recommendScore == null ? "Not answered" : recommendWord(draft.recommendScore)}
+                  </Text>
+                </Question>
+                <Question title="One thing GRIDGO could do better" inset={false} divided>
+                  <TextField
+                    value={draft.improvementNote}
+                    onChangeText={(text) => update({ improvementNote: text })}
+                    placeholder="Your suggestion"
+                    multiline
+                    maxLength={SURVEY_NOTE_MAX}
+                    accessibilityLabel="One thing GRIDGO could do better, optional"
+                  />
+                </Question>
+              </SurveyExtra>
+            </View>
           </View>
-          {missing ? <Text className="text-caption text-text-muted">{missing}</Text> : null}
+          {missing ? <Text className="text-caption text-text-secondary">{missing}</Text> : null}
         </View>
       </View>
     </FormScreen>
@@ -481,16 +521,18 @@ function Question({
   answered = false,
   title,
   divided,
+  inset = true,
   children,
 }: {
   number?: number;
   answered?: boolean;
   title: string;
   divided?: boolean;
+  inset?: boolean;
   children: ReactNode;
 }) {
   return (
-    <View className={divided ? "gap-3 border-t border-outline-subtle p-4" : "gap-3 p-4"}>
+    <View className={`gap-2 py-3 ${inset ? "px-4" : ""} ${divided ? "border-t border-outline-subtle" : ""}`}>
       <View className="flex-row items-center gap-3">
         {number ? <QuestionMark number={number} answered={answered} /> : null}
         <Text className="flex-1 text-body-lg font-medium text-text-primary">{title}</Text>
@@ -502,23 +544,21 @@ function Question({
 
 /** The optional tags under a star answer. */
 function TagGroup({
+  label,
   group,
   tags,
   selected,
   onToggle,
 }: {
+  label: string;
   group: string;
   tags: readonly string[];
   selected: readonly string[];
   onToggle: (code: string) => void;
 }) {
   return (
-    <View className="gap-2 pt-1">
-      <View className="flex-row items-baseline justify-between gap-3">
-        <Text className="flex-1 text-body text-text-primary">What stood out?</Text>
-        <Text className="text-caption text-text-muted">Optional, pick any</Text>
-      </View>
+    <SurveyExtra label={`${label} · Optional`} count={selected.length}>
       <TagPicker tags={tags} selected={selected} onToggle={onToggle} group={group} />
-    </View>
+    </SurveyExtra>
   );
 }

@@ -53,6 +53,8 @@ it("renders a published logo through its signed URL", async () => {
   });
   await renderScreen(<PartnerLogo partnership={{ ...partner, logoFileId: "published", logoReview: pending }} />);
   expect(await screen.findByText(/approved logo stays visible/)).toBeTruthy();
+  expect(screen.getByText("A new upload replaces this submission.")).toBeTruthy();
+  expect(screen.queryByText(/crop it to a square/i)).toBeNull();
   const image = await screen.findByTestId("organization-logo", { includeHiddenElements: true });
   expect(image.props.source).toEqual({ uri: url });
 });
@@ -82,6 +84,19 @@ it("opens the square crop step for a large non-square phone photo", async () => 
   await renderScreen(<PartnerLogo partnership={partner} />);
   await fireEvent.press(screen.getByText("Upload logo"));
   expect(await screen.findByText("Crop logo")).toBeTruthy();
-  expect(screen.getByText("Use logo")).toBeTruthy();
+  expect(screen.getByText("Submit for review")).toBeTruthy();
+  expect(api.uploadFile).not.toHaveBeenCalled();
+});
+
+it("keeps the positioned crop when the replacement picker is cancelled or refused", async () => {
+  await renderScreen(<PartnerLogo partnership={partner} />);
+  await fireEvent.press(screen.getByText("Upload logo"));
+  await fireEvent.press(await screen.findByLabelText("Zoom in"));
+  jest.mocked(pickImage).mockResolvedValueOnce(null).mockResolvedValueOnce({ error: LOGO_NOT_IMAGE });
+  await fireEvent.press(screen.getByText("Choose another"));
+  expect(screen.getByText("1.25×")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Choose another"));
+  expect(await screen.findByText(LOGO_NOT_IMAGE)).toBeTruthy();
+  expect(screen.getByText("1.25×")).toBeTruthy();
   expect(api.uploadFile).not.toHaveBeenCalled();
 });

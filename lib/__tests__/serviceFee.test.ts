@@ -24,8 +24,9 @@ describe("serviceFeeLabel", () => {
 });
 
 describe("showsServiceFee", () => {
-  it("is true once GRIDGO has a rate or a snapshotted amount", () => {
-    expect(showsServiceFee({ serviceFeeRateBps: 1000 })).toBe(true);
+  it("requires a positive snapshotted amount, even with a rate", () => {
+    expect(showsServiceFee({ serviceFeeRateBps: 1000 })).toBe(false);
+    expect(showsServiceFee({ serviceFeeMinor: 0, serviceFeeRateBps: 1000 })).toBe(false);
     expect(showsServiceFee({ serviceFeeMinor: 400 })).toBe(true);
     expect(showsServiceFee({})).toBe(false);
   });

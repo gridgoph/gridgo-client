@@ -1,6 +1,7 @@
 import { Check } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
+import { ActionHeading } from "@/components/ActionHeading";
 import { Pressable } from "@/components/Pressable";
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from "expo-router";
 
@@ -135,10 +136,9 @@ export default function QuoteScreen() {
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-6 pb-10 pt-2">
+      <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-4 pb-10 pt-3">
         <View className="gap-2">
-          <Text className="text-overline text-text-muted">QUOTE REQUEST</Text>
-          <Text className="text-h1 text-text-primary">{quoteProductName(quote)}</Text>
+          <ActionHeading action="quote" title={quoteProductName(quote)} subtitle={quote.use} />
           <View className="flex-row">
             <StatusChip tone={view.tone} label={view.label} icon={view.icon} />
           </View>
@@ -148,7 +148,7 @@ export default function QuoteScreen() {
 
         {options.length ? (
           <View className="gap-3" accessibilityRole={acceptable ? "radiogroup" : undefined}>
-            <Text className="text-overline text-text-muted">YOUR OPTIONS</Text>
+            <Text className="text-h3 font-bold text-text-primary">Your options</Text>
             {options.map((option) => (
               <OptionCard
                 key={option.label}
@@ -329,7 +329,7 @@ function BriefCard({ quote }: { quote: QuoteRequest }) {
   const files = (quote.referenceFiles ?? []).map((file) => file.originalFilename || "Your file").join(", ");
   return (
     <View className="gap-1">
-      <Text className="text-overline text-text-muted">WHAT YOU SENT</Text>
+      <Text className="text-h3 font-bold text-text-primary">What you sent</Text>
       <View className="gg-card-flush px-4">
         <SpecRow label="For" value={quote.use} />
         <SpecRow label="Placement" value={quote.placement === "outdoor" ? "Outdoor" : "Indoor"} />

@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 
+import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { effectiveOffsetMs } from "@/lib/serverClock";
 import { useVouchers } from "@/store/vouchers";
+
+/** Open surveys and their rewards follow the same offset as the wallet, including on resume. */
+export function useVoucherDeadline(deadline: string | null | undefined): number {
+  const fallback = useVouchers((state) => state.offsetMs);
+  return useServerDeadlineNow(deadline, fallback);
+}
 
 /** The phone's clock, read lazily by React (initial state and the tick change). */
 const readPhoneClock = () => Date.now();

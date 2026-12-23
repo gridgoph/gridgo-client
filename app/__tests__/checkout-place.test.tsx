@@ -206,7 +206,7 @@ describe("placing the order", () => {
     });
 
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await fireEvent.changeText(screen.getByLabelText("Payment reference"), "1234567890123");
     await waitFor(() =>
@@ -228,9 +228,16 @@ describe("placing the order", () => {
         null,
         undefined,
         // The idempotency key, kept for the basket until GRIDGO answers for sure.
-        expect.any(String),
+        expect.any(String), undefined,
+        // A basket GRIDGO sent no quote for has no approved amount to send.
+        {},
       ),
     );
+    // While native navigation opens the receipt, the cleared cart is never
+    // presented as an empty bag or a second chance to place this order.
+    expect(await screen.findByText("Your order was placed.")).toBeTruthy();
+    expect(screen.queryByText("Your bag is empty")).toBeNull();
+    expect(screen.queryByLabelText("Place this order")).toBeNull();
     expect(api.setCartFulfilment).not.toHaveBeenCalled();
     // The order's own notices land while its receipt prints: no chime over it (#229).
     expect(useNotificationNudge.getState().hushedUntil).toBeGreaterThan(Date.now());

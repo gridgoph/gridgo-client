@@ -306,7 +306,7 @@ export const useAccountDeletion = create<AccountDeletionState>((set, get) => {
     },
 
     submit: async (method, session, appleOwner = null) => {
-      if (get().busy) return;
+      if (get().busy || get().sent) return;
       // Taken before any wait: a screen closed meanwhile gets no more writes
       // and starts no Apple work. Whatever reached GRIDGO stays filed.
       const mine = flow;
@@ -316,6 +316,9 @@ export const useAccountDeletion = create<AccountDeletionState>((set, get) => {
       // Only the send can fail once the person is confirmed. A retry inside the
       // window goes straight to the send rather than spending another code.
       if (!confirmationStands(get().confirmedAt, Date.now())) {
+        // An expired confirmation must reveal the field again or the client
+        // cannot supply the password/code needed for this retry.
+        if (get().confirmedAt != null) set({ confirmedAt: null });
         if (!session) {
           set({ error: DELETION_NO_SESSION });
           return;

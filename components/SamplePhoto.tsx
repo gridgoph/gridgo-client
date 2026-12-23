@@ -38,12 +38,13 @@ type Props = {
   /** What the sample shows, for anyone who cannot see it. */
   altText?: string | null;
   /**
-   * Square on a list row, wider on a sheet header, and a short banner strip on
-   * the match's Top Pick, where the queue and date under it must stay in view.
-   * The loupe still opens the whole photo.
+   * Square on a match or list row, wider on a sheet, or a short strip on
+   * a compact gallery. The loupe still opens the whole photo.
    */
   ratio?: "square" | "wide" | "banner";
   gutter?: "tight" | "standard";
+  /** Artwork previews need the whole sheet. Product photos fill the frame. */
+  contentFit?: "cover" | "contain";
   /** What an empty frame says. A blank plate reads as a broken listing. */
   emptyLabel?: string;
   /**
@@ -97,6 +98,7 @@ export function SamplePhoto({
   onStale,
   altText,
   ratio = "square",
+  contentFit = "cover",
   gutter = "standard",
   emptyLabel,
   interactive = true,
@@ -168,7 +170,7 @@ export function SamplePhoto({
               accessibilityLabel={`Open ${alt} larger`}
               accessibilityHint={
                 onOpen
-                  ? "Opens the samples full screen so you can swipe between them and pinch to zoom"
+                  ? "Opens the full-screen preview"
                   : "Opens the sample full screen so you can pinch to zoom"
               }
               style={{ width: "100%", height: "100%" }}
@@ -181,7 +183,7 @@ export function SamplePhoto({
                 accessibilityLabel={alt}
                 // expo-image decodes at the size drawn, not the upload's, so a
                 // board of large originals does not fill the phone's memory.
-                contentFit="cover"
+                contentFit={contentFit}
                 style={{ width: "100%", height: "100%" }}
                 onLoad={() => setLoadedUrl(url)}
                 onError={onImageError}
@@ -194,7 +196,7 @@ export function SamplePhoto({
               cachePolicy={PHOTO_CACHE_POLICY}
               recyclingKey={fileId ?? url}
               accessibilityLabel={alt}
-              contentFit="cover"
+              contentFit={contentFit}
               style={{ width: "100%", height: "100%" }}
               onLoad={() => setLoadedUrl(url)}
               onError={onImageError}

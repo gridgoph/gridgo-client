@@ -43,7 +43,7 @@ it("shows and announces the same warning over an open pending card", async () =>
   expect(announce).toHaveBeenCalledWith(PREVIEW_STALLED);
   announce.mockRestore();
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Send order" }).props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByRole("button", { name: "Review order" }).props.accessibilityState).toMatchObject({ disabled: true });
 });
 
 it("keeps another shop's pending price warning off the priced shop's ratings", async () => {

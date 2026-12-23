@@ -57,6 +57,10 @@ it("shows only the selected card and retires its QR by the server deadline, even
   expect(issue).toHaveBeenCalledTimes(2);
   expect(screen.queryByLabelText(/Member QR/)).toBeNull();
   expect(screen.getByText(/Could not refresh/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByLabelText("Member QR for Sample Guild")).toBeTruthy();
+  expect(issue).toHaveBeenCalledTimes(3);
+  expect(screen.queryByText(/Could not refresh/)).toBeNull();
 });
 
 it("clears on background and refreshes on resume and early expiry", async () => {

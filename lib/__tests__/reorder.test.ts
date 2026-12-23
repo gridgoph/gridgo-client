@@ -208,6 +208,9 @@ describe("reorderArtworkNote", () => {
     expect(reorderArtworkNote("Flyers", ["a.pdf"], [])).toBe(
       "a.pdf came from your past order. Remove it to use a different file.",
     );
+    expect(reorderArtworkNote("Flyers", ["a.pdf", "b.png"], [])).toBe(
+      "a.pdf, b.png came from your past order. Remove them to use different files.",
+    );
     expect(reorderArtworkNote("Flyers", [], ["b.ai"])).toBe(
       "Flyers does not take b.ai from your past order. Upload a file here instead.",
     );

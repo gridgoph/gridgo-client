@@ -64,7 +64,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "match",
     screen: "match",
     title: "GRIDGO found your printer",
-    body: "This is GRIDGO's Top Pick for your job. Tap Proceed to set it up, or pick another listing below.",
+    body: "Tap Print options to set up the top pick, or choose another listing below.",
   },
   {
     id: "listing",

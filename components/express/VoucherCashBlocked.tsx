@@ -112,7 +112,7 @@ export function VoucherCashBlockedScreen({
 }) {
   return (
     <View className="flex-1 bg-canvas">
-      <Stack.Screen options={{ title: "Express order" }} />
+      <Stack.Screen options={{ title: "Order" }} />
       {headerEscape}
       <FormScreen contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
         <OrderNotices order={order} />

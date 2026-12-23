@@ -10,14 +10,14 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ orderId: "order_1" }),
   useFocusEffect: (effect: () => void | (() => void)) => {
-    const { useEffect } = require("react");
+    const { useEffect } = jest.requireActual("react");
     useEffect(effect, [effect]);
   },
   Stack: { Screen: (props: { options?: unknown }) => mockStackScreen(props) },
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  const { View } = require("react-native");
+  const { View } = jest.requireActual("react-native");
   return { KeyboardAvoidingView: View };
 });
 
@@ -75,9 +75,11 @@ it("uploads a picked photo as a delivery chat image and sends it as the message"
   });
   await renderScreen(<DeliveryChatScreen />);
 
-  fireEvent.press(await screen.findByLabelText("Add photos"));
+  await fireEvent.press(await screen.findByLabelText("Add photos"));
   expect(await screen.findByText("gate.jpg")).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("Send"));
+  expect(screen.getByText("Only you and your rider can view these photos.")).toBeTruthy();
+  expect(screen.queryByText(/GRIDGO Operations see these photos/)).toBeNull();
+  await fireEvent.press(screen.getByLabelText("Send"));
 
   await waitFor(() => expect(mockSendDeliveryMessage).toHaveBeenCalledWith("order_1", "", { attachmentFileIds: ["file_gate"] }));
   expect(mockUploadFile).toHaveBeenCalledWith(

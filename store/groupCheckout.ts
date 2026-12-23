@@ -22,7 +22,6 @@ type GroupCheckoutState = {
   start: (group: api.ExpressGroup) => Promise<void>;
   chooseShop: (supplierId: string) => Promise<void>;
   prepare: () => Promise<void>;
-  adoptQuote: (quote: api.ExpressQuote) => void;
   reset: () => void;
 };
 
@@ -42,46 +41,51 @@ export const useGroupCheckout = create<GroupCheckoutState>((set, get) => ({
   ...INITIAL,
 
   start: async (group) => {
-    if (get().groupId !== group.id) set({ ...INITIAL, groupId: group.id });
+    const mine = ++seq;
+    set({ ...INITIAL, groupId: group.id });
     if (group.fulfillmentMode === "delivery") {
       await get().prepare();
       return;
     }
     const point = group.location;
-    if (!point) return;
+    if (!point) {
+      set({ shopsError: "Refresh the group to get the pickup location." });
+      return;
+    }
     try {
       const shops = await api.listExpressShops(point, "nearest", "pickup");
-      if (get().groupId !== group.id) return;
+      if (mine !== seq) return;
       set({ shops, shopsError: null });
     } catch (error) {
+      if (mine !== seq) return;
       set({ shopsError: groupError(error, "Shops could not load. Try again.") });
     }
   },
 
   chooseShop: async (supplierId) => {
+    if (get().preparing) return;
     set({ supplierId });
     await get().prepare();
   },
 
   prepare: async () => {
     const { groupId, supplierId } = get();
-    if (!groupId) return;
+    if (!groupId || get().preparing) return;
     const mine = ++seq;
-    set({ preparing: true, error: null });
+    set({ preparing: true, prepared: null, error: null });
     try {
       const prepared = await api.prepareExpressGroup(groupId, supplierId);
       if (mine !== seq) return;
+      if (prepared.group.id !== groupId || (prepared.group.cartId && prepared.group.cartId !== prepared.cartId)) {
+        set({ preparing: false, error: "Refresh this group to see the current price." });
+        return;
+      }
       useExpressGroup.getState().adopt(prepared.group);
       set({ prepared, preparing: false });
     } catch (error) {
       if (mine !== seq) return;
       set({ preparing: false, prepared: null, error: groupError(error, "GRIDGO could not price the group. Try again.") });
     }
-  },
-
-  adoptQuote: (quote) => {
-    const prepared = get().prepared;
-    if (prepared) set({ prepared: { ...prepared, quote } });
   },
 
   reset: () => {

@@ -153,7 +153,7 @@ describe("basket lines", () => {
       /keeps the specs of the sample you approved/,
     );
     expect(userFacingError(new ApiError(409, { error: "sample_hold_expired" }), "x")).toBe(
-      "The held price has ended. You can still order this batch at today's price.",
+      "The held price ended. Check the latest price before ordering.",
     );
     expect(userFacingError(new ApiError(409, { error: "sample_cart_exclusive" }), "x")).toMatch(/checked out on its own/);
   });

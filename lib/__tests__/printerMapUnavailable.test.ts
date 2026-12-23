@@ -65,7 +65,7 @@ describe("greyed shops", () => {
   });
 
   it("say how many are on the map when none can take the order", () => {
-    expect(unavailableFootLine(1)).toBe("1 shop near you is on the map, but can't take this Express order. Tap it to see why.");
-    expect(unavailableFootLine(4)).toMatch(/^4 shops near you are on the map/);
+    expect(unavailableFootLine(1)).toBe("1 shop found. Check its availability or try a regular order.");
+    expect(unavailableFootLine(4)).toMatch(/^4 shops found/);
   });
 });

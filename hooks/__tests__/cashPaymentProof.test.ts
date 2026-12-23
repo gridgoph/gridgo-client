@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { useCashPayment, useCheckoutPayment } from "@/store/checkoutPayment";
 const mockUpload = jest.fn();
-jest.mock("@/lib/nativeModules", () => ({ getDocumentPickerNative: () => ({ getDocumentAsync: async () => ({ canceled: false, assets: [{ uri: "file://receipt.jpg", name: "receipt.jpg", mimeType: "image/jpeg", size: 1000 }] }) }) }));
+jest.mock("@/lib/nativeModules", () => ({ getImagePickerNative: () => null, getDocumentPickerNative: () => ({ getDocumentAsync: async () => ({ canceled: false, assets: [{ uri: "file://receipt.jpg", name: "receipt.jpg", mimeType: "image/jpeg", size: 1000 }] }) }) }));
 jest.mock("@/lib/api", () => ({ uploadFile: (...args: unknown[]) => mockUpload(...args) }));
 jest.mock("@/lib/receiptOcrRecognize", () => ({ recognizeReceiptFromUri: async () => ({ text: "Ref. No. 1234567890123", confidence: 90 }) }));
 it("uploads repayment proof with the cash purpose and leaves checkout's draft intact", async () => {

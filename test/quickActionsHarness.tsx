@@ -1,7 +1,9 @@
 import { render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { QuickActionsSheet } from "@/components/QuickActionsSheet";
+import type { BottomTabBarProps } from "expo-router/js-tabs";
+import { GridgoTabBar } from "@/components/GridgoTabBar";
+import { TABS } from "@/constants/tabs";
 import { useHomeSummary } from "@/store/homeSummary";
 import { useQuickActions } from "@/store/quickActions";
 import { useSession } from "@/store/session";
@@ -38,7 +40,11 @@ export function setUpQuickActions({ tester = true, unread = 0 } = {}) {
   } as never);
 }
 
-export function renderQuickActions() {
+export function renderQuickActions(navigate = jest.fn()) {
+  const props = {
+    state: { index: 0, routes: TABS.map(({ name }) => ({ key: name, name })) },
+    navigation: { emit: jest.fn(() => ({ defaultPrevented: false })), navigate },
+  } as unknown as BottomTabBarProps;
   return render(
     <SafeAreaProvider
       initialMetrics={{
@@ -46,7 +52,7 @@ export function renderQuickActions() {
         insets: { top: 47, left: 0, right: 0, bottom: 34 },
       }}
     >
-      <QuickActionsSheet />
+      <GridgoTabBar {...props} />
     </SafeAreaProvider>,
   );
 }

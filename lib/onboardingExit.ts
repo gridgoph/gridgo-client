@@ -7,7 +7,7 @@
  */
 
 export type OnboardingDismissTarget =
-  | { type: "replace"; href: "/settings" }
+  | { type: "dismissTo"; href: "/settings" }
   | { type: "replace"; href: "/(tabs)/home" }
   | { type: "replace"; href: "/" }
   | { type: "back" };
@@ -25,7 +25,9 @@ export function resolveOnboardingDismissTarget(
 ): OnboardingDismissTarget {
   const value = Array.isArray(returnTo) ? returnTo[0] : returnTo;
   if (value === "settings") {
-    return { type: "replace", href: "/settings" };
+    // Reuse the Settings already below us. An external link with no such
+    // entry still falls back to the explicitly named destination.
+    return { type: "dismissTo", href: "/settings" };
   }
   if (value === "home") {
     return { type: "replace", href: "/(tabs)/home" };

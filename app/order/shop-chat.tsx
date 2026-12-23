@@ -1,7 +1,6 @@
-import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { ScrollView, View } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 
 import { EmptyState } from "@/components/EmptyState";
 import { shopOf } from "@/components/express/AcceptFirstScreen";
@@ -11,7 +10,8 @@ import { ShopChatConversation } from "@/components/ShopChatConversation";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { useAppActive } from "@/hooks/useAppActive";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { useThemeColors } from "@/hooks/useTheme";
+import { useOrderChatNavigation } from "@/components/OrderChatState";
+import { ErrorState } from "@/components/ErrorState";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { acceptFirstStage } from "@/lib/acceptFirst";
@@ -27,34 +27,7 @@ import { useExpressShops } from "@/store/expressShops";
  */
 export default function ShopChatScreen() {
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
-  const router = useRouter();
-  const colors = useThemeColors();
-
-  const openOrder = () => {
-    if (router.canGoBack()) router.back();
-    else if (orderId) router.replace(`/order/${orderId}`);
-    else router.replace("/(tabs)/orders");
-  };
-
-  // Reached by a deep link there is nothing behind it to go back to.
-  const headerEscape = !router.canGoBack() ? (
-    <Stack.Screen
-      options={{
-        headerLeft: () => (
-          <Pressable
-            onPress={openOrder}
-            accessibilityRole="button"
-            accessibilityLabel="Back to the order"
-            hitSlop={12}
-            className="flex-row items-center gap-1 pr-3"
-          >
-            <ChevronLeft size={24} color={colors.textPrimary} strokeWidth={2} />
-            <Text className="text-body-lg text-text-primary">Order</Text>
-          </Pressable>
-        ),
-      }}
-    />
-  ) : null;
+  const { openOrder, headerEscape } = useOrderChatNavigation(orderId);
 
   if (!orderId) {
     return (
@@ -72,7 +45,7 @@ export default function ShopChatScreen() {
     );
   }
 
-  return <ChatFor orderId={orderId} headerEscape={headerEscape} onOpenOrder={openOrder} />;
+  return <ChatFor key={orderId} orderId={orderId} headerEscape={headerEscape} onOpenOrder={openOrder} />;
 }
 
 /** How often the order is read while a price discussion or its no-deal choice is on (14BC3220). */
@@ -196,14 +169,32 @@ function ChatFor({
     );
   }
 
-  if (order !== "failed" && order.orderType === "express" && order.expressOrder) {
+  if (order === "failed") {
+    return (
+      <Screen edges={["bottom"]}>
+        {headerEscape}
+        <ScrollView className="flex-1" contentContainerClassName="gg-page pt-4 pb-6">
+          <ErrorState
+            label="Couldn’t load order"
+            body="Check your connection to open the right chat."
+            onRetry={() => {
+              setOrder(null);
+              void read();
+            }}
+          />
+        </ScrollView>
+      </Screen>
+    );
+  }
+
+  if (order.orderType === "express" && order.expressOrder) {
     const shop = shopOf(order.supplierId ?? order.expressOrder.currentSupplierId, context, known, order);
     return (
       <>
         {headerEscape}
         <ExpressChat
           order={order}
-          onBack={onOpenOrder}
+          onBack={() => router.canGoBack() ? router.back() : onOpenOrder()}
           knownName={shop.home ? "Home printer" : shop.name === "the shop" ? null : shop.name}
           openNow={shop.card ? shop.card.isOpenNow === true : hours?.id === supplierId && hours.open}
           orderFresh={fresh}

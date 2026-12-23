@@ -4,38 +4,41 @@ import { Text, View } from "react-native";
 import { useThemeColors } from "@/hooks/useTheme";
 
 /**
- * One message in an order conversation — the rider's and the print shop's
- * alike. The client's own sit right on the accent; everyone else's sit left
- * on a bordered surface, with who wrote it and when underneath.
+ * The short corner points to the sender, even without the colour cue.
  */
 export function OrderChatBubble({
   mine,
   body,
   attachments,
   caption,
+  spokenBy,
   children,
 }: {
   mine: boolean;
   /** Empty when an attachment is the whole message. */
   body: string;
   attachments?: ReactNode[];
-  caption: string;
+  caption?: string;
+  /** Two-party chat can identify each sender without repeating a visible label. */
+  spokenBy?: string;
   /** Under the caption: a note about the message, or what to do with it. */
   children?: ReactNode;
 }) {
   const colors = useThemeColors();
   return (
-    <View className={mine ? "max-w-[80%] items-end self-end" : "max-w-[80%] items-start self-start"}>
+    <View className={mine ? "max-w-[84%] items-end self-end" : "max-w-[84%] items-start self-start"}>
       <View
-        className="rounded-card px-3 py-2"
+        className="rounded-card px-3.5 py-2.5"
         style={{
-          backgroundColor: mine ? colors.accent : colors.surface,
+          backgroundColor: mine ? colors.actionYellowSoft : colors.surface,
+          borderBottomRightRadius: mine ? 4 : 16,
+          borderBottomLeftRadius: mine ? 16 : 4,
           borderWidth: mine ? 0 : 1,
-          borderColor: colors.outline,
+          borderColor: colors.outlineSubtle,
         }}
       >
         {body ? (
-          <Text className="text-body" style={{ color: mine ? colors.accentOn : colors.textPrimary }}>
+          <Text selectable accessibilityLabel={spokenBy ? `${spokenBy}. ${body}` : undefined} className="text-body text-text-primary">
             {body}
           </Text>
         ) : null}
@@ -45,7 +48,7 @@ export function OrderChatBubble({
           </View>
         ))}
       </View>
-      <Text className="mt-1 text-caption text-text-muted">{caption}</Text>
+      {caption ? <Text className="mt-1 px-1 text-caption text-text-secondary">{caption}</Text> : null}
       {children}
     </View>
   );

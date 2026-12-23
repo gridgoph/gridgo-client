@@ -20,7 +20,7 @@ beforeEach(() => {
 it("takes the + sheet's Reorder into the current flow with the job carried", async () => {
   await renderQuickActions();
 
-  fireEvent.press(await screen.findByLabelText(/^Reorder/));
+  await fireEvent.press(await screen.findByLabelText(/^Reorder/));
 
   await waitFor(() => expect(mockPush).toHaveBeenCalled(), { timeout: 3000 });
   expect(useQuickActions.getState().open).toBe(false);

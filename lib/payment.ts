@@ -207,12 +207,12 @@ export const DIGITAL_ONLY_NOTICE =
   "GRIDGO takes payment by QR only — GCash, Maya or a bank e-wallet. There is no cash on delivery.";
 
 export const MANUAL_CONFIRMATION_NOTICE =
-  "Operations matches your reference against the GRIDGO wallet by hand, so it is checked in working hours rather than instantly.";
+  "Operations checks your reference against the GRIDGO wallet during working hours. We’ll notify you of the result.";
 
 export function payInstruction(code: InstallmentCode): string {
   return code === "downpayment"
-    ? "Open the GRIDGO QR below, pay the amount shown, then upload the receipt and check its reference number."
-    : "Use the same GRIDGO QR to pay the remaining balance. Upload your receipt, then check or correct the reference read from it.";
+    ? "Pay by QR, add a screenshot and check the reference."
+    : "Use the same GRIDGO QR, then add a screenshot.";
 }
 
 /** The shop has begun, in production or anywhere after it. */
@@ -250,19 +250,19 @@ export function checkPaymentReference(reference: string): ReferenceCheck {
   if (!trimmed) {
     return {
       ok: false,
-      reason: "Enter the reference number from your payment receipt. Operations finds your transfer by it.",
+      reason: "Enter the reference number on your receipt.",
     };
   }
   if (trimmed.length < MIN_REFERENCE_LENGTH) {
     return {
       ok: false,
-      reason: `That is too short to be a reference number. Copy the whole one from your receipt — GCash's is 13 characters.`,
+      reason: "Enter the full reference. GCash uses 13 characters.",
     };
   }
   if (trimmed.length > MAX_REFERENCE_LENGTH) {
     return {
       ok: false,
-      reason: "That is longer than any wallet reference. Enter just the reference number, not the whole receipt.",
+      reason: "Enter only the reference number on your receipt.",
     };
   }
   return { ok: true, reason: null };

@@ -73,6 +73,8 @@ const SETTINGS = {
 };
 
 beforeEach(() => {
+  // Exercise the real quote debounce without racing CI wall time.
+  jest.useFakeTimers();
   mockReplace.mockReset();
   clearListingCache();
   useListingDraft.getState().clear();
@@ -85,6 +87,7 @@ beforeEach(() => {
   api.getSettings.mockReset();
   api.getSettings.mockResolvedValue(SETTINGS);
   api.catalogQuote.mockReset();
+  api.catalogQuote.mockReturnValue(new Promise(() => {}));
   api.addCartLine.mockReset();
   api.updateCartLine.mockReset();
   api.createCart.mockReset();
@@ -92,6 +95,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await cleanup();
+  jest.useRealTimers();
 });
 
 describe("ListingScreen with Add products table choices", () => {
@@ -117,13 +121,13 @@ describe("ListingScreen with Add products table choices", () => {
     await screen.findByText("Add to my order");
 
     // Unit, minimum and combined CEO summary line.
-    expect(screen.getByText("per pack of 100")).toBeTruthy();
+    expect(within(screen.getByTestId("listing-unit-price")).getByText("per pack of 100")).toBeTruthy();
     expect(screen.getByText("per 100 · min 100 · 2–3 days")).toBeTruthy();
     expect(screen.getByText("Minimum order: 100 pieces (1 pack).")).toBeTruthy();
 
     // Row control offers only priced rows (A6, A5, A4) — never unpriced Short.
-    expect(screen.getByText("STEP 1 · SIZE")).toBeTruthy();
-    expect(screen.getByText("STEP 2 · OPTION")).toBeTruthy();
+    expect(screen.getByRole("header", { name: /Step 1\. size\. Choose one/i })).toBeTruthy();
+    expect(screen.getByRole("header", { name: /Step 2\. option\. Choose one/i })).toBeTruthy();
     expect(screen.getByLabelText("A6, Size")).toBeTruthy();
     expect(screen.getByLabelText("A5, Size")).toBeTruthy();
     expect(screen.getByLabelText("A4, Size")).toBeTruthy();
@@ -355,9 +359,9 @@ describe("ListingScreen with Add products table choices", () => {
 
     expect(screen.getByText("per sheet")).toBeTruthy();
     expect(screen.getByText("per sheet · next day")).toBeTruthy();
-    expect(screen.getByText("STEP 1 · STICKER")).toBeTruthy();
-    expect(screen.getByText("STEP 2 · OPTION")).toBeTruthy();
-    expect(screen.getByText("STEP 3 · SHEET SIZE")).toBeTruthy();
+    expect(screen.getByRole("header", { name: /Step 1\. sticker\. Choose one/i })).toBeTruthy();
+    expect(screen.getByRole("header", { name: /Step 2\. option\. Choose one/i })).toBeTruthy();
+    expect(screen.getByRole("header", { name: /Step 3\. sheet size\. Choose one/i })).toBeTruthy();
 
     // Unpriced materials are not offered.
     expect(screen.queryByLabelText("Glossy paper, Sticker")).toBeNull();
@@ -394,10 +398,10 @@ describe("ListingScreen with Add products table choices", () => {
     await renderInSafeArea(<ListingScreen />);
     await screen.findByText("Add to my order");
 
-    expect(screen.getByText("per pack of 100")).toBeTruthy();
+    expect(within(screen.getByTestId("listing-unit-price")).getByText("per pack of 100")).toBeTruthy();
     expect(screen.getByText("Prints in 2 working days")).toBeTruthy();
     expect(screen.getByText("This shop takes orders of 2 and up.")).toBeTruthy();
-    expect(screen.getByText("STEP 1 · SIZE")).toBeTruthy();
+    expect(screen.getByRole("header", { name: /Step 1\. size\. Choose one/i })).toBeTruthy();
     expect(screen.getByLabelText("A5, Size")).toBeTruthy();
     expect(screen.getByLabelText("A4, Size")).toBeTruthy();
     expect(screen.queryByText(/min \d+/)).toBeNull();

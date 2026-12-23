@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -12,24 +12,24 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void | (() => void)) => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { useEffect } = require("react");
+    const { useEffect } = jest.requireActual("react");
     useEffect(effect, [effect]);
   },
   Stack: { Screen: (props: { options?: unknown }) => mockStackScreen(props) },
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { View } = require("react-native");
+  const { View } = jest.requireActual("react-native");
   return { KeyboardAvoidingView: View };
 });
 
 jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => undefined }));
 
+const mockGetOrder = jest.fn();
 const mockGetShopChat = jest.fn();
 const mockGetFileDownloadUrl = jest.fn();
 jest.mock("@/lib/api", () => ({
+  getOrder: (...args: unknown[]) => mockGetOrder(...args),
   getShopChat: (...args: unknown[]) => mockGetShopChat(...args),
   getFileDownloadUrl: (...args: unknown[]) => mockGetFileDownloadUrl(...args),
   sendShopChatMessage: jest.fn(),
@@ -73,6 +73,7 @@ const messages = [
 beforeEach(() => {
   mockParams = { orderId: "order_1" };
   mockGetShopChat.mockReset();
+  mockGetOrder.mockReset().mockResolvedValue({ id: "order_1", orderType: "regular" });
   useNotifications.setState({ items: [], readIds: [] });
 });
 
@@ -101,7 +102,7 @@ it("invites the first message while the conversation is open and empty", async (
   await renderScreen(<ShopChatScreen />);
 
   expect(await screen.findByText("No messages yet")).toBeTruthy();
-  expect(screen.getByText(/Ask the print shop about your job.+change request that you answer on the order\./)).toBeTruthy();
+  expect(screen.getByText(/Ask about a file or finish.+Review change requests on the order\./)).toBeTruthy();
   expect(screen.getByPlaceholderText("Write to the print shop")).toBeTruthy();
 });
 
@@ -126,7 +127,9 @@ it("says the shop has not accepted yet, with nothing to write in", async () => {
   mockGetShopChat.mockResolvedValue({ chat: chat({ status: "unavailable" }), messages: [], nextAfter: null });
   await renderScreen(<ShopChatScreen />);
 
-  expect(await screen.findByText("The print shop has not accepted yet")).toBeTruthy();
+  expect(await screen.findByText("Waiting for the shop")).toBeTruthy();
+  expect(screen.getAllByText("You can message the print shop once it accepts this order.")).toHaveLength(1);
+  expect(screen.getByText("View order")).toBeTruthy();
   expect(screen.queryByPlaceholderText("Write to the print shop")).toBeNull();
 });
 
@@ -191,6 +194,16 @@ it("says the conversation is not this client's to read", async () => {
   await renderScreen(<ShopChatScreen />);
 
   expect(await screen.findByText("This conversation is not available")).toBeTruthy();
+});
+
+it("waits to identify the order before opening a chat and retries an initial failed read", async () => {
+  mockGetOrder.mockRejectedValueOnce(new Error("offline"));
+  mockGetShopChat.mockResolvedValue({ chat: chat(), messages: [], nextAfter: null });
+  await renderScreen(<ShopChatScreen />);
+  expect(await screen.findByText("Couldn’t load order")).toBeTruthy();
+  expect(mockGetShopChat).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByText("Try again"));
+  expect(await screen.findByText("No messages yet")).toBeTruthy();
 });
 
 it("asks for an order when opened without one", async () => {

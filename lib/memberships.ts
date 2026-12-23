@@ -185,7 +185,7 @@ export function myOrgsLine(memberships: readonly Membership[], matches: readonly
   if (matches.length) return `${orgName(matches[0]!)} lists you as a member. Open to confirm`;
   const current = currentMemberships(memberships);
   const first = current[0];
-  if (!first) return "Join your org to get member perks on your orders";
+  if (!first) return "Join for member perks";
   if (isMonthly(first.perk) && first.status === "active") {
     const count = current.length > 1 ? `${current.length} orgs · ` : "";
     return count + (first.perk.available && first.perk.left > 0

@@ -83,7 +83,7 @@ afterEach(async () => {
 describe("checkout and a hardbound book's cover and spine", () => {
   it("says the form is not given yet and never blocks while GRIDGO does not require it", async () => {
     await show(checkoutCart({ lines: [checkoutLine({ listing: BOOK, coverSpine: null, coverSpineRequired: false })] }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("Cover and spine not given yet. Add them on its Artwork, or the shop asks you later.")).toBeTruthy();
     expect(screen.queryByText(/Add the cover and spine for/)).toBeNull();
@@ -91,7 +91,7 @@ describe("checkout and a hardbound book's cover and spine", () => {
 
   it("names the agreed cover and the spine on the line", async () => {
     await show(checkoutCart({ lines: [checkoutLine({ listing: BOOK, coverSpine: GIVEN, coverSpineRequired: true })] }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("Cover: First page of the file. Spine: Flood Risk Mapping | Sample Author | October 2026")).toBeTruthy();
     expect(screen.queryByText(/Add the cover and spine for/)).toBeNull();
@@ -99,7 +99,7 @@ describe("checkout and a hardbound book's cover and spine", () => {
 
   it("holds the order while GRIDGO requires the form, and says where to fill it in", async () => {
     await show(checkoutCart({ lines: [checkoutLine({ listing: BOOK, coverSpine: null, coverSpineRequired: true })] }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("Add the cover and spine details on its Artwork.")).toBeTruthy();
     expect(screen.getByText("Add the cover and spine for Hardbound thesis. Open its Artwork to fill them in.")).toBeTruthy();
@@ -111,7 +111,7 @@ describe("checkout and a hardbound book's cover and spine", () => {
     );
     useCheckoutPayment.getState().setReference("1234567890123");
     await show(checkoutCart({ lines: [checkoutLine({ listing: BOOK, coverSpine: null, coverSpineRequired: false })] }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await fireEvent.press(screen.getByLabelText("Place this order"));
 

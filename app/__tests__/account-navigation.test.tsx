@@ -112,7 +112,7 @@ describe("Account destinations", () => {
 
     // Back where it came from, not Home: a client changing the ranking from
     // Account is put back on Account.
-    fireEvent.press(screen.getByLabelText("What GRIDGO matches on"));
+    fireEvent.press(screen.getByLabelText("Printer priorities"));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/priorities",
       params: { returnTo: "account" },

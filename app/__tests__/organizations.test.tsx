@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -96,7 +97,7 @@ function renderInSafeArea(ui: ReactElement) {
   });
 }
 
-/* Render-only: no presses in this file (see AGENTS.md on RNTL 14). */
+jest.mock("@/lib/organizationMembersApi");
 describe("the Organizations tab", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -123,12 +124,17 @@ describe("the Organizations tab", () => {
   it("asks the quarterly question, shows the officer, the notices and the statement", async () => {
     await renderInSafeArea(<OrganizationsScreen />);
 
-    await screen.findByText("₱3,150.00");
+    await screen.findByTestId("officer-card");
     expect(screen.getByText("Is Ana Reyes still your officer?")).toBeTruthy();
     expect(screen.getByText("Confirm Ana Reyes is still the officer")).toBeTruthy();
     expect(screen.getByText("No, change officer")).toBeTruthy();
     expect(screen.getByTestId("officer-card")).toBeTruthy();
     expect(screen.getByText("Uniform orders close Friday")).toBeTruthy();
+
+    expect(api.getOrganizationStatement).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("tab", { name: "Statements" }));
+    expect(await screen.findByText("₱3,150.00")).toBeOnTheScreen();
+    expect(screen.queryByTestId("officer-card")).toBeNull();
 
     // Summary: total spend, orders, discount earned, and the savings line.
     expect(screen.getByText("Total spend")).toBeTruthy();
@@ -153,6 +159,29 @@ describe("the Organizations tab", () => {
     expect(screen.queryByText(/service fee/i)).toBeNull();
   });
 
+  it("keeps long invoice and product names readable and opens the right order from additional results", async () => {
+    const product = "Year-end workshop kits and volunteer identification cards for Design Week";
+    const invoiceNumber = "GG-PRO-FORMA-EXTENDED-2026-TERM-1-0010";
+    const orders = Array.from({ length: 9 }, (_, index) => ({
+      ...STATEMENT.orders[0],
+      orderId: `ord_autumn_${index}`,
+      product: index === 8 ? product : `Workshop ${index}`,
+      invoiceNumber: index === 8 ? invoiceNumber : `GG-${index}`,
+    }));
+    api.getOrganizationStatement.mockResolvedValueOnce({ ...STATEMENT, orderCount: 9, orders });
+    await renderInSafeArea(<OrganizationsScreen />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Statements" }));
+    const more = await screen.findByRole("button", { name: "Show 1 more order" });
+    expect(screen.queryByText(product)).toBeNull();
+    await fireEvent.press(more);
+    expect(screen.getByText(product).props.numberOfLines).toBeUndefined();
+    expect(screen.getByText(`Invoice ${invoiceNumber}`).props.numberOfLines).toBeUndefined();
+    expect(screen.queryByText("Show 1 more order")).toBeNull();
+    const order = screen.getByRole("button", { name: /Year-end workshop kits.*₱1,200\.00.*Saved ₱35\.00.*EXTENDED.*Ana Reyes/ });
+    await fireEvent.press(order);
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "ord_autumn_8" } });
+  });
+
   it("says a handover is with Operations and keeps the current officer on record", async () => {
     useSession.setState({ user: { ...ORG_USER, approvalCase: { ...ORG_USER.approvalCase!, status: "pending" } } });
     api.getOrganization.mockResolvedValue({
@@ -166,6 +195,20 @@ describe("the Organizations tab", () => {
     expect(screen.getByText(/stays the officer of record until they approve/)).toBeTruthy();
     expect(screen.queryByText("Change officer")).toBeNull();
     expect(screen.queryByText("Is Ana Reyes still your officer?")).toBeNull();
+  });
+
+  it("keeps a rejected handover open with the existing officer and respects the available actions", async () => {
+    useSession.setState({ user: { ...ORG_USER, approvalCase: { ...ORG_USER.approvalCase!, status: "rejected" } } });
+    api.getOrganization.mockResolvedValue({
+      ...ORGANIZATION, actions: ["confirm_officer"],
+      approvalCase: { id: "apc_1", status: "rejected", version: 4 },
+    });
+    await renderInSafeArea(<OrganizationsScreen />);
+    expect(await screen.findByText("Change not approved")).toBeTruthy();
+    expect(screen.getByText("Confirm Ana Reyes is still the officer")).toBeTruthy();
+    expect(screen.queryByText("Review officer change")).toBeNull();
+    expect(screen.queryByText("No, change officer")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Statements" })).toBeTruthy();
   });
 
   it("is closed to an account Operations has not approved as an organization", async () => {

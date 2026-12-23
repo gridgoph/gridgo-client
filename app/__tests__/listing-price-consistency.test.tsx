@@ -187,7 +187,7 @@ it.each(["match cache", "catalog read"])("keeps the unconfigured Flyers pack at 
   // have, and no quote is asked for.
   expect(screen.getAllByText("₱440.00")).toHaveLength(2);
   expect(api.catalogQuote).not.toHaveBeenCalled();
-  expect(screen.getByText("per pack of 100")).toBeTruthy();
+  expect(within(screen.getByTestId("listing-unit-price")).getByText("per pack of 100")).toBeTruthy();
   for (const delta of ["16.50", "8.80", "13.20", "22.00"]) {
     expect(screen.getByText(`+₱${delta} per pack of 100`)).toBeTruthy();
   }

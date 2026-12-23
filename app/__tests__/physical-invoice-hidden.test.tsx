@@ -55,8 +55,9 @@ describe("physical invoice while paused for the pilot", () => {
     api.getPhysicalInvoice.mockResolvedValue(null);
     await render(wrap(<PhysicalInvoiceScreen />));
 
-    expect(await screen.findByText("Printed invoices are not available yet")).toBeTruthy();
-    expect(screen.getByText("Back to the order")).toBeTruthy();
+    expect(await screen.findByText("Printed invoices unavailable")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "View order receipt" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "View this order" })).toBeTruthy();
     expect(screen.queryByText("Request a physical invoice")).toBeNull();
     expect(screen.queryByText("Send request")).toBeNull();
     expect(screen.queryByLabelText("Contact person")).toBeNull();
@@ -76,7 +77,7 @@ describe("physical invoice while paused for the pilot", () => {
 
     expect(await screen.findByText("Physical invoice requested")).toBeTruthy();
     expect(screen.getByText("Ana Reyes")).toBeTruthy();
-    expect(screen.getByText("GRIDGO has not set a delivery time yet.")).toBeTruthy();
-    expect(screen.queryByText("Printed invoices are not available yet")).toBeNull();
+    expect(screen.getByText("Waiting for a date")).toBeTruthy();
+    expect(screen.queryByText("Printed invoices unavailable")).toBeNull();
   });
 });

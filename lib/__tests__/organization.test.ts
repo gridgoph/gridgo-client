@@ -60,6 +60,16 @@ describe("the Organizations gate", () => {
     expect(isApprovedOrganization(pending, ORGANIZATION)).toBe(true);
   });
 
+  it("retains a rejected handover only for this active organization and current officer", () => {
+    const user = { ...ORG_USER, approvalCase: { ...ORG_USER.approvalCase!, status: "rejected" as const } };
+    const record = { ...ORGANIZATION, approvalCase: { ...ORGANIZATION.approvalCase!, status: "rejected" as const } };
+    expect(isApprovedOrganization(user, record)).toBe(true);
+    expect(isApprovedOrganization(user, { ...record, currentOfficer: null })).toBe(false);
+    expect(isApprovedOrganization(user, { ...record, userId: "other" })).toBe(false);
+    expect(isApprovedOrganization({ ...user, accountStatus: "suspended" }, record)).toBe(false);
+    expect(isApprovedOrganization(ORG_USER, { ...record, approvalCase: { ...record.approvalCase, status: "suspended" } })).toBe(false);
+  });
+
   it("closes for a suspended case or a held account", () => {
     expect(
       isApprovedOrganization({ ...ORG_USER, approvalCase: { ...ORG_USER.approvalCase!, status: "suspended" } }),
@@ -130,6 +140,10 @@ describe("statement periods", () => {
     expect(customRangeProblem("2026-10-31", "2026-10-01")).toContain("before");
     expect(customRangeProblem("2025-01-01", "2026-10-31")).toContain("year");
     expect(customRangeProblem("2026-10", "2026-10-31")).toContain("YYYY-MM-DD");
+    expect(customRangeProblem("2026-02-30", "2026-12-22")).toContain("valid");
+    expect(customRangeProblem("2024-02-29", "2024-02-29")).toBeNull();
+    expect(customRangeProblem("2024-01-01", "2024-12-31")).toBeNull();
+    expect(customRangeProblem("2024-01-01", "2025-01-01")).toContain("year");
   });
 });
 

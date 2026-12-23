@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
 
 import * as api from "@/lib/api";
 import { artworkErrorMessage, normalizeFileName } from "@/lib/artworkUpload";
 import { PROOF_ACCEPTED, PROOF_MAX_MIB, PROOF_MIME_TYPES } from "@/lib/checkout";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
-import { androidPicker, discardPickerCopy, PICK_READ_ERROR, pickForAttempt, type PickedAsset, type PickResult } from "@/lib/expressPicker";
+import { androidPicker, discardPickerCopy, isPickerCopy, PICK_READ_ERROR, pickForAttempt, type PickedAsset, type PickResult } from "@/lib/expressPicker";
 import { liveGeneration } from "@/lib/live";
 import { referenceFromOcr } from "@/lib/receiptOcr";
+import { askReceiptSource, asksReceiptSource, pickReceiptPhoto, type ReceiptSourceQuestion } from "@/lib/receiptPicker";
 import { recognizeReceiptFromUri } from "@/lib/receiptOcrRecognize";
 import type { PreparedAsset } from "@/lib/upload/compress";
 import { startUpload } from "@/lib/upload/send";
 import {
+  askedAmount,
   draftOf,
   EMPTY_PROOF,
   useCheckoutPayment,
@@ -47,11 +50,11 @@ export function usePaymentProof(
 ) {
   // Each form reads its own key's draft, bound or set aside, so a form left
   // mounted under another order's form still shows its receipt (review of #557).
-  const proof = paymentStore((state) => draftOf(state, cartId, "proof"));
-  const ocr = paymentStore((state) => draftOf(state, cartId, "ocr"));
-  const bind = paymentStore((state) => state.bind);
-  const setProof = paymentStore((state) => state.setProof);
-  const setOcr = paymentStore((state) => state.setOcr);
+  const proof = useStore(paymentStore, (state) => draftOf(state, cartId, "proof"));
+  const ocr = useStore(paymentStore, (state) => draftOf(state, cartId, "ocr"));
+  const bind = useStore(paymentStore, (state) => state.bind);
+  const setProof = useStore(paymentStore, (state) => state.setProof);
+  const setOcr = useStore(paymentStore, (state) => state.setOcr);
   const handleRef = useRef<api.UploadHandle | null>(null);
   /** The picked screenshot and its idempotency key: Try again sends the same file. */
   const lastRef = useRef<{ asset: PreparedAsset; key: string | null; reading: Promise<void> } | null>(null);
@@ -83,6 +86,10 @@ export function usePaymentProof(
       if (resumeOrderId && attempt?.orderId === resumeOrderId) void usePickerResume.getState().settled(attempt.id);
     };
   }, [resumeOrderId]);
+
+  /** iPhone's "Photos or Files" while it is open: a second tap does not ask twice, and it goes with its form. */
+  const askingRef = useRef<ReceiptSourceQuestion | null>(null);
+  useEffect(() => () => askingRef.current?.close(), []);
 
   const readReference = useCallback(
     (uri: string, isCurrent: () => boolean) => {
@@ -142,7 +149,8 @@ export function usePaymentProof(
           phase: "stored",
           fileName: file.originalFilename || asset.name,
           fileId: file.fileId,
-          localUri: asset.uri,
+          // Native Android's temporary copy is deleted as soon as the reader finishes.
+          localUri: isPickerCopy(asset.uri) ? null : asset.uri,
           progress: 1,
           error: null,
         });
@@ -182,6 +190,7 @@ export function usePaymentProof(
   }, [cartId, claim, paymentStore, sendProof]);
 
   const pickOrRecover = useCallback(async (recovered?: PickedAsset) => {
+    if (askingRef.current) return;
     claim();
     const owner = liveGeneration();
     let generation = paymentStore.getState().generation;
@@ -193,8 +202,10 @@ export function usePaymentProof(
       discardPickerCopy(recovered?.uri);
       return;
     }
+    // Read before the picker opens: a total that rises while the client chooses is not what they paid.
+    const askedMinor = askedAmount(paymentStore.getState());
     const beginProof = () => {
-      generation = paymentStore.getState().beginProof();
+      generation = paymentStore.getState().beginProof(askedMinor);
       handleRef.current?.cancel();
       handleRef.current = null;
       discardPickerCopy(lastRef.current?.asset.uri);
@@ -202,6 +213,7 @@ export function usePaymentProof(
     };
     const panelLive = () => !resumeOrderId || (panelMounted.current && !payWindowClosed(resumePayBy));
     let result: PickResult;
+    let fromPhotos = false;
     if (recovered) {
       result = { canceled: false, assets: [recovered] };
     } else {
@@ -225,8 +237,16 @@ export function usePaymentProof(
       try {
         if (!isCurrent() || !panelLive()) return;
         if (attempt) resume.launched(attempt);
+        if (!android && asksReceiptSource()) {
+          askingRef.current = askReceiptSource();
+          const source = await askingRef.current.answer.finally(() => { askingRef.current = null; });
+          if (!source || !isCurrent() || !panelLive()) return;
+          fromPhotos = source === "photos";
+        }
         result = android && attempt
           ? await pickForAttempt(android, attempt, PROOF_MIME_TYPES, 1)
+          : fromPhotos
+          ? await pickReceiptPhoto()
           : await picker!.getDocumentAsync({ type: PROOF_MIME_TYPES, multiple: false, copyToCacheDirectory: true });
       } catch (error) {
         if (!isCurrent() || !panelLive()) return;
@@ -261,7 +281,8 @@ export function usePaymentProof(
     }
 
     const fileName = normalizeFileName(asset.name);
-    if (typeof asset.size === "number" && asset.size > PROOF_MAX_MIB * 1024 * 1024) {
+    // A big photo is made smaller before it is sent, and weighed again then.
+    if (!fromPhotos && typeof asset.size === "number" && asset.size > PROOF_MAX_MIB * 1024 * 1024) {
       discardPickerCopy(asset.uri);
       setProof({
         ...EMPTY_PROOF,

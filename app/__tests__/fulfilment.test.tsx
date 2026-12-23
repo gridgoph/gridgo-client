@@ -129,7 +129,8 @@ for (const enabled of [false, undefined]) {
     await renderInSafeArea(<FulfilmentScreen />);
     expect(screen.queryByRole("radio", { name: /Pick up/ })).toBeNull();
     expect(screen.queryByText("COLLECT AT")).toBeNull();
-    expect(screen.getByRole("radio", { name: /Deliver to me/ }).props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByRole("radio", { name: /Deliver to me/ })).toBeNull();
+    expect(screen.getByText("Where should we deliver?")).toBeTruthy();
     await fireEvent.press(screen.getByText("Continue to Priorities"));
     expect(useJobFulfilment.getState().choice?.fulfillmentMode).toBe("delivery");
   });
@@ -145,4 +146,20 @@ it("updates the pickup choice when refreshed settings change without remounting"
   await act(async () => { invalidate("settings"); await new Promise((resolve) => setTimeout(resolve, 100)); });
   expect(screen.getByRole("radio", { name: /Pick up/ })).toBeTruthy();
   expect(api.getSettings).toHaveBeenCalled();
+});
+
+it("gives a first-time delivery client one address action and preserves the return route", async () => {
+  const settings = { ...SETTINGS, hubPickupEnabled: false };
+  api.getSettings.mockResolvedValue(settings);
+  usePlatformSettings.getState().adopt(settings);
+  api.listAddresses.mockResolvedValue([]);
+  await renderInSafeArea(<FulfilmentScreen />);
+  const add = await screen.findByRole("button", { name: "Add an address" });
+  expect(screen.queryByRole("button", { name: "Add a new address" })).toBeNull();
+  expect(screen.queryByRole("radio")).toBeNull();
+  await fireEvent.press(add);
+  expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({
+    pathname: "/request/where",
+    params: expect.objectContaining({ next: "fulfilment", subcategory: "flyers" }),
+  }));
 });

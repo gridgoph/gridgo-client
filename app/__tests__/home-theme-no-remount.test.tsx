@@ -110,7 +110,8 @@ it("keeps Home's Featured photo mounted across a theme switch", async () => {
   await screen.findByTestId("sample-photo-image");
   expect(mockPhotoMounts).toEqual([LINK]);
 
-  fireEvent.press(await screen.findByLabelText("Dark theme"));
+  await fireEvent.press(await screen.findByLabelText("Choose theme"));
+  await fireEvent.press(await screen.findByLabelText("Dark theme"));
 
   // The theme lands in place: Home repaints, nothing is drawn over it.
   await waitFor(() => expect(useThemeStore.getState().preference).toBe("dark"));

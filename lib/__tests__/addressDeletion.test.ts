@@ -44,12 +44,14 @@ describe("DELETE /me/addresses/:id", () => {
 describe("what the client is told", () => {
   it("names the address and promises placed orders keep theirs", () => {
     expect(deleteQuestion(WORK)).toBe("Delete Work?");
-    expect(deleteBody(WORK)).toContain("Orders you already placed keep the address they were placed with.");
+    expect(deleteBody(WORK)).toContain("Existing orders keep their delivery address.");
+    expect(deleteBody(WORK)).toContain(WORK.addressLine);
+    expect(deleteBody({ ...WORK, label: WORK.addressLine })).not.toContain(WORK.addressLine);
     expect(deleteBody(WORK)).not.toContain("default");
   });
 
   it("warns before deleting the default that none will be set", () => {
-    expect(deleteBody(HOME)).toContain("no default will be set");
+    expect(deleteBody(HOME)).toContain("no longer have a default address");
   });
 
   it("says no default is set after the default goes, and that GRIDGO will ask", () => {

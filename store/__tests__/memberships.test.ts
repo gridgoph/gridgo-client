@@ -127,3 +127,39 @@ it("drops one person's orgs when another signs in, and an answer still on its wa
   await reading;
   expect(useMemberships.getState().memberships).toBeNull();
 });
+
+it("keeps the result of joining when a list from before the request arrives later", async () => {
+  let finish!: (result: memberApi.MembershipList) => void;
+  api.listMemberships.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const pending = useMemberships.getState().load();
+  api.requestMembership.mockResolvedValueOnce(membership());
+  await useMemberships.getState().join(JOIN_TOKEN, "link");
+  finish(list());
+  await pending;
+  expect(useMemberships.getState()).toMatchObject({ memberships: [membership()], loading: false });
+});
+
+it("starts ownership on a direct join and clears a pending invitation on sign-out", async () => {
+  api.requestMembership.mockResolvedValueOnce(membership());
+  await useMemberships.getState().join(JOIN_TOKEN, "link");
+  expect(useMemberships.getState().ownerId).toBe("u1");
+  useSession.setState({ signingOut: true });
+  try {
+    expect(useMemberships.getState().memberships).toBeNull();
+    expect(await useMemberships.getState().join(JOIN_TOKEN, "link")).toBeNull();
+    expect(api.requestMembership).toHaveBeenCalledTimes(1);
+  } finally {
+    useSession.setState({ signingOut: false });
+  }
+});
+
+it("keeps the newest response when the same invite link is opened twice", async () => {
+  let finish!: (result: ReturnType<typeof membershipInvite>) => void;
+  api.previewMembershipInvite.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const older = useMemberships.getState().readInvite(JOIN_TOKEN);
+  api.previewMembershipInvite.mockRejectedValueOnce(new ApiError(404, { error: "member_invite_not_found" }));
+  await useMemberships.getState().readInvite(JOIN_TOKEN);
+  finish(membershipInvite());
+  await older;
+  expect(useMemberships.getState().invite?.status).toBe("closed");
+});

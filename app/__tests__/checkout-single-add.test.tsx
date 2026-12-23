@@ -96,7 +96,7 @@ it("adds more to a one-shop order from that shop's own products (report 75DCBF4A
   seed(singleGroupCart());
 
   await renderInSafeArea(<CheckoutScreen />);
-  expect(await screen.findByText("Add more from this shop")).toBeTruthy();
+  expect(await screen.findByLabelText("Add more from this shop")).toBeTruthy();
   // Never the run wording, and never a letter the client has not been shown.
   expect(screen.queryByText(/this run/)).toBeNull();
   expect(screen.queryByText(/Shop A/)).toBeNull();

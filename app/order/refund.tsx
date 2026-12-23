@@ -5,6 +5,8 @@ import { Text, View } from "react-native";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
+import { OrderDocumentState } from "@/components/OrderDocumentState";
+import { PrintSticker } from "@/components/PrintSticker";
 import { RefundBreakdownCard } from "@/components/refund/RefundBreakdownCard";
 import { RefundImage } from "@/components/refund/RefundImage";
 import { RefundStageRail } from "@/components/refund/RefundStageRail";
@@ -23,6 +25,7 @@ import {
   canWithdrawRefund,
   currentRefund,
   creditCopy,
+  handoverCompleted,
   isDeliveryCredit,
   isRefundActive,
   refundHeadline,
@@ -39,6 +42,7 @@ import {
   voucherRemedyBreakdown,
   replacementRefundView,
 } from "@/lib/expressReplacement";
+import { useSession } from "@/store/session";
 import { shopRecoveryWithdrawNote } from "@/lib/shopRecovery";
 
 /**
@@ -49,33 +53,48 @@ import { shopRecoveryWithdrawNote } from "@/lib/shopRecovery";
  * — and keeps "approved" and "sent" visibly apart all the way down: the rail
  * has a Sent stop of its own, the chip on an approved refund carries a clock,
  * and the transfer section only exists once Operations has recorded one.
- * There is no yellow here. The client has nothing to do but wait, and the
- * two things they can do (change the receiving QR, withdraw) are quiet.
  */
 export default function RefundScreen() {
-  const { orderId, refundId } = useLocalSearchParams<{ orderId: string; refundId?: string }>();
+  const { orderId, refundId } = useLocalSearchParams<{ orderId?: string; refundId?: string }>();
+  const owner = useSession((state) => state.user?.id);
+  if (typeof orderId !== "string" || !orderId.trim() ||
+      (refundId != null && (typeof refundId !== "string" || !refundId.trim()))) {
+    return <OrderDocumentState illustration="wallet" title="Incomplete refund link" body="Open the refund from your order." />;
+  }
+  return <RefundDetail key={JSON.stringify([owner, orderId, refundId])} orderId={orderId} refundId={refundId} />;
+}
+
+function RefundDetail({ orderId, refundId }: { orderId: string; refundId?: string }) {
   const router = useRouter();
+  const scroll = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
   const [order, setOrder] = useState<api.Order | null>(null);
   const [refund, setRefund] = useState<api.Refund | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawing, setWithdrawing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const withdrawKey = useRef<string | null>(null);
+  const withdrawal = useRef<{ revision: string; key: string } | null>(null);
+  const submitting = useRef(false);
+  const focused = useRef(false);
   const sequence = useRef(0);
 
   const load = useCallback(async () => {
-    if (!orderId) return;
     const current = ++sequence.current;
     try {
       const [nextOrder, refunds] = await Promise.all([api.getOrder(orderId), api.listOrderRefunds(orderId)]);
       if (current !== sequence.current) return;
-      setOrder(nextOrder);
-      setRefund(refunds.find((row) => row.id === refundId) ?? currentRefund(refunds));
+      // An explicit link never falls back to another request on the same order.
+      const matches = nextOrder.id === orderId ? refunds.filter((row) => row.orderId === orderId) : [];
+      const next = refundId ? matches.find((row) => row.id === refundId) ?? null : currentRefund(matches);
+      setOrder(nextOrder.id === orderId ? nextOrder : null);
+      setRefund((latest) => latest && next && latest.id === next.id && latest.version > next.version ? latest : next);
+      if (!next || !canWithdrawRefund(next)) setActionError(null);
+      setWithdrawing((shown) => next && shown === `${next.id}:${next.version}` ? shown : null);
       setError(null);
     } catch (caught) {
       if (current !== sequence.current) return;
+      setWithdrawing(null);
       setError(refundErrorMessage(caught, "GRIDGO could not load this refund. Check your connection and try again."));
     } finally {
       if (current === sequence.current) setLoaded(true);
@@ -86,35 +105,52 @@ export default function RefundScreen() {
   useLiveRefresh(["orders", "payouts", "claims"], load, { refreshOnFocus: false });
   useFocusEffect(
     useCallback(() => {
+      focused.current = true;
       void load();
-      return () => { sequence.current++; };
+      return () => {
+        sequence.current++;
+        focused.current = false;
+        setWithdrawing(null);
+      };
     }, [load]),
   );
 
   const replacement = refund ? replacementRefundView(order, refund) : null;
   const failure = refund ? shopFailureRefundView(order, refund) : null;
   const systemRaised = !!replacement || !!failure;
-  const canWithdraw = !!refund && canWithdrawRefund(refund) && !systemRaised;
+  const revision = refund ? `${refund.id}:${refund.version}` : null;
+  const canWithdraw = !error && !!refund && canWithdrawRefund(refund) && !systemRaised;
   const noCash = (replacement ?? failure)?.noCash === true;
   const withdraw = async () => {
-    if (!refund || !canWithdraw) return;
+    if (!refund || !revision || withdrawing !== revision || !canWithdraw || !focused.current || submitting.current) return;
+    submitting.current = true;
+    if (withdrawal.current?.revision !== revision) {
+      withdrawal.current = { revision, key: api.newIdempotencyKey() };
+    }
     setBusy(true);
     setActionError(null);
     try {
-      withdrawKey.current ??= api.newIdempotencyKey();
       const updated = await api.withdrawRefund(
         refund.id,
         { expectedVersion: refund.version, reason: "The client withdrew the request in the app." },
-        withdrawKey.current,
+        withdrawal.current.key,
       );
-      withdrawKey.current = null;
-      setRefund(updated);
-      setWithdrawing(false);
+      withdrawal.current = null;
+      if (!focused.current) return;
+      // A background read started before withdrawal must not reopen the request.
+      sequence.current++;
+      if (updated.orderId === orderId && updated.id === refund.id) {
+        setRefund((latest) => latest?.id === updated.id && latest.version <= updated.version ? updated : latest);
+        scroll.current?.scrollTo?.({ y: 0, animated: false });
+      }
+      void load();
     } catch (caught) {
-      setWithdrawing(false);
-      setActionError(refundErrorMessage(caught, "The request was not withdrawn. Check your connection and try again."));
+      if (!focused.current) return;
+      setActionError(refundErrorMessage(caught, "Couldn’t confirm withdrawal. Check your connection and try again."));
       void load();
     } finally {
+      submitting.current = false;
+      setWithdrawing(null);
       setBusy(false);
     }
   };
@@ -135,25 +171,22 @@ export default function RefundScreen() {
   }
 
   if (!refund || !order) {
+    if (error) {
+      return <OrderDocumentState orderId={orderId} title="Couldn’t open refund" body={error} onRetry={() => void load()} />;
+    }
     return (
-      <FormScreen>
-        <View className="gg-page gap-3 pt-4">
-          {error ? (
-            <ErrorState label="Could not load refund" body={error} onRetry={() => void load()} />
-          ) : (
-            <Text className="text-body text-text-secondary">
-              There is no refund request on this order.
-            </Text>
-          )}
-          <SecondaryButton label="Back to the order" onPress={() => router.back()} />
-        </View>
-      </FormScreen>
+      <OrderDocumentState
+        orderId={order ? orderId : undefined}
+        illustration="wallet"
+        title={refundId ? "Refund unavailable" : "No refund requested"}
+        body={refundId ? "Open the order to check the latest request." : "Check your order for refund options."}
+      />
     );
   }
 
   const meta = refundMeta(refund);
   const credit = isDeliveryCredit(refund);
-  const { headline, detail } = replacement?.copy ?? failure?.copy ?? refundHeadline(refund);
+  const { headline, detail } = replacement?.copy ?? failure?.copy ?? refundHeadline(refund, order);
   const rejection = refundRejectionReason(refund);
   const history = [...refund.history].reverse().map((entry) => {
     const row = refundHistoryRow(entry);
@@ -162,15 +195,18 @@ export default function RefundScreen() {
   });
 
   return (
-    <FormScreen>
-      <View className="gg-page gap-8 pb-16 pt-4">
-        <View className="gap-3">
-          <View className="flex-row">
-            <StatusChip tone={meta.tone} label={meta.label} icon={meta.icon} />
+    <FormScreen scrollRef={scroll}>
+      <View className="gg-page gap-5 pb-8 pt-2">
+        <View className="gap-2">
+          <View className="flex-row items-center gap-3">
+            <PrintSticker name="wallet" size={42} />
+            <View className="min-w-0 flex-1 items-start gap-1">
+              <StatusChip tone={meta.tone} label={meta.label} icon={meta.icon} />
+              <Text className="text-caption text-text-secondary">{order.title}</Text>
+            </View>
           </View>
-          <Text className="text-h1 text-text-primary">{headline}</Text>
-          <Text className="text-body-lg text-text-secondary">{detail}</Text>
-          <Text className="text-caption text-text-muted">For {order.title}</Text>
+          <Text accessibilityRole="header" accessibilityLiveRegion="polite" className="text-h2 text-text-primary">{headline}</Text>
+          <Text className="text-body text-text-secondary">{detail}</Text>
         </View>
 
         {(replacement ?? failure)?.showRail === false ? null : <RefundStageRail status={refund.status} />}
@@ -180,7 +216,7 @@ export default function RefundScreen() {
 
         {rejection ? (
           <View className="gap-3">
-            <Text className="text-overline text-text-muted">WHY IT WAS NOT APPROVED</Text>
+            <Text accessibilityRole="header" className="text-overline text-text-secondary">WHY IT WAS NOT APPROVED</Text>
             <View className="gg-card gap-3">
               <Text className="text-body text-text-primary">{rejection}</Text>
             </View>
@@ -191,7 +227,7 @@ export default function RefundScreen() {
         {/* Once money has moved, the transfer is what the client came to see. */}
         {refund.payment ? (
           <View className="gap-3">
-            <Text className="text-overline text-text-muted">THE TRANSFER</Text>
+            <Text accessibilityRole="header" className="text-overline text-text-secondary">THE TRANSFER</Text>
             <View className="gg-card gap-3">
               <Text className="text-body-lg font-medium text-text-primary">
                 {refund.payment.evidenceLabel || "Wallet transfer evidence"}
@@ -199,12 +235,11 @@ export default function RefundScreen() {
               <RefundImage fileId={refund.payment.receiptFileId} alt="Wallet transfer evidence" />
               <View>
                 <SpecRow label="Amount sent" value={formatPhp(refund.payment.amountMinor)} whole />
-                <SpecRow label="Sent" value={formatTimelineStamp(refund.payment.paidAt)} />
-                <SpecRow label="Wallet reference" value={refund.payment.reference} />
+                <SpecRow label="Sent" value={formatTimelineStamp(refund.payment.paidAt)} whole />
+                <SpecRow label="Wallet reference" value={refund.payment.reference} whole />
               </View>
               <Text className="text-caption text-text-muted">
-                A screenshot of the transfer from GRIDGO&apos;s wallet, recorded by Operations. It is
-                evidence that the money was sent — not an official receipt.
+                This transfer record from GRIDGO is not an official receipt.
               </Text>
             </View>
           </View>
@@ -214,18 +249,17 @@ export default function RefundScreen() {
             Operations settles it, that is the figure the client agreed to. */}
         {!noCash && !refund.settlement && refund.cancellationQuote && isRefundActive(refund) ? (
           <View className="gap-3">
-            <Text className="text-overline text-text-muted">WHAT COMES BACK</Text>
+            <Text accessibilityRole="header" className="text-overline text-text-secondary">WHAT COMES BACK</Text>
             <RefundBreakdownCard settlement={refund.cancellationQuote.refund} order={order} />
             <Text className="text-caption text-text-muted">
-              The amount you confirmed when you cancelled. Operations settles exactly this amount, then
-              sends it by hand.
+              The amount you confirmed when you cancelled. Transfer is pending.
             </Text>
           </View>
         ) : null}
 
         {refund.settlement ? (
           <View className="gap-3">
-            <Text className="text-overline text-text-muted">
+            <Text accessibilityRole="header" className="text-overline text-text-secondary">
               {noCash ? "YOUR PAYMENT" : refund.status === "paid" ? "WHAT WAS REFUNDED" : "WHAT COMES BACK"}
             </Text>
             {noCash ? (
@@ -255,40 +289,37 @@ export default function RefundScreen() {
 
         {/* A voucher remedy moves no money, so there is no account to ask for (review). */}
         {noCash ? null : (
-        <View className="gap-3">
-          <Text className="text-overline text-text-muted">YOUR RECEIVING ACCOUNT</Text>
-          {refund.destination ? (
-            <View className="gg-card gap-3">
-              <RefundImage fileId={refund.destination.qrFileId} alt="Your receiving QR" />
-              <View>
-                <SpecRow label="Wallet" value={refundProviderLabel(refund.destination.provider)} />
-                <SpecRow label="Name on the account" value={refund.destination.accountName} />
+          <View className="gap-2">
+            <Text accessibilityRole="header" className="text-overline text-text-secondary">YOUR RECEIVING ACCOUNT</Text>
+            {refund.destination ? (
+              <View className="gg-card flex-row flex-wrap items-center gap-3">
+                <RefundImage key={refund.destination.qrFileId} fileId={refund.destination.qrFileId} alt="Your receiving QR" size="qr" />
+                <View className="min-w-0 grow basis-40 gap-1">
+                  <Text className="text-body font-medium text-text-primary">{refund.destination.accountName}</Text>
+                  <Text className="text-body text-text-secondary">{refundProviderLabel(refund.destination.provider)}</Text>
+                  <Text className="text-caption text-text-secondary">Only you and Operations can see this.</Text>
+                </View>
               </View>
-              <Text className="text-caption text-text-muted">
-                You confirmed this account is yours. Only you and GRIDGO Operations can see it.
+            ) : (
+              <Text className="text-body text-text-secondary">
+                {canReplaceDestination(refund) ? "Add a receiving QR for this refund." : "No receiving QR on file."}
               </Text>
-            </View>
-          ) : (
-            <Text className="text-body text-text-secondary">
-              No receiving QR yet. Operations cannot send a refund until you add one.
-            </Text>
-          )}
-          {canReplaceDestination(refund) ? (
-            <SecondaryButton
-              label={refund.destination ? "Change receiving QR" : "Add receiving QR"}
-              onPress={() =>
-                router.push({
+            )}
+            {canReplaceDestination(refund) ? (
+              <SecondaryButton
+                label={refund.destination ? "Change receiving QR" : "Add receiving QR"}
+                disabled={busy || !!error}
+                onPress={() => router.push({
                   pathname: "/order/refund-account",
                   params: { orderId: order.id, refundId: refund.id },
-                })
-              }
-            />
-          ) : null}
-        </View>
+                })}
+              />
+            ) : null}
+          </View>
         )}
 
         <View className="gap-3">
-          <Text className="text-overline text-text-muted">
+          <Text accessibilityRole="header" className="text-overline text-text-secondary">
             {credit ? "WHY THIS CREDIT" : systemRaised ? "WHY THIS REFUND" : "YOUR REQUEST"}
           </Text>
           <View className="gg-card gap-3">
@@ -298,7 +329,7 @@ export default function RefundScreen() {
               </Text>
               <Text className="text-caption text-text-muted">
                 {credit ? creditCopy(refund).when : systemRaised ? "Started" : "Sent"} {formatTimelineStamp(refund.createdAt)}
-                {refund.filingDeadlineAt ? ` · deadline was ${formatDeadline(refund.filingDeadlineAt)}` : ""}
+                {refund.filingDeadlineAt ? ` · Filing deadline ${formatDeadline(refund.filingDeadlineAt)}` : ""}
               </Text>
             </View>
             <Text className="text-body text-text-primary">{failure ? "The shop could not complete this order." : replacement
@@ -313,25 +344,25 @@ export default function RefundScreen() {
             ) : null}
           </View>
           {canWithdraw ? (
-            <SecondaryButton label="Withdraw request" disabled={busy} onPress={() => setWithdrawing(true)} />
+            <SecondaryButton label="Withdraw request" disabled={busy} onPress={() => setWithdrawing(revision)} />
           ) : null}
         </View>
 
         {history.length ? (
           <View className="gap-3">
-            <Text className="text-overline text-text-muted">HISTORY</Text>
+            <Text accessibilityRole="header" className="text-overline text-text-secondary">HISTORY</Text>
             <View className="gg-card">
               {history.map((row, index) => (
                 <View
                   key={`${row.at}-${index}`}
                   className={
                     index === history.length - 1
-                      ? "flex-row items-baseline justify-between gap-3 py-3"
-                      : "flex-row items-baseline justify-between gap-3 border-b border-outline-subtle py-3"
+                      ? "flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2"
+                      : "flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-outline-subtle py-2"
                   }
                 >
-                  <Text className="min-w-0 flex-1 text-body text-text-primary">{row.label}</Text>
-                  <Text className="text-caption text-text-muted">{formatTimelineStamp(row.at)}</Text>
+                  <Text className="max-w-full text-body text-text-primary">{row.label}</Text>
+                  <Text className="max-w-full text-caption text-text-secondary">{formatTimelineStamp(row.at)}</Text>
                 </View>
               ))}
             </View>
@@ -340,18 +371,20 @@ export default function RefundScreen() {
       </View>
 
       <ConfirmDialog
-        visible={withdrawing && canWithdraw}
+        visible={withdrawing === revision && canWithdraw}
         question="Withdraw this refund request?"
         body={
           shopRecoveryWithdrawNote(order, refund.id) ??
-          "The job carries on as it was and nothing is refunded. You can ask again while the time to ask is still open."
+          (handoverCompleted(order) || order.state === "cancelled"
+            ? "No money will be refunded. You can only ask again while the filing window is open."
+            : "The order resumes and nothing is refunded. You can ask again while the filing window is open.")
         }
         confirmLabel="Withdraw request"
         cancelLabel="Keep it"
         tone="destructive"
         busy={busy}
         onConfirm={() => void withdraw()}
-        onCancel={() => setWithdrawing(false)}
+        onCancel={() => setWithdrawing(null)}
       />
     </FormScreen>
   );

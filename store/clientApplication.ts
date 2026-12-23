@@ -4,6 +4,8 @@ import * as api from "@/lib/api";
 import type { PreparedAsset } from "@/lib/upload/compress";
 import { startUpload } from "@/lib/upload/send";
 import type { ClientOrganization, User } from "@/lib/api";
+import { serverNow } from "@/lib/serverClock";
+import { otpReady } from "@/lib/otp";
 import { normalizeFileName } from "@/lib/artworkUpload";
 import {
   applicantPerson,
@@ -34,6 +36,7 @@ import { userFacingError } from "@/lib/copy";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { useOrganization } from "@/store/organization";
 import { useSession } from "@/store/session";
+import { onAccountChange } from "@/lib/ownedReads";
 
 /**
  * Where a client is in an organization or business application, or in an
@@ -82,6 +85,7 @@ export type ClientApplicationState = {
     phase: EmailPhase;
     code: string;
     resendAfter: string | null;
+    expiresAt: string | null;
     error: string | null;
   };
   submitting: boolean;
@@ -109,6 +113,7 @@ export type ClientApplicationState = {
   goTo: (step: ApplicationStep["id"]) => void;
   pickDocument: (key: DocumentKey) => Promise<void>;
   removeDocument: (key: DocumentKey) => void;
+  keepDocument: (key: DocumentKey) => void;
   /** Send a failed document again: the same file, no picker. */
   retryDocument: (key: DocumentKey) => Promise<void>;
   sendCode: () => Promise<void>;
@@ -118,7 +123,11 @@ export type ClientApplicationState = {
   reset: () => void;
 };
 
-const EMPTY_EMAIL = { phase: "idle" as EmailPhase, code: "", resendAfter: null, error: null };
+const EMPTY_EMAIL = { phase: "idle" as EmailPhase, code: "", resendAfter: null, expiresAt: null, error: null };
+
+function expired(expiresAt: string | null) {
+  return !!expiresAt && Date.parse(expiresAt) <= serverNow().getTime();
+}
 
 const EMPTY = {
   mode: "apply" as ApplicationMode,
@@ -140,6 +149,7 @@ const EMPTY = {
 
 /** Each start gets a scope; an upload from an abandoned form never lands in a new one. */
 let scope = 0;
+let openPicker: { key: DocumentKey } | null = null;
 const handles = new Map<DocumentKey, api.UploadHandle>();
 /** Each picked document and its idempotency key, kept until GRIDGO has it. */
 const pickedDocuments = new Map<DocumentKey, { asset: PreparedAsset; uploadKey: string | null }>();
@@ -156,8 +166,6 @@ async function sendDocument(key: DocumentKey): Promise<void> {
   const store = useClientApplication;
   const mine = scope;
   handles.get(key)?.cancel();
-  // A file already on the draft stays the answer if its replacement fails.
-  const previous = store.getState().draft.documents[key];
   const handle = startUpload(
     asset,
     "client_verification_document",
@@ -171,8 +179,8 @@ async function sendDocument(key: DocumentKey): Promise<void> {
   handles.set(key, handle);
   store.setState((state) => ({
     uploads: { ...state.uploads, [key]: { phase: "sending", name, progress: 0 } },
-    // A replaced file is not the one on the draft any more.
-    draft: { ...state.draft, documents: { ...state.draft.documents, [key]: undefined } },
+    // Keep the previous document until its replacement finishes. A pending
+    // upload or unresolved replacement blocks the next step.
     notice: null,
   }));
 
@@ -194,14 +202,12 @@ async function sendDocument(key: DocumentKey): Promise<void> {
     handles.delete(key);
     store.setState((state) => ({
       uploads: { ...state.uploads, [key]: { phase: "failed", name, error: uploadError(error), retryable: true } },
-      ...(previous && !state.draft.documents[key]
-        ? { draft: { ...state.draft, documents: { ...state.draft.documents, [key]: previous } } }
-        : {}),
     }));
   }
 }
 
 function cancelUploads() {
+  openPicker = null;
   for (const handle of handles.values()) handle.cancel();
   handles.clear();
   pickedDocuments.clear();
@@ -352,7 +358,7 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
         // Changing track changes the checklist; a new key keeps a retry of the
         // old answers from being mistaken for this one.
         ...(typeChanged ? { idempotencyKey: api.newIdempotencyKey() } : {}),
-        showProblem: false,
+        showProblem: patch.accountType && patch.accountType !== state.draft.accountType ? false : state.showProblem,
         notice: null,
       };
     }),
@@ -360,7 +366,6 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
   editPerson: (patch) =>
     set((state) => ({
       draft: { ...state.draft, person: { ...state.draft.person, ...patch } },
-      showProblem: false,
       notice: null,
     })),
 
@@ -371,12 +376,17 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
     const problem = stepProblem(step.id, state.draft, {
       mode: state.mode,
       checklist: currentChecklist(state),
-      emailVerified: state.email.phase === "verified",
+      emailVerified: state.email.phase === "verified" && !expired(state.email.expiresAt),
       today: manilaToday(),
       sentBack: state.sentBack,
     });
     if (problem) {
       set({ showProblem: true });
+      return;
+    }
+    if (step.id === "documents" && currentChecklist(state).some(({ key }) =>
+      state.uploads[key]?.phase === "failed" && state.draft.documents[key])) {
+      set({ showProblem: true, notice: { message: "Retry the replacement or keep the previous file.", tone: "error" } });
       return;
     }
     if (step.id === "documents" && Object.values(state.uploads).some((upload) => upload?.phase === "sending")) {
@@ -387,7 +397,10 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
     set({ index: state.index + 1, showProblem: false, notice: null });
   },
 
-  back: () => set((state) => ({ index: Math.max(0, state.index - 1), showProblem: false, notice: null })),
+  back: () => set((state) => ({
+    index: Math.max(0, state.index - 1), showProblem: false, notice: null,
+    email: state.email.code ? { ...state.email, code: "" } : state.email,
+  })),
 
   goTo: (step) =>
     set((state) => {
@@ -396,15 +409,21 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
     }),
 
   pickDocument: async (key) => {
+    if (openPicker || get().submitting || handles.has(key) || useSession.getState().signingOut) return;
     const picker = getDocumentPickerNative();
     if (!picker) {
       set((state) => ({ uploads: { ...state.uploads, [key]: { phase: "failed", name: null, error: FILE_PICKER_NEEDS_REBUILD } } }));
       return;
     }
+    // The native picker can outlive this account, form, or document row.
+    const request = { key };
+    openPicker = request;
     let result: Awaited<ReturnType<typeof picker.getDocumentAsync>>;
     try {
       result = await picker.getDocumentAsync({ type: DOCUMENT_TYPES, multiple: false, copyToCacheDirectory: true });
+      if (openPicker !== request) return;
     } catch {
+      if (openPicker !== request) return;
       set((state) => ({
         uploads: {
           ...state.uploads,
@@ -412,8 +431,11 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
         },
       }));
       return;
+    } finally {
+      if (openPicker === request) openPicker = null;
     }
     if (result.canceled) return;
+    pickedDocuments.delete(key);
     const picked = result.assets?.[0];
     if (!picked?.uri) {
       set((state) => ({
@@ -450,7 +472,21 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
     await sendDocument(key);
   },
 
+  keepDocument: (key) => {
+    if (!get().draft.documents[key]) return;
+    if (openPicker?.key === key) openPicker = null;
+    handles.get(key)?.cancel();
+    handles.delete(key);
+    pickedDocuments.delete(key);
+    set((state) => {
+      const uploads = { ...state.uploads };
+      delete uploads[key];
+      return { uploads, notice: null };
+    });
+  },
+
   removeDocument: (key) => {
+    if (openPicker?.key === key) openPicker = null;
     handles.get(key)?.cancel();
     handles.delete(key);
     pickedDocuments.delete(key);
@@ -459,19 +495,20 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
       delete uploads[key];
       const documents = { ...state.draft.documents };
       delete documents[key];
-      return { uploads, draft: { ...state.draft, documents } };
+      return { uploads, notice: null, draft: { ...state.draft, documents } };
     });
   },
 
   sendCode: async () => {
     const { email, loginEmail } = get();
-    if (email.phase === "sending" || email.phase === "verifying") return;
+    if (email.phase === "sending" || email.phase === "verifying" ||
+        (email.resendAfter && Date.parse(email.resendAfter) > serverNow().getTime())) return;
     const mine = scope;
-    set({ email: { ...email, phase: "sending", error: null } });
+    set({ email: { ...email, phase: "sending", error: null }, notice: null });
     try {
       const sent = await api.requestOrganizationEmailCode(loginEmail);
       if (mine !== scope) return;
-      set({ email: { phase: "sent", code: "", resendAfter: sent.resendAfter, error: null } });
+      set({ email: { phase: "sent", code: "", resendAfter: sent.resendAfter, expiresAt: sent.expiresAt, error: null } });
     } catch (error) {
       if (mine !== scope) return;
       set((state) => ({
@@ -489,13 +526,16 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
 
   verifyCode: async () => {
     const { email } = get();
-    if (email.phase !== "sent") return;
+    if (email.phase !== "sent" || !otpReady(email.code) || expired(email.expiresAt)) return;
     const mine = scope;
     set({ email: { ...email, phase: "verifying", error: null } });
     try {
-      await api.verifyOrganizationEmailCode(email.code);
+      const result = await api.verifyOrganizationEmailCode(email.code);
       if (mine !== scope) return;
-      set((state) => ({ email: { ...state.email, phase: "verified", error: null }, showProblem: false }));
+      set((state) => ({
+        email: { ...state.email, phase: "verified", code: "", expiresAt: result.expiresAt, error: null },
+        showProblem: false,
+      }));
     } catch (error) {
       if (mine !== scope) return;
       set((state) => ({
@@ -511,9 +551,18 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
 
   submit: async () => {
     const state = get();
-    if (state.submitting) return false;
+    if (state.submitting || openPicker) return false;
+    if (state.steps.some((step) => step.id === "email") && expired(state.email.expiresAt)) {
+      get().goTo("email");
+      return false;
+    }
     const mine = scope;
     const checklist = currentChecklist(state);
+    if (checklist.some(({ key }) => state.uploads[key]?.phase === "sending" ||
+        (state.uploads[key]?.phase === "failed" && state.draft.documents[key]))) {
+      get().goTo("documents");
+      return false;
+    }
     set({ submitting: true, notice: null });
     try {
       if (state.mode === "handover") {
@@ -573,3 +622,7 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
     set({ ...EMPTY });
   },
 }));
+
+// A route can stay mounted while an account signs out. Drop personal details,
+// document handles and late upload callbacks at the identity boundary.
+onAccountChange(() => useClientApplication.getState().reset());

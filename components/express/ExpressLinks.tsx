@@ -42,13 +42,19 @@ export function ExpressLinkRow({ link, divided }: { link: ArtworkLink; divided: 
           {caption}
         </Text>
       </View>
-      {checking ? (
-        <LoaderCircle size={20} color={colors.textMuted} strokeWidth={2} accessibilityLabel="Checking" />
-      ) : failed ? (
-        <CircleAlert size={20} color={colors.error} strokeWidth={2} accessibilityLabel="Cannot be opened" />
-      ) : (
-        <CircleCheck size={20} color={colors.success} strokeWidth={2} accessibilityLabel={verdict?.title ?? "Ready"} />
-      )}
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={checking ? "Checking" : failed ? "Cannot be opened" : (verdict?.title ?? "Ready")}
+      >
+        {checking ? (
+          <LoaderCircle size={20} color={colors.textMuted} strokeWidth={2} aria-hidden />
+        ) : failed ? (
+          <CircleAlert size={20} color={colors.error} strokeWidth={2} aria-hidden />
+        ) : (
+          <CircleCheck size={20} color={colors.success} strokeWidth={2} aria-hidden />
+        )}
+      </View>
       <Pressable
         onPress={() => useExpress.getState().removeLink(link)}
         accessibilityRole="button"

@@ -103,3 +103,31 @@ it("asks for the missing size numbers on the fields themselves", async () => {
   expect(screen.getByText("Enter how wide it is.")).toBeTruthy();
   expect(screen.getByText("Enter how tall it is.")).toBeTruthy();
 });
+
+it("calls the figure an estimate until every choice is made", async () => {
+  const option = { id: "opt_eco", label: "Eco solvent", priceModifierMinor: 0, clientPriceModifierMinor: 0, specBinding: null, sortOrder: 0 };
+  rememberListing({
+    ...TARP,
+    basePriceMinor: 7850,
+    clientBasePriceMinor: 11383,
+    optionGroups: [{
+      id: "grp_printer", name: "Printer", kind: "spec", helpText: null, required: true, selectionMode: "single", sortOrder: 0, version: 1,
+      options: [option],
+    }],
+  } as CatalogItem);
+  api.catalogQuote.mockReturnValue(new Promise(() => {}));
+  await renderInSafeArea(<ListingScreen />);
+  await screen.findByText("Add to my order");
+  // No size, no figure: nothing to call an estimate.
+  expect(screen.getByText("Printing")).toBeTruthy();
+  expect(screen.getByLabelText("How wide it is").props.placeholderTextColor).toEqual(expect.any(String));
+
+  await fireEvent.changeText(screen.getByLabelText("How wide it is"), "2");
+  await fireEvent.changeText(screen.getByLabelText("How tall it is"), "1.5");
+  expect(screen.getByText("Estimated print")).toBeTruthy();
+  expect(screen.getByText("₱341.49")).toBeTruthy();
+
+  await fireEvent.press(screen.getByText("Eco solvent"));
+  expect(screen.getByText("Printing")).toBeTruthy();
+  expect(screen.queryByText("Estimated print")).toBeNull();
+});

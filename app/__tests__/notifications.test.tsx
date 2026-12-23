@@ -126,6 +126,19 @@ describe("NotificationsScreen", () => {
     await act(() => usePlatformSettings.getState().reset());
   });
 
+  it("opens the logo decision in Manage and marks the alert read", async () => {
+    const notice = {
+      ...assignment, type: "organization_logo.rejected", orderId: undefined, orderTitle: undefined, orderState: undefined,
+      title: "Organization logo", body: "Open Partnership for details.",
+    };
+    api.listNotifications.mockResolvedValue({ notifications: [notice], snapshot: notice.id });
+    api.markNotificationRead.mockResolvedValue({ ...notice, read: true });
+    await renderInSafeArea(<NotificationsScreen />);
+    await fireEvent.press(await screen.findByText("Organization logo"));
+    expect(mockPush).toHaveBeenCalledWith("/organization/partnership?section=manage");
+    await waitFor(() => expect(api.markNotificationRead).toHaveBeenCalledWith(notice.id, true));
+  });
+
   it("updates the visible inbox from a silent cross-device hint", async () => {
     await renderInSafeArea(<NotificationsScreen />);
     expect(await screen.findByText(assignment.title)).toBeTruthy();
@@ -155,6 +168,25 @@ describe("NotificationsScreen", () => {
 
     expect(await screen.findByText(formatRelativeTime(assignment.at))).toBeTruthy();
     expect(screen.getByLabelText(/Aug 9, .*(AM|PM)$/)).toBeTruthy();
+  });
+
+  it("offers a visible action on a single standalone alert and recovers from an offline read", async () => {
+    const role = {
+      ...assignment, type: "role_changed", title: "Account access changed",
+      body: "Open GRIDGO to review the latest update.", orderId: undefined, orderTitle: undefined, orderState: undefined,
+    };
+    api.listNotifications.mockResolvedValue({ notifications: [role], snapshot: "ntf_1" });
+    api.markNotificationRead.mockRejectedValueOnce(new Error("offline"));
+    await renderInSafeArea(<NotificationsScreen />);
+    expect(await screen.findByText(role.title)).toBeTruthy();
+    expect(screen.queryByText(role.body)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Mark as read" }));
+    expect(await screen.findByText(/Couldn’t mark as read/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Mark as read" }));
+    await waitFor(() => expect(screen.queryByText(/Couldn’t mark as read/)).toBeNull());
+    expect(screen.queryByText("1 unread")).toBeNull();
+    expect(api.markNotificationRead).toHaveBeenCalledWith("ntf_1", true);
+    expect(api.markAllNotificationsRead).not.toHaveBeenCalled();
   });
 
   it("marks an update read without a swipe, for anyone who cannot make one", async () => {
@@ -237,7 +269,7 @@ describe("NotificationsScreen", () => {
     await renderInSafeArea(<NotificationsScreen />);
 
     expect(await screen.findByText("You are all caught up")).toBeTruthy();
-    expect(screen.getByText(/GRIDGO Office counter/)).toBeTruthy();
+    expect(screen.getByText(/pickup reminders/)).toBeTruthy();
   });
 
   it("draws a collect job as a counter docket, not a door delivery", async () => {
@@ -263,7 +295,7 @@ describe("NotificationsScreen", () => {
     expect(await screen.findByText("COLLECT AT THE COUNTER")).toBeTruthy();
     expect(screen.getByText("Waiting at the counter")).toBeTruthy();
     expect(screen.getByText("Seminar handouts")).toBeTruthy();
-    expect(screen.getByText("NEEDS YOU")).toBeTruthy();
+    expect(screen.getByText("Needs you")).toBeTruthy();
     expect(screen.getByLabelText("Stage 4 of 4: Counter")).toBeTruthy();
     expect(screen.getByText("Collect at GRIDGO Office")).toBeTruthy();
     expect(screen.getByText("Open the order for what to bring.")).toBeTruthy();
@@ -294,7 +326,7 @@ describe("NotificationsScreen", () => {
     expect(screen.getByLabelText("Stage 3 of 4: To office")).toBeTruthy();
   });
 
-  it("keeps cart and the theme switch on the header, and drops the helper line", async () => {
+  it("keeps cart and the theme picker on the header, and drops the helper line", async () => {
     api.listNotifications.mockResolvedValue({
       notifications: [],
       snapshot: null,
@@ -304,7 +336,7 @@ describe("NotificationsScreen", () => {
     expect(await screen.findByText("Alerts")).toBeTruthy();
     expect(screen.queryByText("Notifications")).toBeNull();
     expect(screen.getByLabelText("Your order, empty")).toBeTruthy();
-    expect(screen.getByLabelText("Light theme")).toBeTruthy();
+    expect(screen.getByLabelText("Choose theme")).toBeTruthy();
     expect(screen.queryByLabelText("Chat")).toBeNull();
     expect(
       screen.queryByText("Deadlines and status changes for your print jobs."),

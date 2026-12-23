@@ -25,22 +25,23 @@ export function RefundBreakdownCard({ settlement, order }: { settlement: RefundA
     <View className="gap-3">
       <Text className="text-body text-text-secondary">{breakdown.scope}</Text>
       <View className="gg-card">
-        <SpecRow label="Printing" value={formatPhp(breakdown.printingMinor)} />
+        <SpecRow label="Printing" value={formatPhp(breakdown.printingMinor)} whole />
         {delivered || pickupFeeBack ? (
           <SpecRow
             label={delivered ? "Delivery" : "Pick-up fee"}
             value={formatPhp(breakdown.deliveryMinor)}
+            whole
           />
         ) : null}
         {breakdown.includesFee && serviceFeeVisibleToClient(settings) ? (
           <ServiceFeeRow explainOnly rateBps={order.serviceFeeRateBps ?? null} />
         ) : null}
-        <View className="flex-row items-baseline justify-between gap-4 pt-3">
-          <Text className="text-body-lg text-text-secondary">Refund total</Text>
-          <Text className="text-h3 text-text-primary">{formatPhp(breakdown.totalMinor)}</Text>
+        <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pt-3">
+          <Text className="max-w-full text-body-lg text-text-secondary">Refund total</Text>
+          <Text className="ml-auto max-w-full text-right text-h3 text-text-primary">{formatPhp(breakdown.totalMinor)}</Text>
         </View>
       </View>
-      {breakdown.kept ? <Text className="text-caption text-text-muted">{breakdown.kept}</Text> : null}
+      {breakdown.kept ? <Text className="text-caption text-text-secondary">{breakdown.kept}</Text> : null}
     </View>
   );
 }

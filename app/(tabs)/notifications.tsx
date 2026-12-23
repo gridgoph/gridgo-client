@@ -19,13 +19,14 @@ export default function NotificationsScreen() {
   return (
     <TabScreen>
       <ScrollView
+        overScrollMode="never"
         className="gg-screen"
         onScroll={list.onScroll}
         scrollEventThrottle={16}
         refreshControl={<RefreshControl {...pull} />}
         testID="inbox-scroll"
       >
-        <View className="gg-page gap-4 pt-4" style={{ paddingBottom: tabPad }}>
+        <View className="gg-page gap-3 pt-2" style={{ paddingBottom: tabPad }}>
           <ScreenHeader title="Alerts" />
           <NotificationInbox scrolled={list.scrolled} />
         </View>

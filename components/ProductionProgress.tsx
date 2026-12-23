@@ -1,9 +1,8 @@
-import { Camera } from "lucide-react-native";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Text, View } from "react-native";
 
 import { SamplePhoto } from "@/components/SamplePhoto";
 import type { ProgressPhotoLink } from "@/hooks/useProductionPhotoLinks";
-import { useThemeColors } from "@/hooks/useTheme";
 import { WAITING_FOR_PHOTO } from "@/lib/productionProgress";
 import { formatRelativeTime, formatTimelineStamp } from "@/lib/relativeTime";
 
@@ -66,16 +65,13 @@ export function ProgressPhotoSheet({
  * case, so it carries no warning colour (gridgoph/gridgo-api#112).
  */
 export function WaitingForPhoto({ body }: { body?: string }) {
-  const colors = useThemeColors();
   return (
     <View
       className="flex-row items-start gap-2"
       accessible
       accessibilityLabel={body ? `${WAITING_FOR_PHOTO}. ${body}` : WAITING_FOR_PHOTO}
     >
-      <View className="pt-0.5">
-        <Camera size={16} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-      </View>
+      <PrintSticker name="photo" size={20} />
       <Text className="flex-1 text-body text-text-secondary">{body ?? WAITING_FOR_PHOTO}</Text>
     </View>
   );

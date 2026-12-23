@@ -32,13 +32,13 @@ describe("the accepted list", () => {
 describe("the Word note before the picker", () => {
   it("tells a PDF product's client to save a Word file as PDF first", () => {
     expect(wordFormatNote("Flyers", [JPEG, PDF, PNG])).toBe(
-      "Flyers does not take Word files. Save your document as a PDF first, then choose the PDF.",
+      "Save Word files as PDF before uploading to Flyers.",
     );
   });
 
   it("says a Word file is printed as sent, never converted, where Word is taken", () => {
     expect(wordFormatNote("Document printing", [PDF, WORD])).toBe(
-      "Word documents are printed as you send them, not converted to PDF. GRIDGO checks every file before it prints.",
+      "We check Word files and print them as sent, without PDF conversion.",
     );
   });
 

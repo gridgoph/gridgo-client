@@ -1,3 +1,4 @@
+import { PrintSticker } from "@/components/PrintSticker";
 import { FileText, Upload } from "lucide-react-native";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -38,6 +39,8 @@ type Props = {
   onCancel: () => void;
   /** Hidden on read-only surfaces such as the review step. */
   readOnly?: boolean;
+  /** A quote may use a sketch or photo instead of print-ready artwork. */
+  reference?: boolean;
   /**
    * `primary` when choosing a file is the one thing the screen is for.
    *
@@ -76,6 +79,7 @@ export function ArtworkUploadCard({
   onRetry,
   onCancel,
   readOnly,
+  reference = false,
   emphasis = "quiet",
   formats,
   productName = "This item",
@@ -107,6 +111,26 @@ export function ArtworkUploadCard({
   const statusLine = slowCheck ? SLOW_CHECK_LINE : artworkStatusLine(state);
   // Said aloud when the phase changes, never on every percent.
   useAnnouncePhase(state.phase === "empty" ? null : state.phase === "sending" ? uploadPhaseWords("sending") : statusLine);
+
+  if (reference && pickable) {
+    return (
+      <Pressable
+        onPress={onPick}
+        accessibilityRole="button"
+        accessibilityLabel="Choose your artwork file"
+        accessibilityHint={acceptLine}
+        className="gg-card gg-touch flex-row items-center gap-3"
+        style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+      >
+        <PrintSticker name="photo" size={36} />
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-body-lg font-bold text-text-primary">Add artwork or a reference</Text>
+          <Text className="text-caption text-text-secondary">{acceptLine}</Text>
+        </View>
+        <Upload size={20} color={colors.textPrimary} aria-hidden />
+      </Pressable>
+    );
+  }
 
   const body = (
     <>
@@ -255,10 +279,9 @@ export function AcceptedFiles({ formats, note }: { formats: AcceptedFormat[]; no
   const colors = useThemeColors();
   return (
     <View className="gap-3">
-      <Text className="text-body text-text-secondary">Send the file you want printed.</Text>
-      <View className="gap-2">
-        <Text className="text-caption text-text-muted">Accepted files</Text>
-        <View className="flex-row flex-wrap gap-2">
+      <View className="flex-row flex-wrap items-center gap-2">
+        <Text className="text-caption text-text-secondary">Accepted files</Text>
+        <View className="max-w-full flex-row flex-wrap gap-2">
           {acceptedFormatNames(formats).map((name) => (
             <View key={name} className="rounded-pill bg-surface-variant px-3 py-1">
               <Text className="text-caption font-medium text-text-primary">{name}</Text>

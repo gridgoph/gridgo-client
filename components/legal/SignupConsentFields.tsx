@@ -42,7 +42,7 @@ export function SignupConsentFields({
   const titles = documents ? joinTitles(documents) : "Terms of Service and Privacy Notice";
 
   return (
-    <View className="gap-5">
+    <View className="gap-4">
       <View className="gap-3">
         <Text className="text-h3 text-text-primary" accessibilityRole="header">
           Before you join
@@ -108,7 +108,7 @@ export function SignupConsentFields({
           onChange={(marketing) => set({ marketing })}
           disabled={disabled}
           label="Send me GRIDGO news and offers"
-          hint="Optional. Leave it unticked and nothing changes about your account."
+          hint="Optional."
         />
       </View>
     </View>
@@ -131,7 +131,7 @@ function AgeChoice({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="radio"
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={{ selected, checked: selected, disabled }}
       accessibilityLabel={label}
       className={
         selected
@@ -142,7 +142,7 @@ function AgeChoice({
     >
       <Text
         className={
-          selected ? "text-body font-bold text-text-primary" : "text-body text-text-secondary"
+          selected ? "text-center text-body font-bold text-text-primary" : "text-center text-body text-text-secondary"
         }
       >
         {label}

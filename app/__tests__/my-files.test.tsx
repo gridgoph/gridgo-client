@@ -45,7 +45,7 @@ it("lists each saved file with its picture, type, size and saved date, and the s
   expect(await screen.findByText("opening-banner.png")).toBeTruthy();
   expect(screen.getByText("PNG image · 48 KB")).toBeTruthy();
   expect(screen.getByText("Saved 29 Oct 2026")).toBeTruthy();
-  expect(screen.getByLabelText("Preview of opening-banner.png")).toBeTruthy();
+  expect(screen.getByLabelText("Preview of opening-banner.png").props.contentFit).toBe("contain");
   expect(screen.getByText("menu.pdf")).toBeTruthy();
   expect(screen.getByText("PDF · 2.5 MB")).toBeTruthy();
   expect(screen.getByText("2.5 MB of 500 MB used")).toBeTruthy();

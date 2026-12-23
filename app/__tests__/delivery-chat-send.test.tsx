@@ -11,14 +11,14 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void | (() => void)) => {
-    const { useEffect } = require("react");
+    const { useEffect } = jest.requireActual("react");
     useEffect(effect, [effect]);
   },
   Stack: { Screen: (props: { options?: unknown }) => mockStackScreen(props) },
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  const { View } = require("react-native");
+  const { View } = jest.requireActual("react-native");
   return { KeyboardAvoidingView: View };
 });
 
@@ -61,9 +61,9 @@ it("sends a typed message to the rider and shows it at once", async () => {
   await renderScreen(<DeliveryChatScreen />);
   const field = await screen.findByPlaceholderText("Write to your rider");
 
-  fireEvent.changeText(field, "  The guard can receive it.  ");
+  await fireEvent.changeText(field, "  The guard can receive it.  ");
   await waitFor(() => expect(screen.getByPlaceholderText("Write to your rider").props.value).toBe("  The guard can receive it.  "));
-  fireEvent.press(screen.getByLabelText("Send"));
+  await fireEvent.press(screen.getByLabelText("Send"));
 
   await waitFor(() => expect(mockSendDeliveryMessage).toHaveBeenCalledWith("order_1", "The guard can receive it."));
   expect(await screen.findByText("The guard can receive it.")).toBeTruthy();

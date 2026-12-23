@@ -14,6 +14,8 @@ import type { ExpressOrder, ExpressPrintSetting, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { metresLine } from "@/lib/acceptFirst";
 import { pickupWalkWords } from "@/lib/express";
+import { clockOf, readyByLabel } from "@/lib/readyClock";
+import { PLAN_SIZES, PLAN_TYPES } from "@/lib/expressPreview";
 import { orderLine } from "@/lib/printerMap";
 import { paymentInstallment, paysInFull } from "@/lib/payment";
 import {
@@ -22,7 +24,7 @@ import {
   type VoucherCashBlocked,
 } from "@/lib/voucherCashBlocked";
 
-export type TrackerStepKey = "sent" | "accepted" | "printing" | "ready" | "picked_up" | "delivered";
+export type TrackerStepKey = "sent" | "accepted" | "printing" | "ready" | "on_the_way" | "picked_up" | "delivered";
 export type TrackerStepStatus = "done" | "current" | "upcoming" | "cancelled";
 export type ProgressUnit = "pages" | "copies" | "pieces";
 
@@ -115,6 +117,12 @@ export function trackerOffered(
   return !["picked_up", "delivered", "cancelled"].includes(tracker.status);
 }
 
+/** An explicit false closes a review. Older trackers omit this field altogether. */
+export function ratingOffered(order: { tracker?: unknown }): boolean | null {
+  const flag = obj(order.tracker)?.ratingDue;
+  return typeof flag === "boolean" ? flag : null;
+}
+
 export function trackerOf(order: { tracker?: unknown } | null | undefined): Tracker | null {
   const raw = obj(order?.tracker);
   if (!raw || !Array.isArray(raw.steps)) return null;
@@ -147,29 +155,27 @@ export function trackerOf(order: { tracker?: unknown } | null | undefined): Trac
   };
 }
 
+/**
+ * GRIDGO's steps stop at "ready" until the door. Once the order's own state says
+ * a rider has it, the ride is a step of its own, so the tracker and the order
+ * page say the same (rel731 A-42).
+ */
+export function withRide(tracker: Tracker, order: Pick<Order, "fulfillmentMode" | "state">): Tracker {
+  if (order.fulfillmentMode !== "delivery" || !["picked_up", "out_for_delivery"].includes(order.state)) return tracker;
+  const at = tracker.steps.findIndex((step) => step.key === "ready");
+  if (at < 0 || tracker.steps.some((step) => step.key === "delivered" && step.status !== "upcoming")) return tracker;
+  const steps = tracker.steps.map((step, index) => (index === at ? { ...step, status: "done" as const } : step));
+  steps.splice(at + 1, 0, { key: "on_the_way", status: "current", at: null, expectedAt: null, byFirstName: null, progress: null });
+  return { ...tracker, steps };
+}
+
 /** The server's ready time for this order: live tracker estimate when present, else the order's client promise. */
 export function orderReadyAt(order: { promiseBy?: string | null; tracker?: unknown } | null | undefined): string | null {
   if (!order) return null;
   return trackerOf(order)?.readyBy ?? order.promiseBy ?? null;
 }
 
-/** "2:41 PM" in Davao time. */
-export function clockOf(at: string | null | undefined): string | null {
-  if (!at) return null;
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleTimeString("en-US", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" });
-}
-
-/** "3:30 PM" today, "Tue 3:30 PM" on another day (Davao). */
-export function readyByLabel(at: string | null | undefined, now: number): string | null {
-  const time = clockOf(at);
-  if (!time || !at) return null;
-  const zone = { timeZone: "Asia/Manila" } as const;
-  const day = new Date(at).toLocaleDateString("en-CA", zone);
-  if (day === new Date(now).toLocaleDateString("en-CA", zone)) return time;
-  return `${new Date(at).toLocaleDateString("en-US", { ...zone, weekday: "short", month: "short", day: "numeric" })}, ${time}`;
-}
+export { clockOf, readyByLabel } from "@/lib/readyClock";
 
 /**
  * The step's name. Sent names the shop on Express, where the client chose it;
@@ -185,6 +191,8 @@ export function stepTitle(step: TrackerStep, input: { delivery: boolean; shop: s
       return "Printing";
     case "ready":
       return input.delivery ? "Ready for the rider" : "Ready for pickup";
+    case "on_the_way":
+      return "On its way";
     case "picked_up":
       return "Picked up";
     case "delivered":
@@ -352,7 +360,17 @@ export function printLine(order: Pick<Order, "expressOrder">): string | null {
   const settings: ExpressPrintSetting[] = express?.printSettings ?? [];
   if (!settings.length) return null;
   const pages = express?.money?.printedPages ?? settings.reduce((sum, row) => sum + (row.pages?.printed ?? 0) * (row.copies || 1), 0);
-  return orderLine(settings as Parameters<typeof orderLine>[0], pages || null, false);
+  // A per-page job may use both inks even when the legacy switch says "colour".
+  const perPage = settings.some((row) => row.printVersion === 2);
+  const prints = settings.map((row) => ({
+    paper: row.paper,
+    colour: row.colour,
+    product: row.productType,
+    colourMode: row.colourMode,
+    planSize: PLAN_SIZES.find((entry) => entry.value === row.paper)?.value,
+    planType: PLAN_TYPES.find((entry) => entry.value === row.planType)?.value,
+  }));
+  return orderLine(prints, pages || null, false, perPage);
 }
 
 /**

@@ -43,9 +43,9 @@ beforeEach(() => {
 it("asks how the shop was, with Send rating and Not now", async () => {
   jest.mocked(api.getOrder).mockResolvedValue(pickedUp());
   await renderScreen(<ExpressOrderRoute />);
-  // The panel and the card it leaves behind on the page.
-  expect((await screen.findAllByText(`How was ${SHOP_A.name}?`)).length).toBe(2);
-  expect(screen.getAllByText("Your stars show on their shop, so others know who prints well.").length).toBe(2);
+  // Only one draft and one send action, even while the panel is open.
+  expect((await screen.findAllByText(`How was ${SHOP_A.name}?`)).length).toBe(1);
+  expect(screen.getAllByText("Other customers may see your review with your first name and last initial.").length).toBe(1);
   expect(screen.getByRole("button", { name: "Not now" })).toBeTruthy();
 });
 
@@ -65,9 +65,17 @@ it("asks nothing once the order is rated", async () => {
 });
 
 // Presses spend the file: last.
-it("remembers Not now for this order", async () => {
+it("moves the draft onto the order when the one-time prompt closes", async () => {
   jest.mocked(api.getOrder).mockResolvedValue(pickedUp());
   await renderScreen(<ExpressOrderRoute />);
-  fireEvent.press(await screen.findByRole("button", { name: "Not now" }));
+  await fireEvent.press(await screen.findByRole("radio", { name: "4 stars, Good" }));
+  await fireEvent.press(screen.getByRole("checkbox", { name: "Clear print" }));
+  await fireEvent.changeText(screen.getByLabelText("Comment (optional)"), "Page one\nPage two");
+  await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
+  expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
+  expect(screen.getByRole("radio", { name: "4 stars, Good", checked: true })).toBeOnTheScreen();
+  expect(screen.getByRole("checkbox", { name: "Clear print", checked: true })).toBeOnTheScreen();
+  expect(screen.getByLabelText("Comment (optional)")).toHaveDisplayValue("Page one\nPage two");
+  expect(screen.getByRole("button", { name: "Send rating" })).toBeEnabled();
   expect(useRatingPrompt.getState().skipped).toEqual(["order_1"]);
 });

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -63,10 +63,34 @@ it("lists every release newest first, labelled, with a newer one read online", a
   const order = screen.getAllByTestId(/^release:/).map((row) => row.props.testID);
   expect(order).toEqual(["release:1.0.180", "release:1.0.171", "release:1.0.166", "release:1.0.158"]);
 
-  expect(screen.getByLabelText("Version 1.0.180, New feature, Not installed yet. Track your rider")).toBeTruthy();
-  expect(screen.getByLabelText("Version 1.0.171, Improvement, On this phone. Chat stays in view")).toBeTruthy();
-  expect(screen.getByLabelText("Version 1.0.166, Fix. Saving reliably")).toBeTruthy();
+  expect(screen.getByLabelText("Version 1.0.180, New feature, Not installed yet. 1 change")).toBeTruthy();
+  expect(screen.getByLabelText("Version 1.0.171, Improvement, On this phone. 1 change")).toBeTruthy();
+  expect(screen.getByText("Track your rider")).toBeTruthy();
+  expect(screen.getByText("Chat stays in view")).toBeTruthy();
+  const older = screen.getByRole("button", { name: "Version 1.0.166, Fix. 1 change", expanded: false });
+  expect(screen.queryByText("Saving reliably")).toBeNull();
+  await fireEvent.press(older);
+  expect(screen.getByText("Saving reliably")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: /1\.0\.166/, expanded: true }));
+  expect(screen.queryByText("Saving reliably")).toBeNull();
   expect(screen.queryByText("Online copy of 171")).toBeNull();
-  expect(screen.getByText("This phone has version 1.0.171. Every release is here, newest first.")).toBeTruthy();
-  expect(screen.queryByText(/You're offline/)).toBeNull();
+  expect(screen.getByText("Installed version 1.0.171")).toBeTruthy();
+  expect(screen.queryByText("Try again")).toBeNull();
+});
+
+it("previews long releases and never treats Expo's config version as an installed build", async () => {
+  useAppUpdate.setState({ installed: null });
+  useWhatsNewHistory.setState({
+    status: "online",
+    loadedAt: Date.now(),
+    online: [{ version: "1.0.180", kind: "fix", notes: ["First", "Second", "Third", "Fourth", "Fifth"] }],
+  });
+  await renderInSafeArea(<WhatsNewScreen />);
+
+  expect(screen.queryByText(/Installed version|On this phone/)).toBeNull();
+  expect(screen.getByText("Third")).toBeTruthy();
+  expect(screen.queryByText("Fourth")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Show all 5 changes in version 1.0.180" }));
+  expect(screen.getByText("Fifth")).toBeTruthy();
+  expect(screen.queryByText("Show all 5 changes")).toBeNull();
 });

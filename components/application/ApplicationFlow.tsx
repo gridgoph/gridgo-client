@@ -1,7 +1,7 @@
 import { router } from "expo-router";
-import { MailCheck } from "lucide-react-native";
+import { PrintSticker } from "@/components/PrintSticker";
 import { useEffect, useRef } from "react";
-import { Text, View } from "react-native";
+import { Keyboard, Text, type TextInput, View } from "react-native";
 
 import {
   ChecklistProgress,
@@ -27,14 +27,17 @@ import { SkeletonBlock, SkeletonLine } from "@/components/Skeleton";
 import { StatusChip } from "@/components/StatusChip";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
-import { useThemeColors } from "@/hooks/useTheme";
+import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
+import { holdUntilTime } from "@/lib/reschedule";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { CalendarDateField } from "@/components/form/CalendarDateField";
+import { calendarDayFromPicker, localPickerDay } from "@/lib/calendarDay";
 import type { ClientOrganization } from "@/lib/api";
 import {
   accountProblems,
   BUSINESS_TYPES,
   documentProblems,
   DOCUMENT_PRIVACY,
-  formatDateTyping,
   GOVERNMENT_ID_TYPES,
   governmentIdLabel,
   idCanHaveNoExpiry,
@@ -86,6 +89,7 @@ export function ApplicationFlow({
     goTo,
     pickDocument,
     removeDocument,
+    keepDocument,
     retryDocument,
     sendCode,
     setCode,
@@ -114,6 +118,12 @@ export function ApplicationFlow({
   const stepId = step?.id ?? "account";
   const last = index === steps.length - 1;
   const organizationTrack = mode !== "apply" || draft.accountType === "organization";
+  const now = useServerDeadlineNow(email.expiresAt);
+  const emailExpired = !!email.expiresAt && Date.parse(email.expiresAt) <= now;
+  const emailVerified = email.phase === "verified" && !emailExpired;
+  const emailUntil = holdUntilTime(email.expiresAt);
+  const submitBy = emailUntil ? `Submit by ${emailUntil} (Manila time).` : "Submit before the code expires.";
+  const needsCode = last && organizationTrack && !emailVerified;
   const checklist = currentChecklist(state);
   const today = manilaToday();
   const accountShown = showProblem && stepId === "account" ? accountProblems(draft) : {};
@@ -141,6 +151,42 @@ export function ApplicationFlow({
     : checklist;
   const officerWord = organizationTrack ? "officer" : "signatory";
   const currentOfficer = organization?.currentOfficer?.fullName ?? null;
+  const reducedMotion = useReducedMotion();
+  const yesterday = localPickerDay(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const content = useRef<View>(null);
+  const anchors = useRef<Record<string, View | null>>({});
+  const dateOfBirth = useRef<TextInput>(null);
+  const address = useRef<TextInput>(null);
+  const mobile = useRef<TextInput>(null);
+  const school = useRef<TextInput>(null);
+  const nature = useRef<TextInput>(null);
+  const adviser = useRef<TextInput>(null);
+  const studentExpiry = useRef<TextInput>(null);
+
+  function continueStep() {
+    Keyboard.dismiss();
+    next();
+    if (!useClientApplication.getState().showProblem) return;
+    const account = accountProblems(draft);
+    const key = stepId === "account"
+      ? ["businessType", "businessName", "school", "businessNature"].find((name) => account[name])
+      : stepId === "person"
+        ? Object.keys(personProblems(draft.person, { organization: organizationTrack, today }))[0]
+        : documentRows.find(({ key, required }) =>
+          (!draft.documents[key] && (required || sentBack?.documents[key])) ||
+          (draft.documents[key] && uploads[key]?.phase === "failed"))?.key;
+    if (!key) return;
+    // Wait for validation messages to change the measured positions.
+    requestAnimationFrame(() => {
+      const target = anchors.current[key];
+      if (!content.current || !target) return;
+      target.measureLayout(content.current, (_x, y) => {
+        scrollRef.current?.scrollTo?.({ y: Math.max(0, y - 12), animated: !reducedMotion });
+      }, () => undefined);
+    });
+  }
+
   const caseNow = useSession((s) => s.user?.approvalCase ?? null);
   // The read-back's words when it landed; the session's reason until then, or
   // from an API that has no read-back.
@@ -197,7 +243,8 @@ export function ApplicationFlow({
 
   // The code box carries its own button; a second one under it would be two
   // primaries for one action.
-  const codeOpen = stepId === "email" && (email.phase === "sent" || email.phase === "verifying");
+  const codeOpen = stepId === "email" && (email.phase === "verifying" ||
+    (!emailExpired && (email.phase === "sent" || (email.phase === "sending" && !!email.resendAfter))));
 
   return (
     <FormScreen
@@ -210,7 +257,7 @@ export function ApplicationFlow({
         />
       }
     >
-      <View className="gg-page gap-8 pb-16 pt-4">
+      <View ref={content} collapsable={false} className="gg-page gap-5 pb-8 pt-3">
         <RequestStepper steps={steps} currentIndex={index} />
 
         {/*
@@ -230,7 +277,7 @@ export function ApplicationFlow({
             }
             body={
               mode === "first_officer"
-                ? "Your organization is approved. Verify the officer who answers for it now, so their name can go on your invoices and statements."
+                ? "Organization approved. Verify the officer named on your invoices and statements."
                 : "Operations checks this before the account changes. You keep ordering as you do now in the meantime."
             }
           >
@@ -252,7 +299,7 @@ export function ApplicationFlow({
             ) : null}
 
             {draft.accountType === "business" && mode === "apply" ? (
-              <FormField label="How is it registered?" error={accountShown.businessType}>
+              <FormField label="How is it registered?" fieldRef={(view) => { anchors.current.businessType = view; }} error={accountShown.businessType}>
                 <View className="gap-3" accessibilityRole="radiogroup">
                   {BUSINESS_TYPES.map((option) => (
                     <ChoiceCard
@@ -269,7 +316,7 @@ export function ApplicationFlow({
 
             <FormField
               label={organizationTrack ? "Organization name" : "Registered business name"}
-              error={accountShown.businessName}
+              fieldRef={(view) => { anchors.current.businessName = view; }} error={accountShown.businessName}
               helper={
                 organizationTrack
                   ? "As the school knows it. GRIDGO prints it on your invoices."
@@ -278,8 +325,11 @@ export function ApplicationFlow({
             >
               <TextField
                 value={draft.businessName}
+                invalid={!!accountShown.businessName}
                 onChangeText={(businessName) => edit({ businessName })}
-                placeholder={organizationTrack ? "Grade 10 Parents-Teachers Association" : "Bautista Trading"}
+                returnKeyType="next"
+                onSubmitEditing={() => (organizationTrack ? school : nature).current?.focus()}
+                placeholder={organizationTrack ? "Grade 10 PTA" : "Bautista Trading"}
                 accessibilityLabel={organizationTrack ? "Organization name" : "Registered business name"}
                 autoCapitalize="words"
               />
@@ -288,13 +338,17 @@ export function ApplicationFlow({
             {organizationTrack ? (
               <FormField
                 label="School"
-                error={accountShown.school}
-                helper="Two organizations can share a school, but not a name at the same school."
+                fieldRef={(view) => { anchors.current.school = view; }} error={accountShown.school}
+                helper="Each organization at your school needs a unique name."
               >
                 <TextField
                   value={draft.school}
+                  invalid={!!accountShown.school}
                   onChangeText={(school) => edit({ school })}
-                  placeholder="Davao City National High School"
+                  inputRef={school}
+                  returnKeyType="next"
+                  onSubmitEditing={() => nature.current?.focus()}
+                  placeholder="School name"
                   accessibilityLabel="School"
                   autoCapitalize="words"
                 />
@@ -303,13 +357,17 @@ export function ApplicationFlow({
 
             <FormField
               label="What do you do?"
-              error={accountShown.businessNature}
-              helper="One line for Operations — events, uniforms, a school fair."
+              fieldRef={(view) => { anchors.current.businessNature = view; }} error={accountShown.businessNature}
+              helper="Describe your activities in one line."
             >
               <TextField
                 value={draft.businessNature}
+                invalid={!!accountShown.businessNature}
                 onChangeText={(businessNature) => edit({ businessNature })}
-                placeholder={organizationTrack ? "Parents' association for Grade 10" : "Events and corporate merchandise"}
+                inputRef={nature}
+                returnKeyType={organizationTrack ? "next" : "done"}
+                onSubmitEditing={organizationTrack ? () => adviser.current?.focus() : undefined}
+                placeholder={organizationTrack ? "School events" : "Merchandise"}
                 accessibilityLabel="What do you do?"
                 autoCapitalize="sentences"
               />
@@ -324,7 +382,8 @@ export function ApplicationFlow({
                 <TextField
                   value={draft.facultyAdviserContact}
                   onChangeText={(facultyAdviserContact) => edit({ facultyAdviserContact })}
-                  placeholder="Ms. Cruz, 0917 123 4567"
+                  inputRef={adviser}
+                  placeholder="Name and contact"
                   accessibilityLabel="Faculty adviser's contact"
                 />
               </FormField>
@@ -343,15 +402,18 @@ export function ApplicationFlow({
             }
             body={
               mode === "handover"
-                ? `Enter the new officer's details exactly as they are on their ID. ${currentOfficer ?? "The current officer"} stays the officer of record until Operations approves them, and ordering carries on as normal.`
+                ? `Use the new officer’s ID. ${currentOfficer ?? "The current officer"} stays responsible until Operations approves the change. You can still order.`
                 : organizationTrack
-                  ? "The officer answers for this account, and their name goes on every invoice and statement. Enter the details exactly as they are on the ID."
-                  : "The owner or the person authorised to sign. Enter the details exactly as they are on the ID."
+                  ? "Use the officer’s ID details. Their name appears on every invoice and statement."
+                  : "Use the owner’s or authorised signatory’s ID details."
             }
           >
-            <FormField label="Full name" error={personShown.fullName}>
+            <FormField label="Full name" fieldRef={(view) => { anchors.current.fullName = view; }} error={personShown.fullName}>
               <TextField
+                returnKeyType="next"
+                onSubmitEditing={() => dateOfBirth.current?.focus()}
                 value={draft.person.fullName}
+                invalid={!!personShown.fullName}
                 onChangeText={(fullName) => editPerson({ fullName })}
                 placeholder="Ana Marie Reyes"
                 accessibilityLabel="Full name"
@@ -359,44 +421,53 @@ export function ApplicationFlow({
                 textContentType="name"
               />
             </FormField>
-            <FormField label="Date of birth" error={personShown.dateOfBirth} helper="Year, month, day — 2004-03-15.">
-              <TextField
+            <FormField label="Date of birth" fieldRef={(view) => { anchors.current.dateOfBirth = view; }} error={personShown.dateOfBirth}>
+              <CalendarDateField
+                inputRef={dateOfBirth}
+                maximumDay={calendarDayFromPicker(yesterday)}
+                onNext={() => address.current?.focus()}
                 value={draft.person.dateOfBirth}
-                onChangeText={(value) => editPerson({ dateOfBirth: formatDateTyping(value) })}
-                placeholder="YYYY-MM-DD"
+                onChange={(dateOfBirth) => editPerson({ dateOfBirth })}
+                invalid={!!personShown.dateOfBirth}
                 accessibilityLabel="Date of birth"
-                keyboardType="number-pad"
-                maxLength={10}
               />
             </FormField>
             <View className="gap-2">
-              <FormField label="Address" error={personShown.address} helper="As it is printed on the ID.">
+              <FormField label="Address" fieldRef={(view) => { anchors.current.address = view; }} error={personShown.address}>
                 <TextField
                   value={draft.person.address}
+                  invalid={!!personShown.address}
                   onChangeText={(address) => editPerson({ address })}
-                  placeholder="Purok 3, Bajada, Davao City"
+                  inputRef={address}
+                  multiline
+                  multilineMinHeight={72}
+                  returnKeyType="next"
+                  onSubmitEditing={() => mobile.current?.focus()}
+                  placeholder="Address on ID"
                   accessibilityLabel="Address"
                   autoCapitalize="words"
                 />
               </FormField>
-              <WhyWeAsk>Operations check it against the ID you send. Shops and riders never see it.</WhyWeAsk>
+              <WhyWeAsk>Only Operations checks this against your ID.</WhyWeAsk>
             </View>
             <View className="gap-2">
-              <FormField label="Mobile number" error={personShown.phone}>
+              <FormField label="Mobile number" fieldRef={(view) => { anchors.current.phone = view; }} error={personShown.phone}>
                 <TextField
                   value={draft.person.phone}
+                  invalid={!!personShown.phone}
                   onChangeText={(phone) => editPerson({ phone })}
                   placeholder="0917 123 4567"
                   accessibilityLabel="Mobile number"
+                  inputRef={mobile}
                   keyboardType="phone-pad"
                   textContentType="telephoneNumber"
                   autoCorrect={false}
                 />
               </FormField>
-              <WhyWeAsk>Operations call this number if they need to check the application with you.</WhyWeAsk>
+              <WhyWeAsk>For application questions from Operations.</WhyWeAsk>
             </View>
 
-            <FormField label="Primary government ID" error={personShown.governmentIdType}>
+            <FormField label="Primary government ID" fieldRef={(view) => { anchors.current.governmentIdType = view; }} error={personShown.governmentIdType}>
               <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
                 {GOVERNMENT_ID_TYPES.map((option) => (
                   <ChoicePill
@@ -415,14 +486,14 @@ export function ApplicationFlow({
             </FormField>
 
             {draft.person.governmentIdHasNoExpiry && idCanHaveNoExpiry(draft.person.governmentIdType) ? null : (
-              <FormField label="ID valid until" error={personShown.governmentIdExpiresOn} helper="The expiry date printed on the ID.">
-                <TextField
+              <FormField label="ID valid until" fieldRef={(view) => { anchors.current.governmentIdExpiresOn = view; }} error={personShown.governmentIdExpiresOn}>
+                <CalendarDateField
+                  minimumDay={today}
+                  onNext={organizationTrack ? () => studentExpiry.current?.focus() : undefined}
                   value={draft.person.governmentIdExpiresOn}
-                  onChangeText={(value) => editPerson({ governmentIdExpiresOn: formatDateTyping(value) })}
-                  placeholder="YYYY-MM-DD"
+                  onChange={(governmentIdExpiresOn) => editPerson({ governmentIdExpiresOn })}
+                  invalid={!!personShown.governmentIdExpiresOn}
                   accessibilityLabel="ID valid until"
-                  keyboardType="number-pad"
-                  maxLength={10}
                 />
               </FormField>
             )}
@@ -437,24 +508,24 @@ export function ApplicationFlow({
             {organizationTrack ? (
               <FormField
                 label="Student ID valid until"
-                error={personShown.studentIdExpiresOn}
-                helper="The last day the student ID is valid, from the card or the enrolment form."
+                fieldRef={(view) => { anchors.current.studentIdExpiresOn = view; }} error={personShown.studentIdExpiresOn}
+                helper="Use the date on your card or enrolment form."
               >
-                <TextField
+                <CalendarDateField
+                  inputRef={studentExpiry}
+                  minimumDay={today}
                   value={draft.person.studentIdExpiresOn}
-                  onChangeText={(value) => editPerson({ studentIdExpiresOn: formatDateTyping(value) })}
-                  placeholder="YYYY-MM-DD"
+                  onChange={(studentIdExpiresOn) => editPerson({ studentIdExpiresOn })}
+                  invalid={!!personShown.studentIdExpiresOn}
                   accessibilityLabel="Student ID valid until"
-                  keyboardType="number-pad"
-                  maxLength={10}
                 />
               </FormField>
             ) : null}
 
-            <View className="gap-2">
+            <View ref={(view) => { anchors.current.confirm = view; }} collapsable={false} className="gap-2">
               <CheckRow
                 label="The ID is the original and has not expired"
-                hint="A clear photo or scan of the card itself, not a photocopy."
+                hint="Use a photo or scan of the original card."
                 checked={draft.person.originalId}
                 onPress={() => editPerson({ originalId: !draft.person.originalId })}
               />
@@ -464,7 +535,7 @@ export function ApplicationFlow({
                 onPress={() => editPerson({ detailsMatchId: !draft.person.detailsMatchId })}
               />
               {personShown.confirm ? (
-                <Text className="text-caption text-error">{personShown.confirm}</Text>
+                <Text accessibilityRole="alert" className="text-caption text-error">{personShown.confirm}</Text>
               ) : null}
             </View>
           </StepShell>
@@ -478,15 +549,15 @@ export function ApplicationFlow({
                   ? "Upload the document again"
                   : "Upload those documents again"
                 : mode === "handover"
-                  ? "Add the new officer's documents"
+                  ? "New officer’s files"
                   : "Add your documents"
             }
             body={
               sentBackCount
-                ? "The rest are kept from your last application. Operations opens every one before approving the account."
+                ? "Add the files Operations requested. Check the others before sending."
                 : mode === "handover"
-                ? "Fresh copies in the new officer's name. Files from an earlier approval cannot be reused."
-                : "A clear photo or a PDF of each. Operations opens every one before approving the account."
+                ? "Use new copies in the officer’s name."
+                : "Use a clear photo or PDF for each document."
             }
           >
             <PrivacyNote>{DOCUMENT_PRIVACY}</PrivacyNote>
@@ -495,13 +566,17 @@ export function ApplicationFlow({
               {documentRows.map((item) => (
                 <DocumentRow
                   key={item.key}
-                  item={item}
+                  fieldRef={(view) => { anchors.current[item.key] = view; }}
+                  item={item.key === "government_id" && draft.person.governmentIdType ? {
+                    ...item, hint: `Photo or scan of the original, valid ${governmentIdLabel(draft.person.governmentIdType)}.`,
+                  } : item}
                   uploaded={draft.documents[item.key]}
                   upload={uploads[item.key]}
                   missing={Boolean(documentsShown[item.key])}
                   sentBack={sentBack?.documents[item.key] ?? null}
                   onAdd={() => void pickDocument(item.key)}
                   onRemove={() => removeDocument(item.key)}
+                  onKeep={() => keepDocument(item.key)}
                   onRetry={() => void retryDocument(item.key)}
                 />
               ))}
@@ -515,35 +590,31 @@ export function ApplicationFlow({
           codeOpen ? (
             <OtpCodeStep
               heading="Enter the code"
-              body={`We sent a 6-digit code to ${loginEmail}. It works for 10 minutes.`}
+              body={`Check ${loginEmail} for your 6-digit code.${emailUntil ? ` Use it by ${emailUntil} (Manila time).` : ""}`}
               code={email.code}
               onChangeCode={setCode}
               onSubmit={() => void verifyCode()}
               onResend={() => void sendCode()}
-              busy={email.phase === "verifying"}
+              resendAfter={email.resendAfter}
+              busy={email.phase === "verifying" || email.phase === "sending"}
               submitLabel="Verify email"
-              busyLabel="Checking…"
-              error={email.error ? <Text className="text-body text-error">{email.error}</Text> : null}
+              busyLabel={email.phase === "sending" ? "Sending code…" : "Checking…"}
+              error={email.error ? <Text accessibilityRole="alert" className="text-body text-error">{email.error}</Text> : null}
             />
           ) : (
             <StepShell
-              heading="Verify the organization email"
-              body="The organization signs in with one shared email that passes from officer to officer. A code sent there shows the organization still holds it."
+              heading={emailVerified ? "Email verified" : emailExpired ? "Code expired" : "Verify email"}
+              body={
+                emailVerified ? submitBy : emailExpired
+                  ? "Your answers and files are still here. Request another code to continue."
+                  : "We’ll send a 6-digit code to this address. You’ll have 10 minutes to submit."
+              }
             >
-              <EmailPanel email={loginEmail} verified={email.phase === "verified"} />
-              {email.error ? <Text className="text-body text-error">{email.error}</Text> : null}
-              {showProblem && email.phase !== "verified" ? (
-                <Text className="text-caption text-error">Verify the email to continue.</Text>
+              <EmailPanel email={loginEmail} />
+              {email.error ? <Text accessibilityRole="alert" className="text-body text-error">{email.error}</Text> : null}
+              {!emailVerified && !emailExpired ? (
+                <Text className="text-caption text-text-secondary">To switch emails, edit Your details first.</Text>
               ) : null}
-              {email.phase === "verified" ? (
-                <Text className="text-caption text-text-muted">
-                  Send the application in the next 10 minutes, or you will need a new code.
-                </Text>
-              ) : (
-                <Text className="text-caption text-text-muted">
-                  Send the code when you are ready to finish — it works for 10 minutes. To use a different email, change the sign-in email in Your details first.
-                </Text>
-              )}
             </StepShell>
           )
         ) : null}
@@ -553,8 +624,8 @@ export function ApplicationFlow({
             heading="Check and send"
             body={
               mode === "handover"
-                ? `${currentOfficer ?? "The current officer"} stays the officer of record until Operations approves ${draft.person.fullName.trim() || "the new officer"}. Orders keep the current officer's name until then, and ordering is not paused.`
-                : "This goes to Operations. Nothing on the account changes until they approve it, and you keep ordering in the meantime."
+                ? `New orders stay under ${currentOfficer ?? "the current officer"} until Operations approves ${draft.person.fullName.trim() || "the new officer"}.`
+                : "Keep ordering as usual. Changes apply once Operations approves."
             }
           >
             {mode !== "handover" ? (
@@ -620,12 +691,19 @@ export function ApplicationFlow({
 
             {organizationTrack ? (
               <View className="gap-2">
-                <Text className="text-caption text-text-muted">Organization email</Text>
+                <Text className="text-caption text-text-secondary">Organization email</Text>
+                <Text selectable className="text-body text-text-primary">{loginEmail || "—"}</Text>
                 <View className="flex-row flex-wrap items-center gap-2">
-                  <Text className="text-body-lg text-text-primary">{loginEmail || "—"}</Text>
-                  {email.phase === "verified" ? (
-                    <StatusChip tone="success" label="Verified" icon="circle-check" />
-                  ) : null}
+                  {emailVerified ? (
+                    <>
+                      <StatusChip tone="success" label="Verified" icon="circle-check" />
+                      <Text className="text-caption text-text-secondary">{submitBy}</Text>
+                    </>
+                  ) : (
+                    <Text accessibilityRole="alert" className="text-body text-error">
+                      {emailExpired ? "Code expired. Verify again to send." : "Verify your email to send."}
+                    </Text>
+                  )}
                 </View>
               </View>
             ) : null}
@@ -637,29 +715,25 @@ export function ApplicationFlow({
         ) : null}
 
         {notice ? (
-          notice.tone === "error" && last ? (
-            <ErrorState
-              label="Not sent"
-              body={notice.message}
-              retryLabel="Try again"
-              onRetry={() => void finish()}
-            />
-          ) : (
-            <Text className={notice.tone === "error" ? "text-body text-error" : "text-body text-text-secondary"}>
-              {notice.message}
-            </Text>
-          )
+          <Text
+            accessibilityRole={notice.tone === "error" ? "alert" : undefined}
+            className={notice.tone === "error" ? "text-body text-error" : "text-body text-text-secondary"}
+          >
+            {notice.message}
+          </Text>
         ) : null}
 
         <View className="gap-3">
-          {stepId === "email" && email.phase === "idle" ? (
-            <PrimaryButton label="Send code" onPress={() => void sendCode()} />
-          ) : stepId === "email" && email.phase === "sending" ? (
+          {codeOpen ? null : stepId === "email" && email.phase === "sending" ? (
             <PrimaryButton label="Sending code…" disabled />
-          ) : codeOpen ? null : last ? (
+          ) : stepId === "email" && !emailVerified ? (
+            <PrimaryButton label={emailExpired ? "Send new code" : "Send code"} onPress={() => void sendCode()} />
+          ) : needsCode && !submitting ? (
+            <PrimaryButton label="Verify email again" onPress={() => goTo("email")} />
+          ) : last ? (
             <PrimaryButton label={primaryLabel} disabled={submitting} onPress={() => void finish()} />
           ) : (
-            <PrimaryButton label={primaryLabel} onPress={next} />
+            <PrimaryButton label={primaryLabel} onPress={continueStep} />
           )}
           {index > 0 ? <SecondaryButton label="Back" onPress={back} /> : null}
           {index === 0 ? <SecondaryButton label="Not now" onPress={() => router.back()} /> : null}
@@ -669,18 +743,14 @@ export function ApplicationFlow({
   );
 }
 
-function EmailPanel({ email, verified }: { email: string; verified: boolean }) {
-  const colors = useThemeColors();
+function EmailPanel({ email }: { email: string }) {
   return (
-    <View className="gg-card flex-row items-center gap-3">
-      <MailCheck size={22} color={verified ? colors.success : colors.textSecondary} strokeWidth={2} aria-hidden />
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-caption text-text-muted">Organization sign-in email</Text>
-        <Text className="text-body-lg font-medium text-text-primary" numberOfLines={1}>
-          {email || "—"}
-        </Text>
+    <View className="gg-card gap-2">
+      <View className="flex-row items-center gap-2">
+        <PrintSticker name="email" size={28} />
+        <Text className="min-w-0 flex-1 text-caption text-text-secondary">Organization sign-in email</Text>
       </View>
-      {verified ? <StatusChip tone="success" label="Verified" icon="circle-check" /> : null}
+      <Text selectable className="text-body font-medium text-text-primary">{email || "—"}</Text>
     </View>
   );
 }

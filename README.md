@@ -4,6 +4,20 @@ The business-client app for GRIDGO, a Davao City managed-printing marketplace. I
 
 React Native, Expo Router, NativeWind. [package.json](package.json) owns the dependency versions.
 
+## Icon library
+
+Open [the icon library](docs/icons/index.html) locally to search by name, family, state or component. Select a tile for the source, usage example and SVG or PNG download. The Light and Dark controls preview the same artwork used by the client.
+
+- [The typed catalog](components/icons/library.ts) lists custom components and their variants. Add new artwork there and keep the original component as the editable source. Screens import individual components directly.
+- Run `npm run icons` with Node 24 after changing an icon or adding a Lucide import. Commit [the generated index](docs/icons/catalog.js) with the change. `npm run icons:check` checks for drift in CI.
+- Run `npm run icons -- --export` for the portable library in `dist/icon-library`. It includes a standalone HTML file, SVG files in both themes, original PNGs, a JSON manifest and the Lucide license. Animated icons export as static states. The progress ring uses a 3-of-5 example.
+
+The catalog covers app-owned interface icons, sign-in marks, Lucide imports and packaged images in `assets/images`. It excludes customer files, payment QR codes, remote logos and dynamically drawn content such as signatures. Google and Facebook marks belong to their respective owners.
+
+## Store artwork
+
+[Review the iPhone and Play screenshot sets](docs/store/README.md), [compare the six scenes](docs/store/preview.png) or open [the Firstmate beta handoff](docs/store/FIRSTMATE.md). The offline artwork tools are separate from the installed app.
+
 ## Where this sits
 
 GRIDGO ships one app per role. This repo is the client app only.
@@ -210,12 +224,12 @@ inlined in `base/assets/index.android.bundle`. Unless **submit_to_play** is sele
 the run publishes nothing: no APK, no landing-site upload, no GitHub Release, no release push and no What's new record. The
 artifact is kept for 30 days.
 
-The run sets `EXPO_PUBLIC_APP_DISTRIBUTION=play` when it builds. Google Play does not
-allow an app installed from Play to offer an APK from somewhere else. With the flag set,
-the update sheet, the pinned update card, the "Updated to" item and the release push's
-download link are all off (`lib/buildDistribution.ts`, `offersSideloadUpdates` in
-`lib/appUpdate.ts`). Play delivers the updates. When the flag is not set, the build is the
-side-load APK, and it behaves as before.
+A Play build from `main` carries the native `production-play` update channel.
+Client checks that channel even if an over-the-air update loses the JavaScript
+flag `EXPO_PUBLIC_APP_DISTRIBUTION=play`. The flag also identifies Play builds on
+the shared preview channel. Both testing and production installs register for
+Play notices, hide APK updates and open the app’s Play listing. Sideloaded APKs
+keep their download prompt.
 
 **versionCode.** Play accepts only a versionCode higher than every one it has seen for
 the app. The versionCode is the workflow's run number (`GRIDGO_BUILD_NUMBER`, see

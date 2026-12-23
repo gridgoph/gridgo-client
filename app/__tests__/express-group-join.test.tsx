@@ -54,6 +54,22 @@ it("says a full group calmly and offers printing alone", async () => {
   expect(screen.getByText("Print on your own")).toBeTruthy();
 });
 
+it("explains pickup and off-app repayment without a delivery fee", async () => {
+  jest.mocked(api.getExpressGroupInvite).mockResolvedValue({ ...invite(20), fulfillmentMode: "pickup" });
+  await renderScreen(<JoinGroupScreen />);
+  expect(await screen.findByText("Pickup by the host")).toBeTruthy();
+  expect(screen.getByText(/Ana pays GRIDGO.*repay the host outside the app/)).toBeTruthy();
+  expect(screen.queryByText(/delivery|split one pickup/)).toBeNull();
+});
+
+it("replaces the join button when the time to add files has expired", async () => {
+  jest.mocked(api.getExpressGroupInvite).mockResolvedValue(invite(-2));
+  await renderScreen(<JoinGroupScreen />);
+  expect(await screen.findByText("This group is closed")).toBeTruthy();
+  expect(screen.getByText("Print on your own")).toBeTruthy();
+  expect(screen.queryByText("Join Ana's group")).toBeNull();
+});
+
 // One press per file: this test goes last.
 it("joins and opens the group", async () => {
   jest.mocked(api.getExpressGroupInvite).mockResolvedValue(invite(20));

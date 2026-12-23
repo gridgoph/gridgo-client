@@ -57,14 +57,12 @@ describe("a save GRIDGO does not keep", () => {
 
     await renderInSafeArea(<PrioritiesScreen />);
 
-    fireEvent.press(screen.getByLabelText("Cost"));
-    await screen.findByText("So far: quality, then speed.");
-    fireEvent.press(screen.getByLabelText("Distance"));
-    await screen.findByText("So far: quality, then speed, then distance.");
-    fireEvent.press(screen.getByLabelText("Cost"));
-    await screen.findByText("GRIDGO matches on quality, then speed, then distance, and last cost.");
-
-    fireEvent.press(screen.getByLabelText("Save this order"));
+    await fireEvent.press(screen.getByLabelText("Cost"));
+    await fireEvent.press(screen.getByLabelText("Move Cost to position 4"));
+    expect(screen.getByLabelText("Distance").props.accessibilityValue.text).toBe("Ranked 3");
+    expect(screen.getByLabelText("Cost").props.accessibilityValue.text).toBe("Ranked 4");
+    expect(api.savePreferences).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText("Save priorities"));
 
     expect(await screen.findByText("Not saved")).toBeTruthy();
     expect(screen.getByText(/Cannot reach GRIDGO/)).toBeTruthy();
@@ -73,7 +71,7 @@ describe("a save GRIDGO does not keep", () => {
     expect(usePriorities.getState().ranking).toEqual(["quality", "speed", "cost", "distance"]);
     expect(mockBack).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByLabelText("Try again"));
+    await fireEvent.press(screen.getByLabelText("Try again"));
 
     expect(await screen.findByLabelText("Saved")).toBeTruthy();
     expect(screen.queryByText("Not saved")).toBeNull();

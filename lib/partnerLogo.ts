@@ -25,7 +25,7 @@ export const LOGO_MAX_BYTES = 5 * 1024 * 1024;
 export const LOGO_MAX_ZOOM_CAP = 8;
 
 export const LOGO_CARD_GUIDE =
-  "At least 512 px on each side. You can crop it to a square before upload. Shows on member chips, My orgs, member cards and checkout.";
+  "At least 512 px per side. Crop it to a square before upload. Approved logos appear on member cards and at checkout.";
 
 export const LOGO_NOT_IMAGE =
   "This file is not a supported image. Pick a JPEG, PNG or WebP photo instead.";

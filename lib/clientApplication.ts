@@ -20,6 +20,9 @@ import type {
   SubmittedApplication,
 } from "@/lib/api";
 import { mobileNumberProblem } from "@/lib/accountProfile";
+import { isCalendarDate } from "@/lib/calendarDay";
+
+export { formatDateTyping, isCalendarDate, manilaToday } from "@/lib/calendarDay";
 
 /** Which flow is running. */
 export type ApplicationMode =
@@ -173,7 +176,7 @@ export function idCanHaveNoExpiry(value: GovernmentIdType | null): boolean {
 
 /** Said beside every upload, because these are ID documents. */
 export const DOCUMENT_PRIVACY =
-  "Only GRIDGO Operations can open these files — not shops, not riders, and not this app once they are sent. They are kept while your account is open, and for one year after it closes or an application is turned down.";
+  "Only GRIDGO Operations can open these files. Shops, riders and this app can’t reopen them. Kept while your account is open and for one year after closure or rejection.";
 
 /* --------------------------------------------------------------------------
    The draft
@@ -347,8 +350,7 @@ export function applicationSteps(
   accountType: ApplicationDraft["accountType"],
 ): ApplicationStep[] {
   const organization = mode !== "apply" || accountType === "organization";
-  // Short labels: five numbered pills share a phone's width. "ID" is the step
-  // that takes the officer's or signatory's details as they are on their ID.
+  // Short labels keep all five steps readable on a phone at standard type.
   const steps: ApplicationStep[] = [];
   if (mode !== "handover") steps.push({ id: "account", label: "About" });
   steps.push({ id: "person", label: "ID" });
@@ -362,33 +364,6 @@ export function applicationSteps(
    Checking answers
    -------------------------------------------------------------------------- */
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** A real calendar date as YYYY-MM-DD, or false. */
-export function isCalendarDate(value: string): boolean {
-  const match = ISO_DATE.exec(value);
-  if (!match) return false;
-  const [, y, m, d] = match.map(Number) as [number, number, number, number];
-  const date = new Date(Date.UTC(y, m - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
-}
-
-/**
- * Typing a date with the number pad: digits only, with the dashes put in for
- * the client, so "20040315" reads "2004-03-15" as it is typed.
- */
-export function formatDateTyping(value: string): string {
-  const digits = value.replaceAll(/\D/g, "").slice(0, 8);
-  if (digits.length <= 4) return digits;
-  if (digits.length <= 6) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
-  return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`;
-}
-
-/** Today in Manila as YYYY-MM-DD — the day GRIDGO checks expiry against. */
-export function manilaToday(now: Date = new Date()): string {
-  return new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
-}
-
 export type FieldProblems = Partial<Record<string, string>>;
 
 export function accountProblems(draft: ApplicationDraft): FieldProblems {
@@ -397,17 +372,17 @@ export function accountProblems(draft: ApplicationDraft): FieldProblems {
   if (!organization && !draft.businessType) problems.businessType = "Choose how the business is registered.";
   if (!draft.businessName.trim()) {
     problems.businessName = organization
-      ? "Enter the organization's name, as the school knows it."
-      : "Enter the business name, as registered.";
+      ? "Enter the organization name."
+      : "Enter the registered name.";
   } else if (draft.businessName.trim().length > 200) {
-    problems.businessName = "Keep the name under 200 characters.";
+    problems.businessName = "Use 200 characters or fewer.";
   }
   if (!draft.businessNature.trim()) {
     problems.businessNature = organization
       ? "Say what the organization does."
       : "Say what the business does.";
   }
-  if (organization && !draft.school.trim()) problems.school = "Enter the school this organization belongs to.";
+  if (organization && !draft.school.trim()) problems.school = "Enter the school name.";
   return problems;
 }
 
@@ -416,31 +391,31 @@ export function personProblems(
   { organization, today }: { organization: boolean; today: string },
 ): FieldProblems {
   const problems: FieldProblems = {};
-  if (!person.fullName.trim()) problems.fullName = "Enter the full name exactly as it is on the ID.";
+  if (!person.fullName.trim()) problems.fullName = "Use the name on the ID.";
   if (!isCalendarDate(person.dateOfBirth) || person.dateOfBirth >= today) {
-    problems.dateOfBirth = "Enter the date of birth as YYYY-MM-DD, for example 2004-03-15.";
+    problems.dateOfBirth = "Choose a past date or type YYYY-MM-DD.";
   }
-  if (!person.address.trim()) problems.address = "Enter the address as it is on the ID.";
+  if (!person.address.trim()) problems.address = "Use the address on the ID.";
   const phone = mobileNumberProblem(person.phone);
-  if (phone) problems.phone = phone;
-  if (!person.governmentIdType) problems.governmentIdType = "Choose which ID you are sending.";
+  if (phone) problems.phone = person.phone.trim() ? "Use a Philippine number like 0917 123 4567." : "Enter a mobile number.";
+  if (!person.governmentIdType) problems.governmentIdType = "Choose an ID.";
   const noExpiry = person.governmentIdHasNoExpiry && idCanHaveNoExpiry(person.governmentIdType);
   if (!noExpiry) {
     if (!isCalendarDate(person.governmentIdExpiresOn)) {
-      problems.governmentIdExpiresOn = "Enter the expiry date on the ID as YYYY-MM-DD.";
+      problems.governmentIdExpiresOn = "Enter the expiry date.";
     } else if (person.governmentIdExpiresOn < today) {
-      problems.governmentIdExpiresOn = "This ID has expired. Send one that is still valid.";
+      problems.governmentIdExpiresOn = "This ID has expired.";
     }
   }
   if (organization) {
     if (!isCalendarDate(person.studentIdExpiresOn)) {
-      problems.studentIdExpiresOn = "Enter the date the student ID is valid until, as YYYY-MM-DD.";
+      problems.studentIdExpiresOn = "Enter the student ID expiry.";
     } else if (person.studentIdExpiresOn < today) {
-      problems.studentIdExpiresOn = "This student ID has expired. Send one that is still valid.";
+      problems.studentIdExpiresOn = "This student ID has expired.";
     }
   }
   if (!person.originalId || !person.detailsMatchId) {
-    problems.confirm = "Tick both to confirm the ID is the original and the details match it.";
+    problems.confirm = "Confirm both statements.";
   }
   return problems;
 }

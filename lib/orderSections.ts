@@ -1,4 +1,3 @@
-import { cashOrderLine } from "@/lib/cash";
 /**
  * The order screen's shape: one latest-progress docket that opens onto the
  * job's whole history, then three folding sections (gridgo-client#129).
@@ -11,7 +10,9 @@ import { cashOrderLine } from "@/lib/cash";
 
 import type { Order, ProductionPhoto } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
+import { cashOrderLine, isCashOrder } from "@/lib/cash";
 import { formatDeadline, parseDeadline } from "@/lib/deadline";
+import { paidChanges } from "@/lib/orderChanges";
 import type { HistoryRow } from "@/lib/orderHistory";
 import { formatPriceRange, orderTotalMinor } from "@/lib/orderState";
 import { FINISH_WORD, orderFinish } from "@/lib/orderFinish";
@@ -97,7 +98,9 @@ export function specificationsSummary(
 ): string {
   const items = order.productionItems ?? [];
   const parts: string[] = [];
-  if (items.length > 1) {
+  // A line can represent an entire print run. Do not label its count as the
+  // order quantity when the receipt counts a different unit.
+  if (items.length > 1 || (items.length === 1 && items[0].quantity !== order.quantity)) {
     parts.push(countLabel(items.length, "item", "items"));
   } else {
     // One item: its quantity. Its name is the job's title, already on screen.
@@ -123,17 +126,20 @@ export function specificationsSummary(
 export function artworkSummary({
   files,
   links,
-  inProof,
 }: {
   files: number;
   links: number;
-  inProof: boolean;
 }): string {
-  if (inProof && !links) return "Shown in the proof above";
   const parts: string[] = [];
   if (files) parts.push(countLabel(files, "file", "files"));
   if (links) parts.push(countLabel(links, "design link", "design links"));
-  return parts.join(" · ") || "Nothing attached yet";
+  return parts.join(" · ") || "None added";
+}
+
+/** Cash covers checkout only. The server collects priced changes separately by QR. */
+export function cashCheckoutAmount(order: Order): string | null {
+  if (!isCashOrder(order) || order.totalMinor == null || (order.supplementalTotalMinor ?? 0) <= 0) return null;
+  return order.cash?.status === "collected" || order.cash?.status === "due" ? formatPhp(order.totalMinor) : null;
 }
 
 /**
@@ -145,6 +151,19 @@ export function paymentSummary(order: Order): string {
   // Cannot be paid in cash: said while folded, never a cash or "not paid" line.
   if (voucherCashBlocked(order)) return `${VOUCHER_CASH_BLOCKED_TITLE}${total != null ? ` · ${formatPhp(total)}` : ""}`;
   const cash = cashOrderLine(order);
+  const supplement = order.supplementalTotalMinor;
+  if (cash && supplement != null && supplement > 0 && total != null) {
+    const checkout = cashCheckoutAmount(order);
+    const totalLine = `Total ${formatPhp(total)}`;
+    if (!checkout) return `${cash} · ${totalLine}`;
+    const collected = order.cash?.status === "collected";
+    const cashLine = collected ? `Paid ${checkout} in cash on delivery` : `${checkout} due on delivery`;
+    // Keep the split without naming a method if the applied requests are missing.
+    const changes = paidChanges(order).length
+      ? `${formatPhp(supplement)} ${collected ? "by QR" : "paid by QR"}`
+      : `Changes ${formatPhp(supplement)}`;
+    return `${cashLine} · ${changes} · ${totalLine}`;
+  }
   if (cash) return `${cash}${total != null ? ` · ${formatPhp(total)}` : ""}`;
   if (total != null) return `Total ${formatPhp(total)}`;
   const range = order.priceRange;
@@ -158,7 +177,7 @@ export function paymentSummary(order: Order): string {
   The order once it is with the client (report 5A28D524). The screen leads
   with three things — the check window and its countdown (or, once it has
   closed, that the job is complete), the rating, and a way to get help — and
-  everything else sits one tap away under View details.
+  everything else sits one tap away in Details.
 */
 
 /** The action zones the received view is built around. Anything else keeps the full screen. */
@@ -180,9 +199,7 @@ export function showsReceivedView(
 }
 
 /**
- * What "Get help?" holds, said while it is folded. A refund's deadline is said
- * here rather than only behind the fold, so nobody has to open it to learn the
- * time to ask is running out.
+ * Accessibility hint for the Help tab, including any refund deadline.
  */
 export function helpSummary({
   refund,
@@ -204,5 +221,5 @@ export function helpSummary({
   return people.length > 1 ? `Message ${who}` : "Message GRIDGO about this order";
 }
 
-/** What View details holds, said while it is folded. */
+/** Accessibility hint for the Details tab on a received order. */
 export const RECEIVED_DETAILS_SUMMARY = "History, specifications, artwork and payment";

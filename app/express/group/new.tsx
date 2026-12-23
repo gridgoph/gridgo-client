@@ -1,7 +1,11 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { Check, LocateFixed, MapPin, Plus } from "lucide-react-native";
+import { Check, ChevronDown, ChevronUp, LocateFixed, Plus } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View, type TextInput } from "react-native";
+import { Pressable } from "@/components/Pressable";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { PrintSticker } from "@/components/PrintSticker";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 
 import { ErrorState } from "@/components/ErrorState";
 import { ChoiceChips } from "@/components/express/ExpressChrome";
@@ -35,7 +39,13 @@ export default function NewGroupScreen() {
   const busy = useExpressGroup((state) => state.busy === "create");
   const error = useExpressGroup((state) => state.error);
   const [mode, setMode] = useState<Mode | null>(null);
-  const [chosenPlace, setChosenPlace] = useState<Place | null>(null);
+  const [chosenPlaces, setChosenPlaces] = useState<Partial<Record<Mode, Place>>>({});
+  const [backupOpen, setBackupOpen] = useState(false);
+  const backupNameRef = useRef<TextInput>(null);
+  const backupPhoneRef = useRef<TextInput>(null);
+  const scrollRef = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
+  const backupTop = useRef(0);
+  const revealBackup = useRef(false);
   const [addresses, setAddresses] = useState<api.ClientAddress[] | null>(null);
   // A failed read says so: an empty list would read as "no saved places".
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -69,7 +79,13 @@ export default function NewGroupScreen() {
       now.tap++;
     };
   }, []);
-  const place = chosenPlace ?? (mode === "delivery" ? savedPlaceFrom(addresses ?? []) : mode === "pickup" ? pickupDefault : null);
+  const chosen = mode && chosenPlaces[mode];
+  // Refresh a saved selection by id. A removed address must never be sent silently.
+  const candidate = chosen ?? (mode === "delivery" ? savedPlaceFrom(addresses ?? []) : mode === "pickup" ? pickupDefault : null);
+  const saved = candidate?.addressId ? addresses?.find((address) => address.id === candidate.addressId) : null;
+  const place = !candidate?.addressId || !addresses ? candidate : saved
+    ? { lat: saved.point.lat, lng: saved.point.lng, addressId: saved.id, label: saved.addressLine || saved.label }
+    : null;
 
   /** The pick-up default, asked for only while this screen is in front and still wants it. */
   const askPickupDefault = useCallback(() => {
@@ -92,15 +108,17 @@ export default function NewGroupScreen() {
     });
   }, []);
 
+  const addressRead = useRef(0);
   const readAddresses = useCallback((alive: () => boolean) => {
+    const mine = ++addressRead.current;
     api
       .listAddresses()
       .then((rows) => {
-        if (!alive()) return;
+        if (!alive() || mine !== addressRead.current) return;
         setAddresses(rows);
         setAddressError(null);
       })
-      .catch((caught: unknown) => alive() && setAddressError(userFacingError(caught, SAVED_PLACES_READ_ERROR)));
+      .catch((caught: unknown) => alive() && mine === addressRead.current && setAddressError(userFacingError(caught, SAVED_PLACES_READ_ERROR)));
   }, []);
 
   // Saved places are read on focus, so one added from here is offered on return.
@@ -124,12 +142,16 @@ export default function NewGroupScreen() {
   const pickPlace = (next: Place) => {
     live.current.tap++;
     live.current.picked = true;
-    setChosenPlace(next);
+    const target = live.current.mode;
+    if (target) setChosenPlaces((current) => ({ ...current, [target]: next }));
+    setLocateNote(null);
   };
 
   const chooseMode = (next: Mode) => {
     setMode(next);
     live.current.mode = next;
+    live.current.picked = Boolean(chosenPlaces[next]);
+    setLocateNote(null);
     // A location tap was for the mode it was made in.
     live.current.tap++;
     askPickupDefault();
@@ -146,7 +168,7 @@ export default function NewGroupScreen() {
         ? "Choose a saved place to deliver to."
         : "Choose where you are, so shops are found near you."
       : !backupOk
-        ? "Add the backup's name and a phone number, or leave both empty."
+        ? "Complete or remove the backup receiver."
         : null;
 
   const locateMe = async () => {
@@ -165,9 +187,26 @@ export default function NewGroupScreen() {
     pickPlace({ lat: result.point.lat, lng: result.point.lng, label: MY_LOCATION_LABEL, addressId: null });
   };
 
+  const focusBackup = () => {
+    requestAnimationFrame(() => {
+      if (!live.current.mounted || !live.current.focused || live.current.mode !== "delivery") return;
+      scrollRef.current?.scrollTo?.({ y: Math.max(0, backupTop.current - 12), animated: false });
+      (backupName.trim() ? backupPhoneRef : backupNameRef).current?.focus();
+    });
+  };
+
   const start = async () => {
     setAttempted(true);
-    if (blocker || !mode || !place) return;
+    if (!backupOk && placeOk) {
+      if (backupOpen) focusBackup();
+      else {
+        // Wait for the expanded layout. A scroll against the shorter content
+        // stops before the error when a keyboard isn't already on screen.
+        revealBackup.current = true;
+        setBackupOpen(true);
+      }
+    }
+    if (busy || blocker || !mode || !place) return;
     const group = await useExpressGroup.getState().create({
       fulfillmentMode: mode,
       location: { lat: place.lat, lng: place.lng },
@@ -175,10 +214,10 @@ export default function NewGroupScreen() {
       ...(wantsBackup ? { backupReceiver: { name: backupName.trim(), phone: backupPhone.trim() } } : {}),
       timeLimitMinutes: limit,
     });
-    if (group) router.replace({ pathname: "/express/group/[id]", params: { id: group.id, invite: "1" } });
+    if (group && live.current.mounted && live.current.focused) router.replace({ pathname: "/express/group/[id]", params: { id: group.id, invite: "1" } });
   };
 
-  const message = error ?? (attempted ? blocker : null);
+  const message = error ?? (attempted && (backupOk || !placeOk) ? blocker : null);
   const footer = (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
       {message ? (
@@ -186,32 +225,33 @@ export default function NewGroupScreen() {
           {message}
         </Text>
       ) : null}
-      <Pressable
+      <PrimaryButton
         onPress={() => void start()}
-        // Stays pressable while something is missing, so a press says what.
+        label={busy ? "Starting…" : "Start group"}
+        busy={busy}
         disabled={busy}
-        accessibilityRole="button"
         accessibilityHint={blocker ?? undefined}
-        className={busy || blocker ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-      >
-        <Text className="text-button text-action-yellow-on">{busy ? "Starting…" : "Start group"}</Text>
-      </Pressable>
+      />
     </View>
   );
 
   return (
-    <FormScreen footer={footer} contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: 24 }}>
-      <Text className="text-body text-text-secondary">
-        Everyone adds their own files. You pay GRIDGO once, and each person pays you back their share.
-      </Text>
+    <FormScreen scrollRef={scrollRef} footer={footer} contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: 24 }}>
+      <View className="flex-row items-center gap-3">
+        <PrintSticker name="members" size={46} />
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-body-lg font-bold text-text-primary">Everyone adds their files</Text>
+          <Text className="text-body text-text-secondary">You pay once. Others repay their share outside GRIDGO.</Text>
+        </View>
+      </View>
 
       <View className="gap-2">
-        <Text className="text-body font-bold text-text-primary">How does the group get it?</Text>
+        <Text className="text-body font-bold text-text-primary">How will you get the prints?</Text>
         <ChoiceChips
-          label="How does the group get it"
+          label="How will you get the prints?"
           options={[
-            { value: "pickup", label: "Pick up", detail: "You collect it all" },
-            { value: "delivery", label: "Deliver", detail: "To your address" },
+            { value: "pickup", label: "Pick up", icon: <PrintSticker name="bag" size={34} /> },
+            { value: "delivery", label: "Deliver", icon: <QuickActionIcon name="track" disabled={false} size={34} /> },
           ]}
           value={(mode ?? "") as Mode}
           onChange={chooseMode}
@@ -234,7 +274,7 @@ export default function NewGroupScreen() {
               {place && !place.addressId ? <Check size={18} color={colors.textPrimary} strokeWidth={2.5} aria-hidden /> : null}
             </Pressable>
           ) : null}
-          {locateNote ? <Text className="text-caption text-error">{locateNote}</Text> : null}
+          {!delivery && locateNote ? <Text className="text-caption text-error">{locateNote}</Text> : null}
           {addressError ? (
             <ErrorState
               label="Saved places"
@@ -257,12 +297,12 @@ export default function NewGroupScreen() {
                 accessibilityState={{ selected: chosen }}
                 className="min-h-12 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"
               >
-                <MapPin size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
+                <PrintSticker name="pin" size={26} />
                 <View className="min-w-0 flex-1">
-                  <Text className="text-body font-medium text-text-primary" numberOfLines={1}>
+                  <Text className="text-body font-medium text-text-primary">
                     {address.label}
                   </Text>
-                  <Text className="text-caption text-text-muted" numberOfLines={1}>
+                  <Text className="text-caption text-text-secondary">
                     {address.addressLine}
                   </Text>
                 </View>
@@ -276,34 +316,78 @@ export default function NewGroupScreen() {
             className="min-h-11 flex-row items-center gap-3 px-3"
           >
             <Plus size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            <Text className="text-body font-medium text-text-primary">Add a place</Text>
+            <Text className="shrink text-body font-medium text-text-primary">Add a place</Text>
           </Pressable>
         </View>
       ) : null}
 
       {delivery ? (
-        <View className="gap-3">
-          <View className="gap-0.5">
-            <Text className="text-body font-bold text-text-primary">Backup receiver</Text>
-            <Text className="text-caption text-text-muted">Optional. Someone the rider may hand it to if you do not answer.</Text>
-          </View>
-          <FormField label="Name" optional>
-            <TextField value={backupName} onChangeText={(next) => setBackupName(next.slice(0, 100))} placeholder="Their name" accessibilityLabel="Backup name" maxLength={100} />
-          </FormField>
-          <FormField
-            label="Phone"
-            optional
-            error={attempted && wantsBackup && !phoneOk(backupPhone) ? "Enter a phone number, e.g. 0917 123 4567." : null}
+        <View
+          className="gap-3"
+          onLayout={(event) => {
+            backupTop.current = event.nativeEvent.layout.y;
+            if (backupOpen && revealBackup.current) {
+              revealBackup.current = false;
+              focusBackup();
+            }
+          }}
+        >
+          <Pressable
+            onPress={() => setBackupOpen(!backupOpen)}
+            accessibilityRole="button"
+            accessibilityLabel="Backup receiver"
+            accessibilityState={{ expanded: backupOpen }}
+            accessibilityHint="Someone who can accept the delivery if you are unavailable"
+            className="gg-touch flex-row items-center gap-2"
           >
-            <TextField
-              value={backupPhone}
-              onChangeText={setBackupPhone}
-              placeholder="0917 123 4567"
-              accessibilityLabel="Backup phone"
-              keyboardType="phone-pad"
-              maxLength={24}
-            />
-          </FormField>
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text className="text-body font-bold text-text-primary">Backup receiver</Text>
+              <Text className="text-caption text-text-secondary">
+                {backupOpen ? "They can accept delivery if you’re unavailable." : wantsBackup ? (backupOk ? backupName.trim() : "Details incomplete") : "Optional"}
+              </Text>
+            </View>
+            {backupOpen ? <ChevronUp color={colors.textSecondary} size={20} aria-hidden /> : <ChevronDown color={colors.textSecondary} size={20} aria-hidden />}
+          </Pressable>
+          {backupOpen ? (
+            <>
+              <FormField label="Name" error={attempted && wantsBackup && !backupName.trim() ? "Enter their name." : null}>
+                <TextField
+                  inputRef={backupNameRef}
+                  value={backupName}
+                  onChangeText={setBackupName}
+                  maxLength={100}
+                  placeholder="Their name"
+                  accessibilityLabel="Backup name"
+                  returnKeyType="next"
+                  onSubmitEditing={() => backupPhoneRef.current?.focus()}
+                />
+              </FormField>
+              <FormField label="Phone" error={attempted && wantsBackup && !phoneOk(backupPhone) ? "Enter their phone number." : null}>
+                <TextField
+                  inputRef={backupPhoneRef}
+                  value={backupPhone}
+                  onChangeText={setBackupPhone}
+                  placeholder="0917 123 4567"
+                  accessibilityLabel="Backup phone"
+                  keyboardType="phone-pad"
+                  maxLength={24}
+                />
+              </FormField>
+              {wantsBackup ? (
+                <Pressable
+                  accessibilityRole="button"
+                  className="gg-touch justify-center"
+                  onPress={() => {
+                    setBackupName("");
+                    setBackupPhone("");
+                    setBackupOpen(false);
+                  }}
+                >
+                  <Text className="text-button text-text-secondary">Remove backup receiver</Text>
+                </Pressable>
+              ) : null}
+            </>
+          ) : null}
         </View>
       ) : null}
 
@@ -315,34 +399,12 @@ export default function NewGroupScreen() {
           value={String(limit)}
           onChange={(next) => setLimit(Number(next) as GroupTimeLimit)}
         />
-        <Text className="text-caption text-text-muted">When time is up, checkout opens for you. Nobody is charged until you pay.</Text>
+        <Text className="text-caption text-text-secondary">Checkout opens when time is up. There’s no charge to start.</Text>
       </View>
 
-      <View className="gap-2">
-        <Text className="text-body font-bold text-text-primary">Who pays</Text>
-        <View className="gg-card-flush">
-          <View className="min-h-14 flex-row items-center gap-3 px-4 py-2.5" accessibilityRole="radio" accessibilityState={{ selected: true }} accessible>
-            <View className="h-5 w-5 items-center justify-center rounded-pill border-2 border-accent">
-              <View className="h-2.5 w-2.5 rounded-pill bg-accent" />
-            </View>
-            <View className="min-w-0 flex-1">
-              <Text className="text-body font-medium text-text-primary">You pay, everyone pays you back</Text>
-              <Text className="text-caption text-text-secondary">In cash or by e-wallet, outside the app. Each person sees what they owe you.</Text>
-            </View>
-          </View>
-          <View
-            className="min-h-14 flex-row items-center gap-3 border-t border-outline-subtle px-4 py-2.5"
-            accessible
-            accessibilityRole="radio"
-            accessibilityState={{ selected: false, disabled: true }}
-            accessibilityLabel="Split in the app. Coming soon"
-            style={{ opacity: 0.5 }}
-          >
-            <View className="h-5 w-5 rounded-pill border-2 border-outline" />
-            <Text className="min-w-0 flex-1 text-body text-text-secondary">Split in the app</Text>
-            <Text className="text-caption text-text-muted">Coming soon</Text>
-          </View>
-        </View>
+      <View accessible accessibilityLabel="Split in the app. Coming soon" className="flex-row flex-wrap items-center justify-between gap-2 border-t border-outline-subtle pt-3">
+        <Text className="text-caption text-text-secondary">Split in the app</Text>
+        <Text className="text-caption font-medium text-text-secondary">Coming soon</Text>
       </View>
     </FormScreen>
   );

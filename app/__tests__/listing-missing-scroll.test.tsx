@@ -25,8 +25,8 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  const React = require("react") as typeof import("react");
-  const { ScrollView } = require("react-native") as typeof import("react-native");
+  const React = jest.requireActual<typeof import("react")>("react");
+  const { ScrollView } = jest.requireActual<typeof import("react-native")>("react-native");
   const scrollTo = jest.fn();
   const KeyboardAwareScrollView = React.forwardRef((props: object, ref: React.Ref<unknown>) => {
     React.useImperativeHandle(ref, () => ({ scrollTo }));

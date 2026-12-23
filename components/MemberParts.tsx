@@ -42,9 +42,9 @@ export function OrgTile({ entry, size = 48, round = false }: { entry: Organizati
 
 export function MemberChip({ label, logoFileId }: OrganizationMark) {
   return (
-    <View className="gg-chip max-w-full border-outline" testID="member-chip">
+    <View className="max-w-full flex-row items-center gap-1.5 rounded-card border border-outline px-3 py-1" testID="member-chip">
       <OrgTile entry={{ label, logoFileId }} size={22} round />
-      <Text className="shrink text-caption font-bold text-text-primary" numberOfLines={1}>
+      <Text className="shrink text-caption font-bold text-text-primary">
         {label}
       </Text>
     </View>

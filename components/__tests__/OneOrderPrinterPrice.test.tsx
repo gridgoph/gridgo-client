@@ -43,7 +43,7 @@ it("says what the price covers and that the shop has no line, on Print now", asy
   expect(within(breakdown!).getByText("Printing · 8 pages")).toBeTruthy();
   expect(within(breakdown!).getByText("₱29")).toBeTruthy();
   // The fee is inside Printing: its row explains and never names an amount.
-  expect(within(breakdown!).getByLabelText("Service fee. View more")).toBeTruthy();
+  expect(within(breakdown!).getByLabelText("Service fee, Included")).toBeTruthy();
   expect(screen.queryByTestId("service-fee-amount")).toBeNull();
   // Delivery or pickup is quoted at Pay, so no Total is claimed here.
   expect(within(breakdown!).getByLabelText("Pickup, Set at Pay")).toBeTruthy();
@@ -79,7 +79,7 @@ it("draws no breakdown for a shop that cannot take the order", async () => {
 // Last in the file: it presses.
 it("explains the service fee on a tap", async () => {
   await show({ ...printer, jobsAhead: 0 });
-  await fireEvent.press(screen.getByLabelText("Service fee. View more"));
+  await fireEvent.press(screen.getByLabelText("Service fee, Included"));
   expect(await screen.findByText("The fee directly goes into improving app operations and customer care.")).toBeTruthy();
   expect(screen.queryByTestId("service-fee-amount")).toBeNull();
 });

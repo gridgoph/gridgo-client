@@ -255,7 +255,7 @@ describe("Cart line on CheckoutScreen with Add products fields", () => {
     useCart.setState({ cartId: basket.id, cart: basket, loading: false, busy: false, error: null, hydrated: true });
 
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     const lineCard = screen.getByLabelText("Flyers. Change what you picked.");
     expect(within(lineCard).getByText("₱660.00")).toBeTruthy();
@@ -346,7 +346,7 @@ describe("Cart line on CheckoutScreen with Add products fields", () => {
     });
 
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     const lineCard = screen.getByLabelText("Flyers. Change what you picked.");
     expect(within(lineCard).getByText("₱990.00")).toBeTruthy();
@@ -395,7 +395,7 @@ describe("Cart line on CheckoutScreen with Add products fields", () => {
     useCart.setState({ cartId: basket.id, cart: basket, loading: false, busy: false, error: null, hydrated: true });
 
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     const lineCard = screen.getByLabelText("Shirts. Change what you picked.");
     expect(within(lineCard).getByText("₱7,900.00")).toBeTruthy();
@@ -438,7 +438,7 @@ describe("Cart line on CheckoutScreen with Add products fields", () => {
     useCart.setState({ cartId: basket.id, cart: basket, loading: false, busy: false, error: null, hydrated: true });
 
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(
       screen.getByText("No price at this quantity — minimum order is 200 pieces (2 packs)."),

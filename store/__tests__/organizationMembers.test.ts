@@ -140,3 +140,65 @@ it("sends one action at a time", async () => {
   await first;
   expect(api.declineMember).toHaveBeenCalledTimes(1);
 });
+
+it("never applies a late date edit to the next account's member page", async () => {
+  let finish!: (member: typeof MEMBER) => void;
+  api.editMemberSince.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const pending = store().editSince(MEMBER, "2025-01");
+  useSession.setState({ user: { ...ORG_USER, id: "other" } });
+  finish(MEMBER);
+  expect(await pending).toBe(false);
+  expect(store()).toMatchObject({ member: null, notice: null, acting: null });
+});
+
+it("ignores a late approval after signing out even if the same officer signs in again", async () => {
+  let finish!: (member: typeof MEMBER) => void;
+  api.approveMember.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const pending = store().approve(REQUEST, "2025-01", TERM.code);
+  useSession.setState({ signingOut: true });
+  expect(await store().decline(REQUEST)).toBe(false);
+  expect(api.declineMember).not.toHaveBeenCalled();
+  useSession.setState({ signingOut: false });
+  finish(MEMBER);
+  expect(await pending).toBe(false);
+  expect(store().notice).toBeNull();
+  expect(api.getMembersSummary).not.toHaveBeenCalled();
+});
+
+it("drops all partner data on refusal and does not let another read restore it", async () => {
+  await store().loadMembers();
+  await store().loadRequests();
+  let finish!: (value: typeof PARTNERSHIP) => void;
+  api.getPartnership.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const pending = store().loadPartnership();
+  api.getMembersSummary.mockRejectedValueOnce(refused(403, "officer_of_record_required"));
+  await store().loadSummary();
+  finish(PARTNERSHIP);
+  await pending;
+  expect(store()).toMatchObject({ partner: "none", partnership: null, list: { rows: [] }, requests: { rows: [] } });
+});
+
+it("retires the previous search cursor as soon as the officer types", async () => {
+  api.listMembers.mockResolvedValueOnce({ term: TERM, members: [MEMBER], total: 2, nextCursor: "old" });
+  await store().loadMembers();
+  let finish!: (page: members.MemberPage) => void;
+  api.listMembers.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const pending = store().moreMembers();
+  store().setQuery("steve");
+  finish({ term: TERM, members: [{ ...MEMBER, id: "m_old" }], total: 2, nextCursor: null });
+  await pending;
+  expect(store().list).toMatchObject({ rows: [], nextCursor: null, loadingMore: false });
+});
+
+it("does not reopen an earlier member when their date change lands", async () => {
+  api.getMember.mockResolvedValueOnce(MEMBER);
+  await store().openMember(MEMBER.id);
+  let finish!: (member: typeof MEMBER) => void;
+  api.editMemberSince.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const pending = store().editSince(MEMBER, "2025-01");
+  api.getMember.mockResolvedValueOnce(EXPIRED);
+  await store().openMember(EXPIRED.id);
+  finish({ ...MEMBER, version: 5 });
+  expect(await pending).toBe(true);
+  expect(store().member).toEqual(EXPIRED);
+});

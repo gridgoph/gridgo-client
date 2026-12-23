@@ -45,5 +45,6 @@ it("opens the rejection with a reason and the two ways on", async () => {
   // Nothing is sent until there is a reason and a choice.
   expect(screen.getByRole("button", { name: "Reject the sample" }).props.accessibilityState).toMatchObject({ disabled: true });
   expect(screen.queryByRole("button", { name: "Approve the sample" })).toBeNull();
+  expect(screen.getAllByRole("button", { name: "Open the sample order" })).toHaveLength(1);
   expect(api.rejectSampleBatch).not.toHaveBeenCalled();
 });

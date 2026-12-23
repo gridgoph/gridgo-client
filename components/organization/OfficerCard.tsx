@@ -1,11 +1,10 @@
 import { router } from "expo-router";
-import { ShieldCheck } from "lucide-react-native";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Text, View } from "react-native";
 
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
-import { useThemeColors } from "@/hooks/useTheme";
 import type { ClientOrganization } from "@/lib/api";
 import {
   confirmOfficerQuestion,
@@ -23,23 +22,21 @@ import {
  * not approved, no officer yet — so nothing rests on colour.
  */
 export function OfficerCard({ organization }: { organization: ClientOrganization | null }) {
-  const colors = useThemeColors();
   const state = officerState(organization);
   const officer = organization?.currentOfficer ?? null;
 
   if (state === "no_officer") {
     return (
       <View className="gg-card gap-3" testID="officer-card">
-        <Text className="text-overline text-text-muted">OFFICER OF RECORD</Text>
+        <Text className="text-body font-bold text-text-primary">Officer of record</Text>
         <Text className="text-h3 text-text-primary">No verified officer yet</Text>
         <Text className="text-body text-text-secondary">
-          Verify the officer who answers for this organization. Their name goes on every invoice
-          and statement from then on.
+          Verify whose name appears on invoices and statements.
         </Text>
-        <PrimaryButton
+        {organization?.actions.includes("submit_application") ? <PrimaryButton
           label="Verify your officer"
           onPress={() => router.push({ pathname: "/business-apply", params: { mode: "first_officer" } })}
-        />
+        /> : null}
       </View>
     );
   }
@@ -49,8 +46,8 @@ export function OfficerCard({ organization }: { organization: ClientOrganization
 
   return (
     <View className="gg-card gap-4" testID="officer-card">
-      <View className="flex-row items-center justify-between gap-2">
-        <Text className="text-overline text-text-muted">OFFICER OF RECORD</Text>
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <Text className="text-body font-bold text-text-primary">Officer of record</Text>
         {state === "handover_pending" ? (
           <StatusChip tone="info" label="Change with Operations" icon="clock" />
         ) : state === "handover_rejected" ? (
@@ -63,11 +60,9 @@ export function OfficerCard({ organization }: { organization: ClientOrganization
       </View>
 
       <View className="flex-row items-center gap-3">
-        <View className="h-12 w-12 items-center justify-center rounded-pill bg-surface-variant">
-          <ShieldCheck size={22} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-        </View>
+        <PrintSticker name="id" size={42} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-h2 text-text-primary" numberOfLines={2}>
+          <Text className="text-h3 text-text-primary">
             {officer?.fullName ?? "—"}
           </Text>
           <Text className="text-caption text-text-muted">
@@ -79,23 +74,17 @@ export function OfficerCard({ organization }: { organization: ClientOrganization
 
       {state === "handover_pending" ? (
         <Text className="text-body text-text-secondary">
-          A new officer&apos;s details are with Operations. {officer?.fullName} stays the officer of
-          record until they approve, and orders keep going in their name. Ordering is not paused.
+          {officer?.fullName} stays the officer of record until they approve the change. You can still order.
         </Text>
       ) : state === "handover_rejected" ? (
         <Text className="text-body text-text-secondary">
-          Operations did not approve the new officer, so {officer?.fullName} is still the officer
-          of record. You can start the change again with fresh documents.
+          {officer?.fullName} remains the officer.{organization?.actions.includes("change_officer") ? " Review what needs updating." : ""}
         </Text>
-      ) : (
-        <Text className="text-body text-text-secondary">
-          Printed on every invoice and statement for orders placed while they are the officer.
-        </Text>
-      )}
+      ) : null}
 
-      {state === "handover_pending" ? null : (
+      {state === "handover_pending" || !organization?.actions.includes("change_officer") ? null : (
         <SecondaryButton
-          label={state === "handover_rejected" ? "Start the change again" : "Change officer"}
+          label={state === "handover_rejected" ? "Review officer change" : "Change officer"}
           onPress={() => router.push("/officer-handover")}
         />
       )}
@@ -127,8 +116,7 @@ export function OfficerReminderCard({
           Is {name} still your officer?
         </Text>
         <Text className="text-body text-text-secondary">
-          GRIDGO asks every three months, so the name on your invoices and statements stays
-          right when officers change.
+          Confirm the name for your invoices and statements.
         </Text>
       </View>
       {error ? <Text className="text-body text-error">{error}</Text> : null}
@@ -136,13 +124,14 @@ export function OfficerReminderCard({
         <PrimaryButton
           label={confirming ? "Confirming…" : confirmOfficerQuestion(organization)}
           disabled={confirming}
+          busy={confirming}
           onPress={onConfirm}
         />
-        <SecondaryButton
+        {organization?.actions.includes("change_officer") ? <SecondaryButton
           label="No, change officer"
           disabled={confirming}
           onPress={() => router.push("/officer-handover")}
-        />
+        /> : null}
       </View>
     </View>
   );

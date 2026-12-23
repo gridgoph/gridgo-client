@@ -66,3 +66,15 @@ export function templateLabel(template: PreviewTemplate): string {
       return "Print product";
   }
 }
+
+/** Use the long edge of a sheet for landscape artwork, just as the size
+ * guidance does. Fitting the image inside it must never crop the file. */
+export function previewRatio(
+  template: PreviewTemplate,
+  print: { width: number; height: number } | null,
+  source: number | null,
+): number {
+  const ratio = print && print.width > 0 && print.height > 0 ? print.width / print.height : null;
+  if (ratio && template === "flyer" && source && source !== 1 && (ratio > 1) !== (source > 1)) return 1 / ratio;
+  return ratio ?? source ?? (template === "tarpaulin" ? 2 : template === "signage" ? 1 : 0.75);
+}

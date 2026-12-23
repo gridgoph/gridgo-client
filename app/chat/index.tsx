@@ -1,15 +1,17 @@
-import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useRef, useState } from "react";
+import { Pressable } from "@/components/Pressable";
+import { Platform, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
 
-import { EmptyState } from "@/components/EmptyState";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
+import { SkeletonBlock } from "@/components/Skeleton";
 import { ErrorState } from "@/components/ErrorState";
 import { Screen } from "@/components/Screen";
-import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { chatThreadRoute } from "@/lib/chatThreads";
+import { chatOrderReference, chatThreadRoute } from "@/lib/chatThreads";
 import { userFacingError } from "@/lib/copy";
 import { formatRelativeTime } from "@/lib/relativeTime";
 import { openSupportChatStream } from "@/lib/supportChatStream";
@@ -21,27 +23,35 @@ import { useSupportChatStore } from "@/store/supportChat";
  */
 export default function ChatHistoryScreen() {
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
+  const orderRef = chatOrderReference(useLocalSearchParams<{ orderRef?: string }>().orderRef);
+  const read = useRef(0);
+  const launch = useRef(0);
+  const inFlight = useRef(false);
   const colors = useThemeColors();
   const setUnreadCount = useSupportChatStore((s) => s.setUnreadCount);
   const [threads, setThreads] = useState<api.SupportChatThread[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const inHeader = Boolean(threads?.length) && width / fontScale >= 300;
 
   const load = useCallback(async () => {
+    const ticket = ++read.current;
     setError(null);
     try {
       const me = await api.getSupportChatMe();
+      if (read.current !== ticket) return;
       const rows = me.threads ?? (me.thread ? [me.thread] : []);
       setThreads(rows);
       setUnreadCount(
         me.unreadCount ?? rows.reduce((sum, row) => sum + (row.unreadCount || 0), 0),
       );
     } catch (err) {
-      setThreads(null);
-      setError(userFacingError(err, "Could not load chat history. Check this phone’s connection and try again."));
+      if (read.current === ticket) setError(userFacingError(err, "Check your connection and try again."));
     } finally {
-      setLoading(false);
+      if (read.current === ticket) setLoading(false);
     }
   }, [setUnreadCount]);
 
@@ -53,47 +63,79 @@ export default function ChatHistoryScreen() {
           void load();
         },
       });
-      return () => stream.close();
+      return () => {
+        ++read.current;
+        ++launch.current;
+        inFlight.current = false;
+        setOpening(false);
+        stream.close();
+      };
     }, [load]),
   );
 
   const openNew = useCallback(async () => {
-    if (opening) return;
+    if (inFlight.current) return;
+    const ticket = ++launch.current;
+    inFlight.current = true;
     setOpening(true);
+    setOpenError(null);
     try {
       const opened = await api.openSupportChatThread();
-      router.push(chatThreadRoute(opened.thread.id));
+      if (ticket === launch.current) router.push(chatThreadRoute(opened.thread.id, orderRef));
     } catch (err) {
-      setError(userFacingError(err, "Could not start a new chat. Try again."));
+      if (ticket === launch.current) setOpenError(userFacingError(err, "Check your connection and try again."));
     } finally {
-      setOpening(false);
+      if (ticket === launch.current) {
+        inFlight.current = false;
+        setOpening(false);
+      }
     }
-  }, [opening, router]);
+  }, [orderRef, router]);
+
+  const newChat = (
+    <PrimaryButton
+      label={opening ? "Opening…" : "New chat"}
+      accessibilityLabel="New chat"
+      onPress={openNew}
+      disabled={opening}
+      busy={opening}
+    />
+  );
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
-        <View className="gg-page gap-4 pb-6 pt-4">
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="min-w-0 flex-1 gap-1">
-              <Text className="text-h2 text-text-primary">Operations</Text>
-              <Text className="text-body text-text-secondary">Your conversations</Text>
-            </View>
+      <Stack.Screen
+        options={{
+          headerRight: () => inHeader ? (
             <Pressable
               onPress={() => void openNew()}
               disabled={opening}
               accessibilityRole="button"
               accessibilityLabel="New chat"
-              accessibilityState={{ disabled: opening }}
-              className="gg-touch flex-row items-center gap-1.5 rounded-field border border-outline bg-surface px-3"
-              style={{ opacity: opening ? 0.38 : 1 }}
+              accessibilityState={{ disabled: opening, busy: opening }}
+              className="gg-touch justify-center"
+              style={({ pressed }) => ({
+                marginEnd: Platform.OS === "ios" ? 0 : 16,
+                opacity: opening ? 0.38 : pressed ? 0.75 : 1,
+              })}
             >
-              <Plus size={16} color={colors.textPrimary} strokeWidth={2} />
-              <Text className="text-button text-text-primary">New chat</Text>
+              <View className="min-h-9 flex-row items-center gap-1 rounded-pill bg-action-yellow px-3">
+                <Plus size={17} color={colors.actionYellowOn} strokeWidth={2.25} aria-hidden />
+                <Text className="text-body font-bold text-action-yellow-on">New chat</Text>
+              </View>
             </Pressable>
-          </View>
-
-          {error && !threads ? (
+          ) : null,
+        }}
+      />
+      <ScrollView className="flex-1" contentContainerClassName="grow" keyboardShouldPersistTaps="handled">
+        <View className="gg-page grow gap-4 pb-6 pt-3">
+          {openError ? (
+            <View accessibilityRole="alert" className="gap-1">
+              <Text className="text-button text-error">Could not start a chat</Text>
+              <Text className="text-body text-text-secondary">{openError}</Text>
+            </View>
+          ) : null}
+          {error ? (
             <ErrorState
               label="Could not load chat"
               body={error}
@@ -102,52 +144,73 @@ export default function ChatHistoryScreen() {
                 void load();
               }}
             />
-          ) : loading && !threads ? (
-            <Text className="text-body text-text-muted">Loading conversations…</Text>
-          ) : !threads?.length ? (
-            <EmptyState
-              title="No conversations yet"
-              body="Start a chat with Operations. It stays here so you can come back to it."
-              actionLabel="New chat"
-              onAction={() => void openNew()}
-            />
-          ) : (
+          ) : null}
+          {error && !threads?.length ? newChat : null}
+          {loading && !threads ? (
+            <View className="gap-2" accessibilityRole="progressbar" accessibilityLabel="Loading conversations">
+              <SkeletonBlock className="h-20 w-full rounded-card" />
+              <SkeletonBlock className="h-20 w-full rounded-card" />
+            </View>
+          ) : null}
+          {!loading && !threads?.length && !error ? (
+            <View className="grow items-center justify-center gap-3 pb-16 pt-6">
+              <QuickActionIcon name="chat" size={64} disabled={false} />
+              <Text className="text-center text-h2 font-bold text-text-primary" accessibilityRole="header">
+                {orderRef ? "Ask about your order" : "Chat with Operations"}
+              </Text>
+              <Text className="text-center text-body text-text-secondary">
+                {orderRef ? `Order #${orderRef}` : "Get help with a print or payment."}
+              </Text>
+              <View className="mt-2 w-full max-w-[256px]">
+                {newChat}
+              </View>
+            </View>
+          ) : null}
+          {threads?.length ? (
             <View className="gap-2">
+              {orderRef ? (
+                <Text className="text-body text-text-secondary">Choose a chat for order #{orderRef}</Text>
+              ) : null}
+              {!inHeader ? newChat : null}
               {threads.map((thread) => {
                 const preview = thread.lastMessagePreview?.trim() || "No messages yet";
                 const when = thread.lastMessageAt ? formatRelativeTime(thread.lastMessageAt) : "";
                 return (
                   <Pressable
                     key={thread.id}
-                    onPress={() => router.push(chatThreadRoute(thread.id))}
+                    onPress={() => router.push(chatThreadRoute(thread.id, orderRef))}
                     accessibilityRole="button"
                     accessibilityLabel={`Operations, ${preview}`}
-                    className="gg-panel gap-1 px-4 py-3"
+                    accessibilityHint={thread.unreadCount ? `${thread.unreadCount} unread` : undefined}
+                    className="gg-touch flex-row items-center gap-3 border-b border-outline-subtle py-3"
+                    style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
                   >
-                    <View className="flex-row items-center justify-between gap-3">
-                      <Text className="text-body-lg font-medium text-text-primary" numberOfLines={1}>
-                        Operations
-                      </Text>
-                      {when ? (
-                        <Text className="text-caption text-text-muted">{when}</Text>
-                      ) : null}
-                    </View>
-                    <View className="flex-row items-center justify-between gap-3">
-                      <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={2}>
-                        {preview}
-                      </Text>
-                      {thread.unreadCount > 0 ? (
-                        <Text className="text-caption text-text-primary">{thread.unreadCount}</Text>
-                      ) : null}
+                    <QuickActionIcon name="chat" size={42} disabled={false} />
+                    <View className="min-w-0 flex-1 gap-1">
+                      <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <Text className="min-w-0 text-body-lg font-bold text-text-primary">
+                          Operations
+                        </Text>
+                        {when ? (
+                          <Text className="text-caption text-text-secondary">{when}</Text>
+                        ) : null}
+                      </View>
+                      <View className="flex-row items-center justify-between gap-3">
+                        <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={2}>
+                          {preview}
+                        </Text>
+                        {thread.unreadCount > 0 ? (
+                          <View className="min-h-6 min-w-6 items-center justify-center rounded-pill bg-action-yellow px-1.5">
+                            <Text className="text-caption font-bold text-action-yellow-on">{thread.unreadCount}</Text>
+                          </View>
+                        ) : null}
+                      </View>
                     </View>
                   </Pressable>
                 );
               })}
-              {error ? (
-                <SecondaryButton label="Try again" onPress={() => void load()} />
-              ) : null}
             </View>
-          )}
+          ) : null}
         </View>
       </ScrollView>
     </Screen>

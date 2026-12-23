@@ -41,6 +41,6 @@ it("will not send a report without a photo, and says so", async () => {
   expect(screen.queryByText("x.jpg")).toBeNull();
   fireEvent.changeText(screen.getByLabelText("Describe the issue"), "Colour is washed out across all 200 flyers.");
   expect(await screen.findByText("Add at least one photo that shows what is wrong.")).toBeTruthy();
-  await waitFor(() => expect(screen.getByRole("button", { name: "Send this to Operations" })).toBeDisabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Review report" })).toBeDisabled());
   expect(api.reportIssue).not.toHaveBeenCalled();
 });

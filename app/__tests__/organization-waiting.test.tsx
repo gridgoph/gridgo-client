@@ -1,5 +1,6 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 
+import { useMemberInvite } from "@/store/memberInvite";
 import WaitingScreen from "@/app/organization/waiting";
 import { officerApi as api, renderScreen, signInOfficer } from "@/test/organizationScreens";
 
@@ -59,5 +60,15 @@ it("lists who has not answered, and asks before taking one off", async () => {
   expect(screen.getByText(/^4 people from your list confirmed\./)).toBeOnTheScreen();
   await fireEvent.press(screen.getByLabelText("Take Alex Sample off the list"));
   expect(await screen.findByText("Take Alex Sample off the list?")).toBeOnTheScreen();
+  expect(api.removeMemberListEntry).not.toHaveBeenCalled();
+});
+
+it("closes the confirmation when its contact is no longer available", async () => {
+  waiting();
+  await renderScreen(<WaitingScreen />);
+  await fireEvent.press(await screen.findByLabelText("Take Alex Sample off the list"));
+  expect(await screen.findByText("Take Alex Sample off the list?")).toBeOnTheScreen();
+  await act(async () => { useMemberInvite.getState().reset(); });
+  expect(screen.queryByText("Take Alex Sample off the list?")).toBeNull();
   expect(api.removeMemberListEntry).not.toHaveBeenCalled();
 });

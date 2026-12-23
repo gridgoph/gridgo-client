@@ -142,9 +142,9 @@ export function featuredCardWidth(screenWidth: number): number {
   return Math.min(MAX_FEATURED_WIDTH, Math.max(MIN_FEATURED_WIDTH, fitted));
 }
 
-/** The product photo is a 3:4 portrait, so every card is the same tall shape. */
+/** Square crops leave room for Home’s category row on short phones. */
 export function featuredImageHeight(cardWidth: number): number {
-  return Math.round((cardWidth * 4) / 3);
+  return Math.round(cardWidth);
 }
 
 /** One card and the gap after it: the distance each snap moves the row. */

@@ -4,6 +4,7 @@ import { PayFooter, PayStep } from "@/components/express/PayStep";
 import type * as api from "@/lib/api";
 import { choicesKey, defaultPrint } from "@/lib/express";
 import { expressChoices, useExpress } from "@/store/express";
+import { useExpressPayment } from "@/store/checkoutPayment";
 import { renderScreen } from "@/test/renderScreen";
 import { printerCard, WHO_PRINTS_FILE } from "@/test/whoPrintsFixtures";
 
@@ -61,7 +62,7 @@ it("with no open shop for pick-up, says why and what next, and keeps payment shu
   // The payment row reads Not yet and cannot open a sheet.
   expect(screen.queryByLabelText(/^Pay with: QR Ph/)).toBeNull();
   expect(screen.queryByText("QR Ph · add receipt")).toBeNull();
-  expect(screen.queryByText("Show the QR to scan")).toBeNull();
+  expect(screen.queryByText("Show QR Ph code")).toBeNull();
   expect(screen.queryByText(/₱0\.00/)).toBeNull();
   expect(screen.getByText("Place order opens once a shop can take it.")).toBeTruthy();
   expect(screen.getByLabelText("Total: Not priced")).toBeTruthy();
@@ -92,6 +93,22 @@ it("with a shop and a quote, the payment row opens as before", async () => {
   expect(screen.getByLabelText("Pay with: QR Ph · add receipt")).toBeTruthy();
   expect(screen.getByText("Place order · ₱40.00")).toBeTruthy();
   expect(screen.queryByText("No open Express shop nearby")).toBeNull();
+});
+
+it("shows the QR fields after a switch from cash delivery to pickup", async () => {
+  const { fireEvent, act } = jest.requireActual<typeof import("@testing-library/react-native")>("@testing-library/react-native");
+  seedPay({ shops: [printerCard()], supplierId: "shop_1" });
+  readyDraft({});
+  await renderScreen(body());
+  await act(() => useExpressPayment.getState().chooseMethod("cash"));
+  await fireEvent.press(screen.getByLabelText("Pay with: QR Ph · add receipt"));
+  expect(await screen.findByLabelText("Payment reference")).toBeTruthy();
+  expect(screen.getByTestId("express-payment-fields").props.keyboardShouldPersistTaps).toBe("handled");
+  expect(screen.getByText("Show QR Ph code")).toBeTruthy();
+  expect(screen.queryByRole("radio", { name: "QR Ph" })).toBeNull();
+  expect(screen.getAllByRole("button", { name: "Add screenshot" })).toHaveLength(1);
+  expect(screen.queryByText("Pay the rider when it arrives.")).toBeNull();
+  useExpressPayment.getState().reset();
 });
 
 // Presses go last in this file.

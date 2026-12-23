@@ -1,11 +1,14 @@
 import { Download } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 
 import { DoneLine, ProblemLine } from "@/components/organization/MemberParts";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 import { StatusChip } from "@/components/StatusChip";
 import { useThemeColors } from "@/hooks/useTheme";
-import { eventLine } from "@/lib/organizationMembers";
+import { formatPhp } from "@/lib/api";
+import { memberSinceLabel } from "@/lib/memberships";
+import { countOf, eventLine } from "@/lib/organizationMembers";
 import type { OrganizationEvent } from "@/lib/organizationMembersApi";
 import { useOrganizationEvents, type PackFormat } from "@/store/organizationEvents";
 
@@ -23,6 +26,9 @@ export function EventStatusChip({ status }: { status: OrganizationEvent["status"
 
 /** One event: its name leads to the orders, and its pack is one tap away. */
 export function EventRow({ event, divided, onOpen }: { event: OrganizationEvent; divided: boolean; onOpen: () => void }) {
+  const { width, fontScale } = useWindowDimensions();
+  const total = formatPhp(event.totalMinor);
+  const stack = width - 120 < fontScale * (154 + total.length * 8);
   return (
     <View className={divided ? "gap-1 border-t border-outline-subtle px-4 py-3" : "gap-1 px-4 py-3"} testID={`event-${event.id}`}>
       <Pressable
@@ -30,16 +36,22 @@ export function EventRow({ event, divided, onOpen }: { event: OrganizationEvent;
         accessibilityRole="button"
         accessibilityLabel={`${event.name}. ${eventLine(event)}. ${event.status === "complete" ? "Complete" : "Open"}`}
         accessibilityHint="Opens this event"
-        className="gg-touch flex-row items-center gap-3"
+        className={stack ? "gg-touch gap-2" : "gg-touch flex-row items-center gap-3"}
         style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
       >
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-body-lg font-medium text-text-primary" numberOfLines={2}>
-            {event.name}
-          </Text>
-          <Text className="text-caption text-text-muted">{eventLine(event)}</Text>
+        <View className={stack ? "flex-row items-start gap-3" : "min-w-0 flex-1 flex-row items-center gap-3"}>
+          <PrintSticker name="events" size={34} />
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-body-lg font-bold text-text-primary">{event.name}</Text>
+            <Text className="text-caption text-text-secondary">
+              {countOf(event.orderCount, "order", "orders")} · {memberSinceLabel(event.month) ?? event.month}
+            </Text>
+          </View>
         </View>
-        <EventStatusChip status={event.status} />
+        <View className={stack ? "flex-row flex-wrap items-center justify-between gap-2" : "max-w-[45%] items-end gap-1"}>
+          <Text className="text-body font-bold text-text-primary">{total}</Text>
+          <EventStatusChip status={event.status} />
+        </View>
       </Pressable>
       {/* An open event may have nothing complete to list; its own screen says what is ready. */}
       {event.status === "complete" ? (
@@ -73,7 +85,7 @@ export function PackButton({ event, format, label, boxed = false }: {
       style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
     >
       <Download size={16} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-      <Text className="text-button text-text-primary">{mine ? "Preparing…" : label}</Text>
+      <Text className="shrink text-center text-button text-text-primary">{mine ? "Preparing…" : label}</Text>
     </Pressable>
   );
 }

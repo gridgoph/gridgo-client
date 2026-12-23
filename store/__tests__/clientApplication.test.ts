@@ -101,6 +101,24 @@ describe("an organization application", () => {
     expect(store().uploads.government_id).toBeUndefined();
   });
 
+  it("does not accept a native picker result from another account or a cancelled row", async () => {
+    for (const reset of ["owner", "row"] as const) {
+      useSession.setState({ user: USER });
+      store().start({ mode: "apply", user: USER });
+      let choose!: (data: unknown) => void;
+      picker.getDocumentAsync.mockReturnValueOnce(new Promise((resolve) => { choose = resolve; }));
+      const picking = store().pickDocument("government_id");
+      await store().pickDocument("government_id");
+      if (reset === "owner") useSession.setState({ user: { ...USER, id: "another" } });
+      else store().removeDocument("government_id");
+      choose({ canceled: false, assets: [{ uri: "file:///previous.jpg", name: "previous.jpg" }] });
+      await picking;
+      expect(api.uploadFile).not.toHaveBeenCalled();
+      expect(store().draft.documents.government_id).toBeUndefined();
+    }
+    expect(picker.getDocumentAsync).toHaveBeenCalledTimes(2);
+  });
+
   it("refuses a file over 20 MB before sending a byte", async () => {
     store().start({ mode: "apply", user: USER });
     picker.getDocumentAsync.mockResolvedValue({
@@ -124,7 +142,47 @@ describe("an organization application", () => {
     store().setCode("123456");
     await store().verifyCode();
     expect(api.verifyOrganizationEmailCode).toHaveBeenCalledWith("123456");
-    expect(store().email.phase).toBe("verified");
+    expect(store().email).toMatchObject({ phase: "verified", code: "", expiresAt: "x" });
+  });
+
+  it("honors resend and verification deadlines and keeps the draft after timeout", async () => {
+    jest.useFakeTimers();
+    try {
+      store().start({ mode: "handover", user: USER, organization: ORGANIZATION });
+      store().editPerson(PERSON);
+      useClientApplication.setState({ index: 2 });
+      const start = Date.now();
+      const resendAfter = new Date(start + 60_000).toISOString();
+      const expiresAt = new Date(start + 600_000).toISOString();
+      api.requestOrganizationEmailCode.mockResolvedValue({ expiresAt, resendAfter });
+      api.verifyOrganizationEmailCode.mockResolvedValue({ verified: true, expiresAt });
+
+      await store().sendCode();
+      await store().sendCode();
+      expect(api.requestOrganizationEmailCode).toHaveBeenCalledTimes(1);
+      store().setCode("123");
+      await store().verifyCode();
+      expect(api.verifyOrganizationEmailCode).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(590_000);
+      store().setCode("123456");
+      await store().verifyCode();
+      store().next();
+      expect(store().index).toBe(3);
+      jest.advanceTimersByTime(10_000);
+      expect(await store().submit()).toBe(false);
+      expect(api.handoverOrganizationOfficer).not.toHaveBeenCalled();
+      expect(store().index).toBe(2);
+      expect(store().draft.person).toEqual(PERSON);
+      store().next();
+      expect(store().index).toBe(2);
+      await store().sendCode();
+      expect(api.requestOrganizationEmailCode).toHaveBeenCalledTimes(2);
+      store().setCode("987654");
+      await store().verifyCode();
+      expect(api.verifyOrganizationEmailCode).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("says a wrong code plainly and clears it for the next try", async () => {
@@ -136,6 +194,22 @@ describe("an organization application", () => {
     await store().verifyCode();
     expect(store().email).toMatchObject({ phase: "sent", code: "" });
     expect(store().email.error).toContain("wrong or has expired");
+  });
+
+  it("clears verification details on an account switch and ignores a late submission", async () => {
+    store().start({ mode: "apply", user: USER });
+    store().editPerson(PERSON);
+    let answer!: (user: User) => void;
+    api.submitClientApplication.mockReturnValueOnce(new Promise<User>((resolve) => { answer = resolve; }));
+    const sending = store().submit();
+    expect(store().submitting).toBe(true);
+    useSession.setState({ user: { ...USER, id: "different" } });
+    expect(store().draft.person.fullName).toBe("");
+    expect(store().loginEmail).toBe("");
+    answer(USER);
+    expect(await sending).toBe(false);
+    expect(useSession.getState().user?.id).toBe("different");
+    expect(store().submitting).toBe(false);
   });
 
   it("lands on the account GRIDGO returns, still waiting for Operations", async () => {
@@ -366,6 +440,15 @@ describe("a sent-back application", () => {
     await store().pickDocument("government_id");
     expect(store().draft.documents.government_id).toEqual({ fileId: "file_gov", name: "passport.jpg", kept: true });
     expect(store().uploads.government_id).toMatchObject({ phase: "failed" });
+    useClientApplication.setState({ index: 2, sentBack: null });
+    store().next();
+    expect(store().index).toBe(2);
+    expect(store().notice?.message).toMatch(/keep the previous/);
+    store().keepDocument("government_id");
+    expect(store().uploads.government_id).toBeUndefined();
+    expect(store().draft.documents.government_id?.fileId).toBe("file_gov");
+    store().next();
+    expect(store().index).toBe(3);
   });
 
   it("opens empty, as before, on an API without the read-back", async () => {

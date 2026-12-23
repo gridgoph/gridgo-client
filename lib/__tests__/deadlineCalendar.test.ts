@@ -4,6 +4,7 @@ import {
   chosenLabel,
   choiceLabel,
   closeReachedDay,
+  daysForShop,
   deadlineFor,
   earliestReadyLine,
   firstAvailable,
@@ -364,6 +365,33 @@ describe("today's last order time", () => {
     const odd = { at: AT, passed: "false" } as unknown as { at: string; passed: boolean };
     expect(sameDayOrderByLine(odd, shut, davao("13:00:00"))).toBeNull();
     expect(sameDayOrderByLine(odd, open, davao("12:00:00"))).toBeNull();
+  });
+
+  describe("daysForShop", () => {
+    const days: DeadlineDay[] = [
+      { day: "2026-12-27", state: "cannot", status: "not_possible", reason: "gridgo_closed_sunday" },
+      { day: "2026-12-30", state: "tight", status: "rush", readyBy: "2026-12-29T09:00:00.000Z" },
+      { day: "2026-12-31", state: "open", status: "secured", readyBy: "2026-12-28T16:00:00.000Z" },
+      { day: "2027-01-01", state: "open", status: "secured" },
+      { day: "2027-01-02", state: "open", status: "secured" },
+    ];
+    // On the phone's clock, as `deadlineFor` is: a fixed UTC time falls on another day elsewhere.
+    const shop = { status: "secured", earliestReadyBy: new Date(2027, 0, 1).toISOString(), securedReadyBy: new Date(2027, 0, 2, 9).toISOString() };
+
+    it("offers only days this shop can make, each with the shop's own ready time", () => {
+      expect(daysForShop(days, shop).map((entry) => [entry.status, entry.reason, entry.readyBy])).toEqual([
+        ["not_possible", "gridgo_closed_sunday", undefined],
+        ["not_possible", "before_shortest_time", null],
+        ["not_possible", "before_shortest_time", null],
+        ["tight", null, shop.earliestReadyBy],
+        ["secured", null, shop.securedReadyBy],
+      ]);
+    });
+
+    it("changes nothing when GRIDGO sent no times for the shop", () => {
+      expect(daysForShop(days, null)).toBe(days);
+      expect(daysForShop(days, { status: "not_possible", earliestReadyBy: null })).toBe(days);
+    });
   });
 
   describe("closeReachedDay", () => {

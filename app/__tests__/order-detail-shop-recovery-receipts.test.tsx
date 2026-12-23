@@ -34,7 +34,7 @@ it("says nothing about payment while an Express late receipt waits on Operations
   api.getOrder.mockResolvedValue(
     shopCancelledExpressOrder(
       NO_MATCH_RECOVERY,
-      { payments: { initial: { label: "Full payment", status: "not_submitted", amountMinor: 4350, method: "qr_manual", confirmedAt: null } } } as never,
+      { id: "ord_refund_1", payments: { initial: { label: "Full payment", status: "not_submitted", amountMinor: 4350, method: "qr_manual", confirmedAt: null } } } as never,
       { payment: { method: "qr_ph", release: null, review: null, status: "not_submitted", options: null, lateReceipt: { at: "2026-12-06T16:49:25.714Z", reason: "sent_after_shop_cancel", status: "ops_review" } } } as never,
     ),
   );

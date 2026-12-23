@@ -1,12 +1,7 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Dimensions } from "react-native";
 
-import {
-  CATEGORY_CIRCLE,
-  HomeCategoryCircles,
-  categoryCircleSize,
-  categoryCirclesWrap,
-} from "@/components/HomeCategoryCircles";
+import { HomeCategoryCircles, categoryRowWraps } from "@/components/HomeCategoryCircles";
 import type { ProductCategory } from "@/lib/productCategories";
 
 const SAMPLE_CATEGORIES: ProductCategory[] = [
@@ -17,55 +12,46 @@ const SAMPLE_CATEGORIES: ProductCategory[] = [
   { code: "document_publication", name: "Document & publication", bestFor: "", subcategories: [] },
 ];
 
-/** Five circles share the page width, less the page padding on each side. */
-function gapBetween(windowWidth: number): number {
-  return (windowWidth - 32) / 5 - categoryCircleSize(windowWidth);
-}
-
 afterEach(() => {
   Dimensions.set({ window: { width: 390, height: 844, scale: 2, fontScale: 1 } });
 });
 
-it("keeps the circles at full size on an ordinary phone", () => {
-  expect(categoryCircleSize(360)).toBe(CATEGORY_CIRCLE);
-  expect(categoryCircleSize(390)).toBe(CATEGORY_CIRCLE);
-  expect(categoryCircleSize(430)).toBe(CATEGORY_CIRCLE);
-  expect(categoryCircleSize(1024)).toBe(CATEGORY_CIRCLE);
+it.each([
+  [320, 1, false],
+  [360, 1.35, false],
+  [390, 1.35, false],
+  [320, 1.35, true],
+  [360, 2, true],
+  [430, 2, false],
+] as const)("fits the labels at %spt and %sx text", async (width, fontScale, wrap) => {
+  Dimensions.set({ window: { width, height: 844, scale: 2, fontScale } });
+  await render(<HomeCategoryCircles categories={SAMPLE_CATEGORIES} onPress={jest.fn()} expressBadge />);
+
+  expect(categoryRowWraps(width, fontScale)).toBe(wrap);
+  expect(screen.getByTestId("home-category-circles").props.className.includes("flex-wrap")).toBe(wrap);
+  for (const label of ["Marketing", "Merch", "Awards", "Prototype", "Docs"]) {
+    const node = screen.getByText(label);
+    expect(node.props.numberOfLines).toBe(1);
+    expect(node.props.adjustsFontSizeToFit).toBe(true);
+    expect(node.props.maxFontSizeMultiplier).toBe(1.5);
+  }
 });
 
-it("shrinks them on a narrow phone so they no longer touch, and never under the touch floor", () => {
-  expect(categoryCircleSize(320)).toBe(49);
-  expect(gapBetween(320)).toBeGreaterThanOrEqual(8);
-  expect(categoryCircleSize(280)).toBe(44);
-  expect(categoryCircleSize(200)).toBe(44);
+it("keeps a single accessible target per category, including the Docs bolt", async () => {
+  const onPress = jest.fn();
+  await render(<HomeCategoryCircles categories={SAMPLE_CATEGORIES} onPress={onPress} expressBadge />);
+  expect(screen.getAllByRole("button")).toHaveLength(5);
+  for (const category of SAMPLE_CATEGORIES) {
+    const name = category.code === "document_publication" ? category.name + ", with Express" : category.name;
+    await fireEvent.press(screen.getByRole("button", { name }));
+    expect(onPress).toHaveBeenLastCalledWith(category);
+  }
 });
 
-it("keeps one row at normal text sizes and wraps into a 3 + 2 grid past 1.25x", () => {
-  expect(categoryCirclesWrap(1.0)).toBe(false);
-  expect(categoryCirclesWrap(1.15)).toBe(false);
-  expect(categoryCirclesWrap(1.25)).toBe(false);
-  expect(categoryCirclesWrap(1.35)).toBe(true);
-  expect(categoryCirclesWrap(2.0)).toBe(true);
+it("keeps the catalogue name for unfamiliar categories and hides the optional badge", async () => {
+  const other = { ...SAMPLE_CATEGORIES[0], code: "engraving", name: "Engraving" };
+  await render(<HomeCategoryCircles categories={[other, SAMPLE_CATEGORIES[4]]} onPress={jest.fn()} />);
+  expect(screen.getByText("Engraving")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Document & publication" })).toBeTruthy();
+  expect(screen.queryByTestId("express-badge", { includeHiddenElements: true })).toBeNull();
 });
-
-it.each([1.0, 1.35, 2.0] as const)(
-  "keeps all five category labels readable with a scale cap at %sx",
-  async (fontScale) => {
-    Dimensions.set({ window: { width: 390, height: 844, scale: 2, fontScale } });
-    await render(<HomeCategoryCircles categories={SAMPLE_CATEGORIES} onPress={jest.fn()} expressBadge />);
-
-    const row = screen.getByTestId("home-category-circles");
-    if (fontScale > 1.25) {
-      expect(row.props.className).toContain("flex-wrap");
-    } else {
-      expect(row.props.className).not.toContain("flex-wrap");
-    }
-
-    for (const label of ["Marketing", "Merch", "Awards", "Prototype", "Docs"]) {
-      const node = screen.getByText(label);
-      expect(node.props.numberOfLines).toBe(1);
-      expect(node.props.adjustsFontSizeToFit).toBe(true);
-      expect(node.props.maxFontSizeMultiplier).toBe(fontScale > 1.25 ? 1.5 : 1.25);
-    }
-  },
-);

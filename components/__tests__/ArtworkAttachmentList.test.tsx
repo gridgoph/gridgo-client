@@ -34,28 +34,27 @@ function renderList(overrides: Partial<Props> = {}) {
   );
 }
 
-function expectSourceNamed(label: string) {
+function expectSourceNamed(label: string, visible = label) {
   expect(screen.getByLabelText(label)).toBeTruthy();
-  expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.getByText(visible)).toBeTruthy();
 }
 
 it("names where the file comes from on both actions before anything is attached", async () => {
   await renderList();
 
   expectSourceNamed("Upload from phone");
-  expectSourceNamed("Choose from My files on GRIDGO");
+  expectSourceNamed("Choose from My files on GRIDGO", "Choose from My files");
   expect(screen.getByLabelText("Choose from My files on GRIDGO").props.accessibilityHint).toBe(
     "Adds a file you saved on GRIDGO, without uploading it again",
   );
   expect(screen.queryByText("Choose files")).toBeNull();
-  expect(screen.queryByText("Choose from My files")).toBeNull();
 });
 
 it("keeps naming the source once a file is attached", async () => {
   await renderList({ entries: [FILE] });
 
   expectSourceNamed("Upload more from phone");
-  expectSourceNamed("Choose from My files on GRIDGO");
+  expectSourceNamed("Choose from My files on GRIDGO", "Choose from My files");
   expect(screen.queryByText("Upload from phone")).toBeNull();
   expect(screen.queryByText("Add more files")).toBeNull();
 });

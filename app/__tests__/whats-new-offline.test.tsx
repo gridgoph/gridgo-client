@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -58,4 +58,10 @@ it("shows the history this version carries, and says calmly that it is offline",
   expect(screen.getByText("Chat stays in view")).toBeTruthy();
   expect(screen.getByText("On this phone")).toBeTruthy();
   expect(useWhatsNewHistory.getState().status).toBe("offline");
+
+  (global.fetch as jest.Mock).mockResolvedValue({ ok: true, status: 200, json: async () => [] });
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(useWhatsNewHistory.getState().status).toBe("online"));
+  expect(screen.queryByText(WHATS_NEW_HISTORY_COPY.offline)).toBeNull();
+  expect(screen.getByText("Chat stays in view")).toBeTruthy();
 });

@@ -33,6 +33,7 @@ import {
 } from "@/lib/receiptPrint";
 
 type Props = {
+  referenceCopy?: boolean;
   /** The summary to print; null while it is still being read. */
   view: ReceiptView | null;
   showServiceFee: boolean;
@@ -84,6 +85,7 @@ const FEED_EASING = Easing.bezier(...PRINT_FEED_CURVE);
  * The actions are on screen from the first frame and are never animated.
  */
 export function PrintedReceipt({
+  referenceCopy = false,
   view,
   showServiceFee,
   thanks,
@@ -190,33 +192,35 @@ export function PrintedReceipt({
     <>
       <ScrollView
         testID="receipt-print"
+        overScrollMode="never"
         className="gg-screen"
         contentContainerClassName={slipIsCompact(screenHeight) ? "gg-page pb-10 pt-2" : "gg-page pb-10 pt-4"}
         onTouchStart={finish}
       >
         <View
-          className="z-10 h-5 justify-center rounded-pill border border-outline bg-surface-variant px-2.5"
+          className="h-5 justify-center rounded-pill border border-outline bg-surface-variant px-3"
           aria-hidden
         >
           <View className="h-1 rounded-pill" style={{ backgroundColor: mouth }} />
         </View>
 
         {view ? (
-          <View className="-mt-2.5 mx-4 overflow-hidden pt-2.5">
+          <View className="-mt-2.5 mx-4 overflow-hidden">
             <Animated.View testID="receipt-slip-feed" style={slipStyle} onLayout={onSlipLayout}>
               <ReceiptSlip
                 view={view}
+                referenceCopy={referenceCopy}
                 showServiceFee={showServiceFee}
                 compact={slipIsCompact(screenHeight)}
               />
             </Animated.View>
             {/* The slot's shadow on the paper, so the slip reads as coming out of it. */}
-            <View pointerEvents="none" className="absolute inset-x-0 top-0 h-6" aria-hidden>
+            <View pointerEvents="none" className="absolute inset-x-0 top-0 h-3" aria-hidden>
               <Svg width="100%" height="100%">
                 <Defs>
                   <LinearGradient id="slot-shadow" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0.4" stopColor={colors.textPrimary} stopOpacity={0.14} />
-                    <Stop offset="1" stopColor={colors.textPrimary} stopOpacity={0} />
+                    <Stop offset="0" stopColor={mouth} stopOpacity={0.42} />
+                    <Stop offset="1" stopColor={mouth} stopOpacity={0} />
                   </LinearGradient>
                 </Defs>
                 <Rect width="100%" height="100%" fill="url(#slot-shadow)" />
@@ -225,7 +229,7 @@ export function PrintedReceipt({
           </View>
         ) : (
           <Text className="pt-4 text-center text-caption text-text-muted">
-            Printing your order summary…
+            {referenceCopy ? "Loading your receipt…" : "Printing your order summary…"}
           </Text>
         )}
 
@@ -241,7 +245,7 @@ export function PrintedReceipt({
         onLayout={onFooterLayout}
       >
         {thanks && !thanksInline ? thanksView : null}
-        <View className="flex-row gap-2">{actions}</View>
+        <View className="flex-row flex-wrap gap-2">{actions}</View>
       </View>
     </>
   );

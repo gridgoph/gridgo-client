@@ -1,4 +1,4 @@
-import { Image } from "expo-image";
+import { StoryArt } from "@/components/onboarding/StoryArt";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
@@ -44,36 +44,26 @@ export default function WelcomeScreen() {
         contentContainerStyle={{ flexGrow: 1 }}
         contentInsetAdjustmentBehavior="automatic"
       >
-        <View className="gg-page min-h-full justify-between gap-8 py-6">
-          <GridgoLogo size={30} />
+        <View className="min-h-full justify-between gap-4 py-4">
+          <View className="gg-page"><GridgoLogo size={30} /></View>
 
           {/* The picture takes the height the words and buttons leave: on a
               360x740 phone a fixed square pushed Sign Up off the screen. */}
-          <View className="min-h-0 flex-1 items-center justify-center">
-            <Image
-              testID="welcome-illustration"
-              source={require("@/assets/illustrations/welcome.png")}
-              contentFit="contain"
-              style={WELCOME_ILLUSTRATION}
-              accessibilityLabel="A GRIDGO operator checking a printed invoice against the job on screen"
-            />
+          <View testID="welcome-illustration" style={WELCOME_ILLUSTRATION} accessible accessibilityRole="image" accessibilityLabel="A local printer producing a landscape print">
+            <View className="absolute inset-0 p-4"><StoryArt scene="scheduling" /></View>
           </View>
 
-          <View className="gap-6 pb-2">
+          <View className="gg-page gap-6 pb-2">
             <View className="items-center gap-3">
-              {/* Display type is already large: at text 2.0 "anything." filled the line and was
-                  cut. Up to 1.5x it still grows, and every word fits a 320pt phone. */}
-              {/* The full column, centred: a box as wide as Android measured the words cut the last
-                  one ("rest.") when the drawn face came out a fraction wider. */}
               <Text
-                className="w-full max-w-80 text-center text-display font-black text-text-primary"
+                className="w-full text-center text-h1 text-text-primary"
                 accessibilityRole="header"
                 maxFontSizeMultiplier={1.5}
               >
-                Print anything.{"\n"}We’ll handle the rest.
+                Print with a local shop
               </Text>
               <Text className="w-full max-w-80 text-center text-body-lg text-text-secondary">
-                Send a file, pick a shop near you, pick it up.
+                Send a file and find a printer that fits your deadline and budget.
               </Text>
             </View>
 

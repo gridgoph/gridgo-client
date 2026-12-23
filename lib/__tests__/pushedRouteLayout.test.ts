@@ -95,17 +95,14 @@ describe("pushed route layout contract", () => {
   });
 
 
-  it.each([
-    ["ios", "transparentModal"],
-    ["android", "formSheet"],
-  ])("presents the proof-change sheet on %s as a %s", async (os, presentation) => {
-    // iOS 26 floats a part-height form sheet short of the screen bottom, so
-    // iOS draws its own edge-to-edge surface over a transparent modal.
+  it.each(["ios", "android"])("presents the proof-change sheet on %s as a transparent modal", async (os) => {
+    // A part-height form sheet stops short of the bottom on iOS 26, and on
+    // Android it showed the keyboard with no form (rel731 A-41).
     mockUser = { id: "client" };
     jest.replaceProperty(Platform, "OS", os as typeof Platform.OS);
     try {
       await render(createElement(RootLayout));
-      expect(screen.getByTestId("route:order/request-changes").props.options.presentation).toBe(presentation);
+      expect(screen.getByTestId("route:order/request-changes").props.options.presentation).toBe("transparentModal");
     } finally {
       jest.restoreAllMocks();
     }
@@ -130,6 +127,36 @@ describe("pushed route layout contract", () => {
     expect(TABS.map((tab) => tab.name)).not.toContain("docs");
   });
 
+  // iOS 26 draws a glass circle around any header item, even one that renders nothing.
+  it.each([
+    ["signed out", false, true, ["legal/[versionId]", "(auth)/login", "(auth)/signup", "(auth)/finish-sign-in"]],
+    ["waiting on terms", true, false, ["legal/[versionId]", "legal/index", "privacy/index", "privacy/request", "delete-account"]],
+  ])("leaves no empty header button on iPhone while %s", async (_when, signedIn, clear, routes) => {
+    mockUser = signedIn ? { id: "client" } : null;
+    if (!clear) useLegalConsent.setState({ status: "blocked" });
+    jest.replaceProperty(Platform, "OS", "ios");
+    try {
+      await render(createElement(RootLayout));
+      for (const route of routes) {
+        expect([route, screen.getByTestId(`route:${route}`).props.options.headerRight]).toEqual([route, undefined]);
+      }
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  it("keeps the bell on those screens once the inbox is open", async () => {
+    mockUser = { id: "client" };
+    jest.replaceProperty(Platform, "OS", "ios");
+    try {
+      await render(createElement(RootLayout));
+      expect(screen.getByTestId("route:legal/[versionId]").props.options.headerRight).toEqual(expect.any(Function));
+      expect(screen.getByTestId("route:privacy/index").props.options.headerRight).toEqual(expect.any(Function));
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
   it.each([false, true])("configures reachable headers with signedIn=%s", async (signedIn) => {
     mockUser = signedIn ? { id: "client" } : null;
     jest.replaceProperty(Platform, "OS", "android");
@@ -137,7 +164,7 @@ describe("pushed route layout contract", () => {
       await render(createElement(RootLayout));
       const defaults = screen.getByTestId("root-stack").props.screenOptions;
       expect(defaults.statusBarTranslucent).toBe(true);
-      expect(defaults.headerStyle.backgroundColor).toBe(colors.dark.surface);
+      expect(defaults.headerStyle.backgroundColor).toBe(colors.dark.canvas);
       expect(defaults.headerTitleStyle.fontFamily).toBe(typography.h3.fontFamily);
 
       const routes = screen.getAllByTestId(/^route:/);
@@ -159,7 +186,12 @@ describe("pushed route layout contract", () => {
         expect(options.headerBackButtonDisplayMode).toBe("minimal");
         expect(options.statusBarTranslucent).toBe(true);
         expect(options.header).toBe(PushedStackHeader);
-        // Every pushed screen carries the bell (#230), except the inbox it opens.
+        // Conversation headers reserve this space for chat controls.
+        if (["chat/index", "chat/[thread]", "order/shop-chat", "order/delivery-chat"].includes(route.props.name)) {
+          expect(options.headerRight).toBeUndefined();
+          continue;
+        }
+        // Other pushed screens carry the bell (#230), except the inbox it opens.
         // Express puts its pill in front of the same actions; Founding User
         // drops them on Quest complete (client#571) behind one stable component.
         expect(options.headerRight).toBe(

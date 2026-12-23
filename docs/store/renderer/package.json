@@ -1,0 +1,15 @@
+{
+  "name": "gridgo-offline-store-artwork",
+  "private": true,
+  "version": "1.0.0",
+  "allowScripts": {
+    "esbuild@0.28.2": false,
+    "sharp@0.35.6": false
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0",
+    "postcss": "8.5.25",
+    "sharp": "0.35.6"
+  }
+}

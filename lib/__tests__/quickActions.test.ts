@@ -5,18 +5,23 @@ const base: QuickActionsInput = {
   startHref: "/request/category",
   chatUnread: 0,
   supportLine: "Support",
-  activeOrderId: null,
+  activeOrder: null,
   reorderTitle: null,
   bugReward: null,
   missions: null,
 };
+
+const order = {
+  orderId: "ord_1", step: 3, stepCount: 4, fulfillmentMode: "pickup", awaitingPayment: false,
+  stepKey: "on_the_way", state: "ready_for_pickup", basketId: null, promisedAt: null, statusAt: null, time: null,
+} as const;
 
 const byKey = (input: Partial<QuickActionsInput>) =>
   Object.fromEntries(quickActions({ ...base, ...input }).map((action) => [action.key, action]));
 
 describe("quickActions", () => {
   it("lists the actions in the sheet's order", () => {
-    expect(quickActions(base).map((a) => a.key)).toEqual(["start", "chat", "track", "reorder", "quote", "report"]);
+    expect(quickActions(base).map((a) => a.key)).toEqual(["start", "track", "reorder", "quote", "chat", "report"]);
   });
 
   it("keeps an unusable action on the list, disabled with its reason", () => {
@@ -26,9 +31,14 @@ describe("quickActions", () => {
   });
 
   it("enables Track and Reorder when there is something to act on", () => {
-    const actions = byKey({ activeOrderId: "ord_1", reorderTitle: "Business cards" });
-    expect(actions.track).toMatchObject({ disabledReason: null, href: "/order/ord_1" });
+    const actions = byKey({ activeOrder: order, reorderTitle: "Business cards" });
+    expect(actions.track).toMatchObject({ disabledReason: null, href: "/order/ord_1", detail: "Ready for pickup · Step 3 of 4" });
     expect(actions.reorder).toMatchObject({ disabledReason: null, detail: "Business cards" });
+  });
+
+  it("uses the same tracking label as Home for delivery and outstanding payments", () => {
+    expect(byKey({ activeOrder: { ...order, fulfillmentMode: "delivery" } }).track.detail).toBe("On the way · Step 3 of 4");
+    expect(byKey({ activeOrder: { ...order, step: 1, awaitingPayment: true } }).track.detail).toBe("Payment due · Step 1 of 4");
   });
 
   it("counts unread support replies, capped at 9+", () => {
@@ -43,7 +53,7 @@ describe("quickActions", () => {
 
   it("tags Report a problem only while the reward is available", () => {
     expect(byKey({}).report.tag).toBeNull();
-    expect(byKey({ bugReward: "₱15" }).report.tag).toBe("+₱15 REWARD");
+    expect(byKey({ bugReward: "₱15" }).report.tag).toBe("₱15 reward");
   });
 
   it("adds the mission row only for a tester", () => {

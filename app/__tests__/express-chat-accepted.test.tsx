@@ -17,10 +17,6 @@ jest.mock("expo-router", () => {
     useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
   };
 });
-jest.mock("react-native-keyboard-controller", () => {
-  const { View } = jest.requireActual("react-native");
-  return { KeyboardAvoidingView: View };
-});
 jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => undefined }));
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
@@ -49,10 +45,10 @@ it("says the shop accepted as a line, explains the team note, and sends a quick 
   expect(screen.getByText("Accepted · pay to start printing")).toBeTruthy();
   expect(screen.queryByText("Chat opens once your order is sent")).toBeNull();
   expect(
-    screen.getByLabelText("Anyone on the shop team can reply. You see who answered. Numbers and payment QR codes stay hidden."),
+    screen.getByLabelText("Anyone on the shop team can reply. Numbers and payment QR codes stay hidden."),
   ).toBeTruthy();
 
-  fireEvent.press(screen.getByRole("button", { name: "Send: Is it ready?" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Send: Is it ready?" }));
   await waitFor(() => expect(api.sendExpressShopChat).toHaveBeenCalledWith("order_1", { quickMessage: { code: "is_ready" } }));
   // The chip and the sent bubble.
   await waitFor(() => expect(screen.getAllByText("Is it ready?")).toHaveLength(2));

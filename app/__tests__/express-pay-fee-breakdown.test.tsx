@@ -27,7 +27,7 @@ it("splits the draft's Printing into the shop's printing and GRIDGO's fee, and k
   useExpress.getState().reset();
   useExpress.setState({
     step: "pay",
-    files: [WHO_PRINTS_FILE],
+    files: [{ ...WHO_PRINTS_FILE, originalFilename: "Proof.pdf" }],
     prints: [defaultPrint(WHO_PRINTS_FILE)],
     place: { lat: 7.07, lng: 125.61, label: "My location", addressId: null },
     fulfilment: "pickup",
@@ -46,7 +46,9 @@ it("splits the draft's Printing into the shop's printing and GRIDGO's fee, and k
   } as unknown as api.ExpressDraft;
   useExpress.setState({ draft: { status: "ready", key, draft } });
   await renderScreen(<PayStep />);
-  fireEvent.press(screen.getByLabelText("Total: ₱8.00"));
+  expect(screen.getByText("Proof.pdf")).toBeTruthy();
+  expect(screen.getByText("4 pages · A4 · 1 copy")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Total: ₱8.00"));
   expect(await screen.findByText(EXPRESS_SERVICE_FEE_LABEL)).toBeTruthy();
   expect(screen.getByText("₱3.00")).toBeTruthy();
   expect(screen.getByText("₱5.00")).toBeTruthy();

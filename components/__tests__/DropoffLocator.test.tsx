@@ -24,8 +24,8 @@ const OK: GeocodeResult = {
 };
 
 jest.mock("@/components/PinPicker", () => {
-  const React = require("react");
-  const { Pressable: MockPressable } = require("react-native");
+  const React = jest.requireActual("react");
+  const { Pressable: MockPressable } = jest.requireActual("react-native");
   return {
     PinPicker: ({
       onPick,
@@ -48,8 +48,8 @@ jest.mock("@/components/PinPicker", () => {
 });
 
 jest.mock("@/components/PinPicker.native", () => {
-  const React = require("react");
-  const { Pressable: MockPressable } = require("react-native");
+  const React = jest.requireActual("react");
+  const { Pressable: MockPressable } = jest.requireActual("react-native");
   return {
     PinPicker: ({
       onPick,

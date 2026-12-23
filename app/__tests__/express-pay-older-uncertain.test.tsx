@@ -49,6 +49,7 @@ it("keeps an older uncertain checkout when a newer cart is refused", async () =>
   useExpress.setState({ draft: { status: "ready", key, draft } });
   useExpress.getState().setTicked(true);
   agreeArtworkRights(EXPRESS_RIGHTS_SCOPE);
+  jest.mocked(api.getCart).mockResolvedValue({ state: "draft", clientQuote: draft.quote } as never);
   jest.mocked(api.checkoutExpress).mockRejectedValue(new api.ApiError(409, { error: "express_payment_unavailable" }));
 
   await renderScreen(<PayFooter />);

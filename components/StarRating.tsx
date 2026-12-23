@@ -1,75 +1,52 @@
-import { Star } from "lucide-react-native";
 import { Text, View } from "react-native";
-import { Pressable } from "@/components/Pressable";
 
-import { useThemeColors } from "@/hooks/useTheme";
+import { Pressable } from "@/components/Pressable";
+import { RatingStar } from "@/components/icons/RatingStar";
 import { starWord } from "@/lib/rating";
 
-/**
- * Five stars, and the word for what they mean.
- *
- * The word is not decoration. A row of shapes is a rating nobody can read back
- * — "four stars" says nothing about whether four is good here — and colour and
- * shape alone are not a state this product is allowed to communicate with. So
- * every value has a sentence, and the sentence is what a screen reader
- * announces.
- *
- * Each star is its own control rather than one strip with a gesture on it. A
- * drag across five targets is precise work on a phone, and a tap on the one
- * you mean is not.
- */
-export function StarRating({
-  value,
-  onChange,
-  label,
-}: {
+type Props = {
   /** 0 when nothing has been chosen yet. */
   value: number;
   onChange: (stars: number) => void;
-  /** What is being rated, for the control's accessible name. */
   label: string;
-}) {
-  const colors = useThemeColors();
+  disabled?: boolean;
+  /** Express uses different score descriptions and one score for the whole order. */
+  describe?: (score: number) => string;
+  single?: boolean;
+  /** A tight question can display the chosen word beside its own heading. */
+  showValue?: boolean;
+};
 
+/** Five separate targets. Only the chosen score is checked even though all earlier stars are filled. */
+export function StarRating({
+  value, onChange, label, disabled = false, describe = starWord, single = false, showValue = true,
+}: Props) {
   return (
-    <View className="gap-2">
-      <View className="flex-row items-center gap-1">
-        {[1, 2, 3, 4, 5].map((star) => {
-          const filled = star <= value;
-          return (
-            <Pressable
-              key={star}
-              onPress={() => onChange(star)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: star === value }}
-              // The whole answer, not "star three of five": what a person
-              // needs to hear is what picking this one would mean.
-              accessibilityLabel={`${label}: ${star} ${star === 1 ? "star" : "stars"}, ${starWord(star)}`}
-              hitSlop={4}
-              className="gg-touch items-center justify-center"
-              style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-            >
-              <Star
-                size={30}
-                // Yellow is the product's attention budget, and a rating a
-                // client is being asked to give is exactly what the screen
-                // wants their attention on. An unfilled star stays outline.
-                color={filled ? colors.actionYellow : colors.textMuted}
-                fill={filled ? colors.actionYellow : "transparent"}
-                strokeWidth={1.5}
-              />
-            </Pressable>
-          );
-        })}
-      </View>
-      <Text
-        className={value ? "text-body text-text-primary" : "text-body text-text-muted"}
-        // The stars already announce themselves; this would be the same news
-        // twice on the way through.
-        aria-hidden
+    <View className="w-full items-center">
+      <View
+        className="w-full max-w-80 flex-row items-center"
+        accessibilityRole="radiogroup"
+        accessibilityLabel={label}
       >
-        {starWord(value)}
-      </Text>
+        {[1, 2, 3, 4, 5].map((star) => (
+          <Pressable
+            key={star}
+            onPress={() => onChange(star)}
+            disabled={disabled}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: star === value, disabled }}
+            accessibilityLabel={`${single ? "" : label + ": "}${star} ${star === 1 ? "star" : "stars"}, ${describe(star)}`}
+            className="min-h-12 flex-1 items-center justify-center active:opacity-60"
+          >
+            <RatingStar filled={star <= value} size={single ? 38 : 32} />
+          </Pressable>
+        ))}
+      </View>
+      {showValue && value > 0 ? (
+        <Text className="text-center text-body font-medium text-text-primary" aria-hidden>
+          {describe(value)}
+        </Text>
+      ) : null}
     </View>
   );
 }

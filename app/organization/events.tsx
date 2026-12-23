@@ -38,13 +38,14 @@ export default function EventsScreen() {
             {list.length ? (
               <>
                 {error ? <NotFresh message={error} onRetry={() => void load()} /> : null}
+                <Text className="text-body text-text-secondary">Group orders for a single event statement.</Text>
                 <View className="gg-card-flush">
                   {list.map((event, index) => (
                     <EventRow key={event.id} event={event} divided={index > 0} onOpen={() => router.push(eventRoute(event.id))} />
                   ))}
                 </View>
-                <Text className="text-caption text-text-muted">{PACK_NOTE}</Text>
                 <PrimaryButton label="Add an event" onPress={add} />
+                <Text className="text-caption text-text-secondary">{PACK_NOTE}</Text>
               </>
             ) : status === "failed" ? (
               <ErrorState label="Events not loaded" body={error ?? "GRIDGO could not read your events."} onRetry={() => void load()} />

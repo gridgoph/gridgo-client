@@ -13,10 +13,11 @@ import { AppUpdateNotices } from "@/components/AppUpdateNotices";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { NotificationCard } from "@/components/NotificationCard";
+import { TabSticker } from "@/components/TabSticker";
 import { PushEnableCard } from "@/components/PushEnableCard";
 import { SkeletonList } from "@/components/Skeleton";
 import { businessApplicationSentBack } from "@/lib/accountProfile";
-import { MEMBERS_ROUTE, opensMembers, opensPartnership, PARTNERSHIP_ROUTE } from "@/lib/organizationMembers";
+import { MEMBERS_ROUTE, opensMembers, partnershipRoute } from "@/lib/organizationMembers";
 import { isSurveyNotification, surveyRoute } from "@/lib/survey";
 import { MY_ORGS_ROUTE, opensMyOrgs } from "@/lib/memberships";
 import { opensVoucherWallet, VOUCHERS_ROUTE } from "@/lib/vouchers";
@@ -42,7 +43,6 @@ import {
   type NotificationGroup,
 } from "@/lib/notificationPresentation";
 import {
-  countUnreadGroups,
   isNotificationRead,
   useNotifications,
 } from "@/store/notifications";
@@ -66,7 +66,7 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
   const router = useRouter();
   const one = usePlatformSettings(s => s.settings?.oneOrderFlow?.enabled === true);
   const servicesOn = usePlatformSettings((s) => agreedRequestsOn(s.settings));
-  const { items, loading, error, refresh, readIds, markManyRead, markAllRead } =
+  const { items, loading, error, refresh, readIds, markManyRead, markAllRead, snapshot, readFailedIds } =
     useNotifications();
 
   useLiveRefresh(["notifications"], refresh, { refreshOnFocus: false });
@@ -77,13 +77,18 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
     }, [refresh]),
   );
 
-  const unreadCount = countUnreadGroups(items, readIds);
   const applicationSentBack = useSession((state) => businessApplicationSentBack(state.user));
   const accountType = useSession((state) => state.user?.accountType);
   const applicationNoticeId = openApplicationNoticeId(items, applicationSentBack);
   const requests = usePendingRequests();
   const waitingRequests = new Set(requests.filter((row) => row.actionBy === "client").map((row) => row.id));
   const { needYou, updates } = partitionInbox(items, { applicationNoticeId, waitingRequests });
+  const unread = [...needYou, ...updates].filter((group) =>
+    isGroupUnread(group, (item) => isNotificationRead(item, readIds)),
+  );
+  const unreadCount = unread.length;
+  const single = unreadCount === 1 ? unread[0] : null;
+  const markLabel = single ? "Mark as read" : "Mark all as read";
   const splitInbox = needYou.length > 0 && updates.length > 0;
   // A long inbox is drawn top first (`useRowsInSteps`); the two lanes are one
   // list, cut where the drawing has reached. A parent that does not say
@@ -100,6 +105,7 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
     // A quote notice opens its quote (gridgo-api#226).
     const requestRoute = (notification.oneOrderFlow ? one : servicesOn) && requestAlertPath(notification);
     const quoteRoute = quoteNotificationRoute(notification);
+    const partnership = partnershipRoute(notification.type);
     // A group update opens the group, which carries the shared tracking.
     const groupRoute = groupNotificationRoute(notification);
     // A release notice opens this install's own store, exactly as its push does.
@@ -140,10 +146,10 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
                 markGroupRead();
                 router.push(MEMBERS_ROUTE);
               }
-            : opensPartnership(notification.type)
+            : partnership
             ? () => {
                 markGroupRead();
-                router.push(PARTNERSHIP_ROUTE);
+                router.push(partnership);
               }
             : isApplicationNotification(notification.type)
             ? () => {
@@ -222,24 +228,24 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
         How many cards are new, and the way to clear them, on one line. It
         was a blue clock pill up here and a full-width button at the foot
         of the list: a clock says "waiting", which unread is not, and the
-        button sat below every card it would clear. The ink tick is the
-        unread spine's colour, so the count and the cards read as one fact.
+        button sat below every card it would clear. The dot matches the
+        unread cards, so the count and the cards read as one fact.
       */}
       {unreadCount > 0 ? (
-        <View className="min-h-11 flex-row items-center gap-2">
-          <View className="h-3 w-[3px] rounded-pill bg-accent" aria-hidden />
-          <Text className="flex-1 text-body font-medium text-text-primary">
-            {`${unreadCount} unread`}
-          </Text>
-          {unreadCount > 1 ? (
+        <View className="min-h-11 flex-row flex-wrap items-center justify-between gap-x-2">
+          <View className="flex-row items-center gap-2">
+            <View className="h-2 w-2 rounded-pill bg-action-yellow" aria-hidden />
+            <Text className="text-body font-medium text-text-secondary">{`${unreadCount} unread`}</Text>
+          </View>
+          {single || snapshot ? (
             <Pressable
-              onPress={() => void markAllRead()}
+              onPress={() => single ? void markManyRead(single.items.map((item) => item.id)) : void markAllRead()}
               accessibilityRole="button"
-              accessibilityLabel="Mark all as read"
+              accessibilityLabel={markLabel}
               className="gg-touch justify-center"
               style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
             >
-              <Text className="text-button text-text-primary">Mark all as read</Text>
+              <Text className="text-body font-bold text-text-primary">{markLabel}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -251,6 +257,11 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
         who dismissed the ask elsewhere, or refused it months ago, always
         has a way back. It draws nothing once permission is granted.
       */}
+      {unread.some(({ latest }) => readFailedIds.includes(latest.id)) && !error ? (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-body text-error">
+          Couldn’t mark as read. Try again.
+        </Text>
+      ) : null}
       <PushEnableCard />
 
       {error ? (
@@ -273,36 +284,36 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
 
       {needYou.length ? (
         <View className="gap-3">
-          <SectionHead label="NEEDS YOU" count={needYou.length} />
+          <SectionHead label="Needs you" count={needYou.length} />
           {needYouDrawn.map(renderRow)}
         </View>
       ) : null}
 
       {updatesDrawn.length ? (
         <View className="gap-3">
-          {splitInbox ? <SectionHead label="UPDATES" /> : null}
+          {splitInbox ? <SectionHead label="Updates" /> : null}
           {updatesDrawn.map(renderRow)}
         </View>
       ) : null}
 
       {!items.length && !loading && !error ? (
         <EmptyState
+          illustration={<TabSticker name="notifications" size={42} focused />}
           title="You are all caught up"
-          body="When Operations needs your artwork, a job is ready at the GRIDGO Office counter, or a rider is bringing one to your door, the update lands here."
+          body="You’ll see order updates, pickup reminders and messages here."
         />
       ) : null}
     </>
   );
 }
 
-/** Home's section head: a quiet overline, and a count where the number is the point. */
 function SectionHead({ label, count }: { label: string; count?: number }) {
   return (
-    <View className="mt-2 flex-row items-center gap-2">
-      <Text className="text-overline text-text-muted">{label}</Text>
+    <View className="flex-row items-center gap-2">
+      <Text className="text-h3 text-text-primary" accessibilityRole="header">{label}</Text>
       {count != null && count > 0 ? (
-        <View className="rounded-pill border border-outline bg-surface px-2 py-0.5">
-          <Text className="text-caption text-text-secondary">{count}</Text>
+        <View className="rounded-pill bg-action-yellow px-2 py-0.5">
+          <Text className="text-caption font-bold text-action-yellow-on">{count}</Text>
         </View>
       ) : null}
     </View>

@@ -1,8 +1,8 @@
 import { CalendarClock, UsersRound } from "lucide-react-native";
-import { useState, type ReactNode } from "react";
-import { Text, View, type LayoutChangeEvent } from "react-native";
+import type { ReactNode } from "react";
+import { Text, View } from "react-native";
 
-import { Notch, NOTCH, Perforation } from "@/components/VoucherTicket";
+import { TicketPaper } from "@/components/TicketPaper";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp } from "@/lib/api";
 import { claimCopy, endDay, slotsLine, type ClaimOffer } from "@/lib/promotions";
@@ -29,9 +29,7 @@ export function OfferTicket({
 }) {
   const slots = offer.kind === "founding" && showSlots;
   const colors = useThemeColors();
-  const [stubWidth, setStubWidth] = useState(0);
   const copy = claimCopy(offer);
-  const onStubLayout = (event: LayoutChangeEvent) => setStubWidth(event.nativeEvent.layout.width);
   const from = offer.kind === "friend_pass" && offer.founderName ? `From ${offer.founderName}` : null;
 
   return (
@@ -48,36 +46,18 @@ export function OfferTicket({
         .join(" ")}
       testID={`offer-ticket-${offer.kind}`}
     >
-      <View className="flex-row">
-        <View onLayout={onStubLayout} className="min-w-28 items-center justify-center bg-surface-variant px-4 py-5">
-          <Text className="text-display text-text-primary" style={{ fontVariant: ["tabular-nums"] }}>
-            {copy.stub}
-          </Text>
-          <Text className="text-caption text-text-muted">off</Text>
+      <TicketPaper amount={copy.stub} unit="off" notchColor={notchColor}>
+        <View className="gap-0.5">
+          <Text className="text-body-lg font-bold text-text-primary">{copy.name}</Text>
+          <Text className="text-caption text-text-secondary">{from ?? "Whole order, once"}</Text>
         </View>
-
-        <Perforation />
-
-        <View className="min-w-0 flex-1 gap-2 p-4">
-          <View className="gap-0.5">
-            <Text className="text-body-lg font-bold text-text-primary">{copy.name}</Text>
-            <Text className="text-caption text-text-secondary">{from ?? "Whole order, once"}</Text>
-          </View>
-          <View className="gap-1">
-            <Fact icon={<CalendarClock size={14} color={colors.textMuted} strokeWidth={2} />} text={`Ends ${endDay(offer.endsAt)}`} />
-            {slots ? (
-              <Fact icon={<UsersRound size={14} color={colors.textMuted} strokeWidth={2} />} text={slotsLine(offer.slotsLeft)} strong />
-            ) : null}
-          </View>
+        <View className="gap-1">
+          <Fact icon={<CalendarClock size={14} color={colors.textMuted} strokeWidth={2} />} text={`Ends ${endDay(offer.endsAt)}`} />
+          {slots ? (
+            <Fact icon={<UsersRound size={14} color={colors.textMuted} strokeWidth={2} />} text={slotsLine(offer.slotsLeft)} strong />
+          ) : null}
         </View>
-      </View>
-
-      {stubWidth > 0 ? (
-        <>
-          <Notch left={stubWidth - NOTCH / 2} top={-NOTCH / 2} color={notchColor} />
-          <Notch left={stubWidth - NOTCH / 2} bottom={-NOTCH / 2} color={notchColor} />
-        </>
-      ) : null}
+      </TicketPaper>
     </View>
   );
 }
@@ -86,7 +66,7 @@ function Fact({ icon, text, strong = false }: { icon: ReactNode; text: string; s
   return (
     <View className="flex-row items-center gap-1.5">
       <View aria-hidden>{icon}</View>
-      <Text className={strong ? "text-caption font-medium text-text-primary" : "text-caption text-text-secondary"}>{text}</Text>
+      <Text className={strong ? "shrink text-caption font-medium text-text-primary" : "shrink text-caption text-text-secondary"}>{text}</Text>
     </View>
   );
 }

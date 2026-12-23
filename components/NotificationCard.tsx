@@ -4,18 +4,15 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Clock,
-  MapPin,
   PackageCheck,
   SquarePen,
   Star,
   TicketPercent,
   Upload,
-  Wallet,
   type LucideIcon,
 } from "lucide-react-native";
-import { useMemo, useState, type ReactNode } from "react";
-import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
+import { useMemo, useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   runOnJS,
@@ -24,9 +21,9 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { OrderReference } from "@/components/OrderReference";
-import { TextMeasure, type TextWidths } from "@/components/TextMeasure";
-import { isLongOrderReference, orderReferenceWraps } from "@/lib/orderReference";
+import { orderReferenceSpoken } from "@/lib/orderReference";
 import { OrderStageRail } from "@/components/OrderStageRail";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -58,15 +55,12 @@ const DOT_SIZE = 8;
 const DOT_TOP = 6;
 
 const CALLOUT_ICONS = {
-  wallet: Wallet,
-  clock: Clock,
   upload: Upload,
   "square-pen": SquarePen,
   "package-check": PackageCheck,
   star: Star,
   ticket: TicketPercent,
-  "map-pin": MapPin,
-} satisfies Record<NotificationCalloutIcon, LucideIcon>;
+} satisfies Record<Exclude<NotificationCalloutIcon, "wallet" | "clock" | "map-pin">, LucideIcon>;
 
 /** Semantic tone → the theme colour it is drawn in. `neutral` carries no signal. */
 const TONE_TOKEN = {
@@ -91,22 +85,9 @@ type Props = {
 /**
  * One job's updates, read top to bottom in the order a client asks about them.
  *
- * 1. Where it is: a four-segment meter and the stage in words, with how long
- *    ago it moved. The meter used to be a full rail at the foot of the card,
- *    below everything a client had to read past to reach it.
- * 2. What happened: the newest update's title, and at most two lines of it.
- *    The whole text is in the accessibility label, and the order holds the rest.
- * 3. What to do or know, when there is one thing: a toned callout, not bold
- *    body text, because it is the reason to open the card and it read as more
- *    paragraph. Its copy and tone are `presentNotification`'s.
- * 4. Which job: the reference and the job's name, quietly, at the foot.
- *
- * Earlier updates about the same job sit behind "Show N earlier updates", as
- * a connected timeline grouped by day (`timelineRows`).
- *
- * Unread is an ink spine down the card's leading edge and a heavier title, not
- * gold: the screen's yellow is the "+". In Light the unread surface is the
- * same white as a read one, so the spine is what carries it there.
+ * Lead with the job and time. Keep the reference at the foot so even a
+ * full UUID cannot take space away from the name. Earlier updates stay
+ * folded until the customer asks for the timeline.
  *
  * Swiping the row left marks it read — every update in it — which is the
  * legacy gesture. A gesture is never the only way to do a thing here: tapping
@@ -190,9 +171,11 @@ export function NotificationCard({ group, read, onOpen, onMarkRead, applicationN
       ? [presented.callout.title, presented.callout.detail].filter(Boolean).join(". ")
       : null,
     presented.jobLine,
+    presented.reference ? orderReferenceSpoken(notification.orderId) : null,
     exact,
   ]
-    .filter(Boolean)
+    .filter((value): value is string => Boolean(value))
+    .map((value) => value.replace(/\.$/, ""))
     .join(". ");
 
   return (
@@ -216,41 +199,40 @@ export function NotificationCard({ group, read, onOpen, onMarkRead, applicationN
         <Animated.View style={rowStyle}>
           <View
             testID={read ? "notification-card-read" : "notification-card-unread"}
-            className={
-              read
-                ? "gg-card-flush"
-                : "overflow-hidden rounded-card border border-outline bg-surface-high"
-            }
+            className="gg-card-flush"
           >
-            <View className="flex-row">
-              {!read ? (
-                <View
-                  testID="notification-unread-spine"
-                  style={{ width: 3, backgroundColor: colors.accent }}
-                  aria-hidden
-                />
-              ) : null}
-              <View className="min-w-0 flex-1">
-                {/*
-                  A row with no job behind it is not a disabled button — announcing it
-                  as one tells a screen-reader user something is broken. It keeps its
-                  mark-read action and drops the button role entirely.
-                */}
-                <Pressable
-                  onPress={onOpen ?? undefined}
-                  accessibilityRole={onOpen ? "button" : undefined}
-                  accessibilityLabel={spoken}
-                  accessibilityHint={onOpen ? presented.hint ?? "Opens this job" : undefined}
-                  accessibilityActions={read ? undefined : [{ name: "markRead", label: "Mark read" }]}
-                  onAccessibilityAction={(event) => {
-                    if (event.nativeEvent.actionName === "markRead") onMarkRead();
-                  }}
-                >
-                  {({ pressed }) => (
-                    <>
-                      <View className="gap-3 p-4">
-                        {/* Where the job is, and when it last moved. */}
-                        <View className="min-h-4 flex-row items-center gap-2">
+            {/*
+              A row with no job behind it is not a disabled button — announcing it
+              as one tells a screen-reader user something is broken. It keeps its
+              mark-read action and drops the button role entirely.
+            */}
+            <Pressable
+              onPress={onOpen ?? undefined}
+              accessibilityRole={onOpen ? "button" : undefined}
+              accessibilityLabel={spoken}
+              accessibilityHint={onOpen ? presented.hint ?? "Opens this job" : undefined}
+              accessibilityActions={read ? undefined : [{ name: "markRead", label: "Mark read" }]}
+              onAccessibilityAction={(event) => {
+                if (event.nativeEvent.actionName === "markRead") onMarkRead();
+              }}
+            >
+              {({ pressed }) => (
+                <>
+                  <View className="gap-2.5 p-3.5">
+                    <View className="gap-1">
+                      <View className="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <View testID="notification-heading" className="max-w-full flex-row items-center gap-2">
+                          {!read ? (
+                            <View testID="notification-unread-dot" className="h-2 w-2 rounded-pill bg-action-yellow" aria-hidden />
+                          ) : null}
+                          <Text className={read ? "shrink text-body-lg font-medium text-text-primary" : "shrink text-body-lg font-bold text-text-primary"}>
+                            {presented.jobLine || presented.title}
+                          </Text>
+                        </View>
+                        <Text className="text-caption text-text-secondary">{formatRelativeTime(notification.at)}</Text>
+                      </View>
+                      {where || presented.stageIndex != null ? (
+                        <View className="flex-row items-center gap-2">
                           {presented.railKind && presented.stageIndex != null ? (
                             <OrderStageRail
                               currentIndex={presented.stageIndex}
@@ -258,73 +240,53 @@ export function NotificationCard({ group, read, onOpen, onMarkRead, applicationN
                               variant="meter"
                             />
                           ) : null}
-                          <Text
-                            className="min-w-0 flex-1 text-overline text-text-muted"
-                            numberOfLines={1}
-                          >
-                            {where ?? ""}
-                          </Text>
-                          <Text className="shrink-0 text-caption text-text-muted">
-                            {formatRelativeTime(notification.at)}
-                          </Text>
+                          {where ? <Text className="shrink text-caption font-medium text-text-secondary">{where}</Text> : null}
                         </View>
-
-                        <View className="gap-1">
-                          <Text
-                            className={
-                              read
-                                ? "text-body-lg text-text-primary"
-                                : "text-body-lg font-bold text-text-primary"
-                            }
-                            numberOfLines={2}
-                          >
-                            {presented.title}
-                          </Text>
-                          <Text className="text-body text-text-secondary" numberOfLines={2}>
-                            {presented.body}
-                          </Text>
-                        </View>
-
-                        {picture ? (
-                          <Image
-                            testID="notification-picture"
-                            source={{ uri: picture }}
-                            style={{ width: "100%", height: 144, borderRadius: 12 }}
-                            contentFit="cover"
-                          />
-                        ) : null}
-
-                        {presented.callout ? <Callout callout={presented.callout} /> : null}
-
-                        {/* Which job this is about: its reference as a tag, then its name. */}
-                        {presented.reference || presented.jobLine || onOpen ? (
-                          <NotificationJobLine
-                            orderId={notification.orderId}
-                            reference={Boolean(presented.reference)}
-                            jobLine={presented.jobLine}
-                            chevron={
-                              onOpen ? <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} /> : null
-                            }
-                          />
-                        ) : null}
-                      </View>
-                      {pressed ? (
-                        <View pointerEvents="none" className="gg-pressed absolute inset-0" />
                       ) : null}
-                    </>
-                  )}
-                </Pressable>
+                    </View>
 
-                {earlier.length ? (
-                  <EarlierUpdates
-                    items={earlier}
-                    jobRows={group.items}
-                    expanded={expanded}
-                    onToggle={() => setExpanded((open) => !open)}
-                  />
-                ) : null}
-              </View>
-            </View>
+                    {presented.jobLine && presented.jobLine !== presented.title ? (
+                      <Text className="text-body font-bold text-text-primary">{presented.title}</Text>
+                    ) : null}
+                    {presented.body && presented.body !== presented.title ? (
+                      <Text className="text-body text-text-secondary">{presented.body}</Text>
+                    ) : null}
+
+                    {picture ? (
+                      <Image
+                        testID="notification-picture"
+                        source={{ uri: picture }}
+                        style={{ width: "100%", height: 144, borderRadius: 12 }}
+                        contentFit="cover"
+                      />
+                    ) : null}
+
+                    {presented.callout ? <Callout callout={presented.callout} /> : null}
+
+                    {presented.reference || onOpen ? (
+                      <View testID="notification-job-line" className="flex-row items-center justify-between gap-2">
+                        <View className="min-w-0 flex-1">
+                          {presented.reference ? <OrderReference id={notification.orderId} wrap /> : null}
+                        </View>
+                        {onOpen ? <ChevronRight size={18} color={colors.textSecondary} /> : null}
+                      </View>
+                    ) : null}
+                  </View>
+                  {pressed ? (
+                    <View pointerEvents="none" className="gg-pressed absolute inset-0" />
+                  ) : null}
+                </>
+              )}
+            </Pressable>
+
+            {earlier.length ? (
+              <EarlierUpdates
+                items={earlier}
+                jobRows={group.items}
+                expanded={expanded}
+                onToggle={() => setExpanded((open) => !open)}
+              />
+            ) : null}
           </View>
         </Animated.View>
       </GestureDetector>
@@ -332,30 +294,23 @@ export function NotificationCard({ group, read, onOpen, onMarkRead, applicationN
   );
 }
 
-/**
- * The one thing to do or know, as a toned panel: an icon and a short line on
- * a soft wash of the tone's own colour, the same construction as the Home
- * docket's mark. Colour never carries it alone — the words say it, and the
- * icon repeats it in shape.
- */
 function Callout({ callout }: { callout: NotificationCallout }) {
   const colors = useThemeColors();
   const color = colors[TONE_TOKEN[callout.tone]];
-  const Icon = CALLOUT_ICONS[callout.icon];
+  const { icon } = callout;
+  const symbol = () => {
+    if (icon === "wallet" || icon === "clock" || icon === "map-pin") {
+      return <PrintSticker name={icon === "map-pin" ? "pin" : icon} size={32} />;
+    }
+    const Icon = CALLOUT_ICONS[icon];
+    return <Icon size={22} color={color} strokeWidth={2} />;
+  };
 
   return (
-    <View testID="notification-callout" className="flex-row gap-3 overflow-hidden rounded-field p-3">
-      <View
-        pointerEvents="none"
-        className="absolute inset-0"
-        style={{ backgroundColor: color, opacity: 0.12 }}
-        aria-hidden
-      />
-      <View className="pt-0.5" aria-hidden>
-        <Icon size={18} color={color} strokeWidth={2} />
-      </View>
+    <View testID="notification-callout" className="flex-row items-center gap-2.5 rounded-field bg-surface-variant p-2.5">
+      <View aria-hidden>{symbol()}</View>
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body font-medium text-text-primary">{callout.title}</Text>
+        <Text className="text-body font-bold text-text-primary">{callout.title}</Text>
         {callout.detail ? (
           <Text className="text-caption text-text-secondary">{callout.detail}</Text>
         ) : null}
@@ -485,97 +440,6 @@ function EarlierUpdates({
           })}
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/** Tailwind `gap-2` on the job's line, and the chevron's 18. */
-const LINE_GAP = 8;
-const CHEVRON_WIDTH = 18;
-
-/**
- * Which job a notification is about: its reference as a tag, then its name, then the chevron.
- *
- * The tag is what a client quotes back to Operations, so it is the same shape as on the
- * order. It shares the line with the name while every word of the name fits beside it, and
- * takes a line of its own above the name and the chevron when one does not. A full UUID
- * reference always does: it wraps in its chip and left the name and the chevron no width at
- * all (review of gridgo-client#689). At text 2.0 even a grouped one squeezed "Standard flyer"
- * to "S." on 360 and to nothing on 320. Decided by measuring; until then, the line is as it
- * was.
- */
-function NotificationJobLine({
-  orderId,
-  reference,
-  jobLine,
-  chevron,
-}: {
-  orderId: string | null | undefined;
-  reference: boolean;
-  jobLine: string | null;
-  chevron: ReactNode;
-}) {
-  const name = jobLine ?? "";
-  const [lineWidth, setLineWidth] = useState(0);
-  const [chipWidth, setChipWidth] = useState(0);
-  const [nameWidths, setNameWidths] = useState<TextWidths | null>(null);
-  const beside = lineWidth - chipWidth - LINE_GAP - (chevron ? CHEVRON_WIDTH + LINE_GAP : 0);
-  // Off the name's row only when a word of the name cannot fit beside the chip: that is when
-  // it was squeezed to "S." or to nothing. A long name whose words fit keeps the row and its
-  // one line, cut short as it always was, so text 1.0 looks as before.
-  const ownLine =
-    reference &&
-    (isLongOrderReference(orderId) ||
-      (name !== "" && lineWidth > 0 && chipWidth > 0 && nameWidths != null &&
-        nameWidths.longestWord > beside));
-
-  const chip = reference ? (
-    <View
-      // On its own line the wrapper keeps the chip's own width: stretched across the line, it
-      // measured the line, left no room "beside" it, and the row never came back when the card
-      // got wider or the name shorter (review of #690). Only there, so the row's centring holds.
-      // The longest grouped reference is wider than a narrow row at text 2.0: on the row it may
-      // shrink and wrap in its chip, so it never runs past the card, name or no name.
-      className={ownLine ? "max-w-full self-start" : orderReferenceWraps(orderId) ? "min-w-0 shrink" : undefined}
-      onLayout={(event) => setChipWidth(event.nativeEvent.layout.width)}
-      testID="notification-job-reference"
-    >
-      <OrderReference id={orderId} />
-    </View>
-  ) : null;
-  const measure = reference && name ? (
-    <TextMeasure
-      text={name}
-      className="text-caption"
-      onMeasure={setNameWidths}
-      testID="notification-job-name-measure"
-    />
-  ) : null;
-  const onLayout = (event: LayoutChangeEvent) => setLineWidth(event.nativeEvent.layout.width);
-
-  if (ownLine) {
-    return (
-      <View className="gap-2" onLayout={onLayout} testID="notification-job-line">
-        {chip}
-        <View className="flex-row items-center gap-2">
-          {/* The whole line is the name's now: it wraps between words, up to two lines. */}
-          <Text className="min-w-0 flex-1 text-caption text-text-secondary" numberOfLines={2}>
-            {name}
-          </Text>
-          {chevron}
-        </View>
-        {measure}
-      </View>
-    );
-  }
-  return (
-    <View className="flex-row items-center gap-2" onLayout={onLayout} testID="notification-job-line">
-      {chip}
-      <Text className="min-w-0 flex-1 text-caption text-text-secondary" numberOfLines={1}>
-        {name}
-      </Text>
-      {chevron}
-      {measure}
     </View>
   );
 }

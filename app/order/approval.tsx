@@ -7,6 +7,7 @@ import { EvidenceImage } from "@/components/approval/EvidenceImage";
 import { ErrorState } from "@/components/ErrorState";
 import { OrderReference } from "@/components/OrderReference";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Screen } from "@/components/Screen";
 import { SkeletonLine, SkeletonList } from "@/components/Skeleton";
 import { SpecRow } from "@/components/SpecRow";
@@ -87,13 +88,12 @@ export default function ApprovalRecordScreen() {
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-6 pb-8 pt-4">
+      <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-4 pb-8 pt-3">
         <View className="gap-2">
-          <Text className="text-h2 text-text-primary">Approval record</Text>
           {orderId ? <OrderReference id={orderId} /> : null}
           <Text className="text-body text-text-secondary">
             {anyApproved
-              ? "What you approved, kept by GRIDGO exactly as it was when you approved it. If there is ever a disagreement about the print, this record is what a correct print is."
+              ? "Use this saved copy to check the finished print against what you approved."
               : "What GRIDGO kept of this order when it was placed."}
           </Text>
         </View>
@@ -127,7 +127,7 @@ export default function ApprovalRecordScreen() {
             </Text>
           ) : (
             <Text className="text-center text-caption text-text-muted">
-              The PDF lists your files and signature by reference. They stay private on GRIDGO.
+              Files and signatures stay private. The PDF includes references only.
             </Text>
           )}
         </View>
@@ -143,8 +143,11 @@ function RecordCard({ record }: { record: api.ApprovalProofRecord }) {
     : null;
   return (
     <View className="gg-card gap-4">
-      <View className="flex-row items-center justify-between gap-3">
-        <Text className="min-w-0 flex-1 text-h3 text-text-primary">{view.title}</Text>
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <View className="min-w-[120px] flex-1 flex-row items-center gap-2">
+          <PrintSticker name={view.approved ? "certificate" : "document"} size={32} />
+          <Text accessibilityRole="header" className="min-w-0 flex-1 text-body-lg font-bold text-text-primary">{view.title}</Text>
+        </View>
         <StatusChip
           tone={view.approved ? "success" : "neutral"}
           icon={view.approved ? "circle-check" : "triangle-alert"}

@@ -188,8 +188,9 @@ export function isWordDocument(contentType?: string | null, fileName?: string | 
 /**
  * Turn a storage-API failure into a sentence that names the problem and the
  * fix. Codes from the contract's error table never reach the screen.
+ * `accepted` is what this product takes, where the caller knows it.
  */
-export function artworkErrorMessage(error: unknown): string {
+export function artworkErrorMessage(error: unknown, accepted = ARTWORK_ACCEPTED): string {
   if (error instanceof ApiError) {
     const body = error.body as {
       error?: string;
@@ -223,7 +224,7 @@ export function artworkErrorMessage(error: unknown): string {
       case "content_type_not_allowed":
       case "purpose_media_type_not_allowed":
       case "file_type_mismatch":
-        return `Artwork has to be ${ARTWORK_ACCEPTED}. Export it in one of those formats and pick it again.`;
+        return `Artwork has to be ${accepted}. Export it in one of those formats and pick it again.`;
       case "multipart_required":
       case "invalid_multipart":
       case "file_required":
@@ -508,6 +509,8 @@ export type PickedArtwork = { name: string; mimeType?: string | null; size?: num
 export type ArtworkFormatCheck = {
   check: (fileName: string, mimeType?: string | null) => boolean;
   rejection: (fileName: string, mimeType?: string | null) => string;
+  /** "JPEG, PDF or PNG": this product's own list, for a file GRIDGO refuses after the upload. */
+  accepted?: string;
 };
 
 /**

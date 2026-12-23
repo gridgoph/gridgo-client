@@ -31,6 +31,7 @@ import {
 type Props = {
   candidate: LogoCandidate | null;
   saving: boolean;
+  picking?: boolean;
   error: string;
   onCancel: () => void;
   onChooseAnother: () => void;
@@ -68,12 +69,14 @@ function formatZoom(zoom: number): string {
 export function LogoCropModal({
   candidate,
   saving,
+  picking = false,
   error,
   onCancel,
   onChooseAnother,
   onConfirm,
 }: Props) {
   const colors = useThemeColors();
+  const busy = saving || picking;
   const { width: windowWidth } = useWindowDimensions();
   const viewportSize = Math.max(220, Math.min(Math.floor(windowWidth) - 48, 300));
 
@@ -263,7 +266,7 @@ export function LogoCropModal({
   }, []);
 
   const confirm = useCallback(() => {
-    if (!candidate || saving) return;
+    if (!candidate || busy) return;
     const { imageWidth: w, imageHeight: h, viewportSize: vp, transform: current } = latest.get();
     const rect = logoCropRect(w, h, vp, current);
     const untouched =
@@ -271,7 +274,7 @@ export function LogoCropModal({
       Math.abs(current.offsetX) < 0.5 &&
       Math.abs(current.offsetY) < 0.5;
     onConfirm(rect, untouched);
-  }, [candidate, saving, latest, onConfirm]);
+  }, [candidate, busy, latest, onConfirm]);
 
   const canZoom = maxZoom > 1.001;
   const canPan =
@@ -304,7 +307,7 @@ export function LogoCropModal({
   return (
     <Sheet
       open={Boolean(candidate)}
-      onClose={saving ? () => undefined : onCancel}
+      onClose={onCancel}
       title="Crop logo"
       maxHeightRatio={0.94}
     >
@@ -326,7 +329,7 @@ export function LogoCropModal({
                 ? ({ cursor: dragging ? "grabbing" : "grab", touchAction: "none", userSelect: "none" } as never)
                 : null,
             ]}
-            {...(Platform.OS === "web" ? webStageHandlers : panResponder.panHandlers)}
+            {...(busy ? {} : Platform.OS === "web" ? webStageHandlers : panResponder.panHandlers)}
           >
             {candidate ? (
               <Image
@@ -403,10 +406,10 @@ export function LogoCropModal({
 
           <Text className="text-center text-caption text-text-secondary">{hint}</Text>
 
-          <View className="flex-row items-center justify-center gap-3">
+          <View className="flex-row flex-wrap items-center justify-center gap-3">
             <ControlButton
               label="Zoom out"
-              disabled={saving || safe.zoom <= 1.001}
+              disabled={busy || safe.zoom <= 1.001}
               onPress={() => stepZoom(-ZOOM_STEP)}
             >
               <Minus size={18} color={colors.textPrimary} strokeWidth={2.2} aria-hidden />
@@ -422,7 +425,7 @@ export function LogoCropModal({
 
             <ControlButton
               label="Zoom in"
-              disabled={saving || safe.zoom >= maxZoom - 0.001}
+              disabled={busy || safe.zoom >= maxZoom - 0.001}
               onPress={() => stepZoom(ZOOM_STEP)}
             >
               <Plus size={18} color={colors.textPrimary} strokeWidth={2.2} aria-hidden />
@@ -430,7 +433,7 @@ export function LogoCropModal({
 
             <ControlButton
               label="Reset crop"
-              disabled={saving || isDefault}
+              disabled={busy || isDefault}
               onPress={reset}
             >
               <RotateCcw size={16} color={colors.textPrimary} strokeWidth={2.2} aria-hidden />
@@ -442,13 +445,15 @@ export function LogoCropModal({
 
         <View className="gap-2">
           <PrimaryButton
-            label={saving ? "Preparing logo…" : "Use logo"}
-            disabled={saving}
+            label={saving ? "Submitting…" : "Submit for review"}
+            busy={saving}
+            disabled={busy}
             onPress={confirm}
           />
           <SecondaryButton
-            label="Choose another"
-            disabled={saving}
+            label={picking ? "Opening photos…" : "Choose another"}
+            busy={picking}
+            disabled={busy}
             onPress={onChooseAnother}
           />
         </View>

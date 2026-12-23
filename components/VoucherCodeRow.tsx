@@ -18,8 +18,8 @@ export function VoucherCodeRow({ code }: { code: string }) {
   return (
     <View className="gap-1">
       <View className="gap-1 rounded-field bg-surface-variant py-2 pl-4 pr-2">
-        <View className="flex-row items-center justify-between gap-3">
-          <Text className="text-caption text-text-muted">Voucher code</Text>
+        <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+          <Text className="text-caption text-text-muted">Code</Text>
           <Pressable
             onPress={() => void copyText(code).then((ok) => setCopied(ok ? "yes" : "no"))}
             accessibilityRole="button"
@@ -33,14 +33,13 @@ export function VoucherCodeRow({ code }: { code: string }) {
             ) : (
               <Copy size={16} color={colors.textPrimary} strokeWidth={2} aria-hidden />
             )}
-            <Text className="text-button text-text-primary">{copied === "yes" ? "Copied" : "Copy"}</Text>
+            <Text className="shrink text-button text-text-primary">{copied === "yes" ? "Copied" : "Copy"}</Text>
           </Pressable>
         </View>
-        {/* Its own line, full width: a code broken across two lines gets typed back wrong. */}
+        {/* Let the code wrap between groups. Android can clip a scaled font fitted to one line. */}
         <Text
           selectable
-          numberOfLines={1}
-          adjustsFontSizeToFit
+          textBreakStrategy="balanced"
           className="text-body-lg font-bold text-text-primary"
           style={{ fontVariant: ["tabular-nums"], letterSpacing: 1 }}
           accessibilityLabel={`Voucher code ${code.split("").join(" ")}`}

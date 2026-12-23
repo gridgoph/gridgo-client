@@ -37,18 +37,19 @@ const stored = (key: string, fileId: string) => ({
 
 // A typed description and two presses spend the file (see AGENTS.md), so this is its only test.
 it("sends the problem type, the client's words and the uploaded photos — and nothing of the case file", async () => {
-  api.reportIssue.mockResolvedValue({ issue: { id: "iss_new" } });
+  api.reportIssue.mockResolvedValue({ issue: { id: "iss_new", orderId: order.id, kind: "material_quality", status: "open", createdAt: new Date().toISOString() } });
   useSurvey.setState({ reportIntent: order.id });
   useProblemReport.setState({ orderId: order.id, photos: [stored("p1", "file_photo_1"), stored("p2", "file_photo_2")] });
-  await renderInSafeArea(<IssueWindowCard order={order} onUpdated={jest.fn()} />);
+  const onReported = jest.fn();
+  await renderInSafeArea(<IssueWindowCard order={order} onUpdated={jest.fn()} onReported={onReported} />);
 
-  expect(await screen.findByText("Send this to Operations")).toBeTruthy();
-  expect(screen.getByText(/Operations reviews your photos with what GRIDGO recorded on this job/)).toBeTruthy();
+  expect(await screen.findByText("Review report")).toBeTruthy();
+  expect(screen.getByText(/Operations checks your photos and order records. Expect an outcome within 2 business days/)).toBeTruthy();
   fireEvent.changeText(screen.getByLabelText("Describe the issue"), "Colour is washed out across all 200 flyers.");
   await waitFor(() =>
     expect(screen.getByLabelText("Describe the issue").props.value).toBe("Colour is washed out across all 200 flyers."),
   );
-  fireEvent.press(screen.getByText("Send this to Operations"));
+  fireEvent.press(screen.getByText("Review report"));
   fireEvent.press(await screen.findByText("Send report"));
 
   await waitFor(() => expect(api.reportIssue).toHaveBeenCalledTimes(1));
@@ -58,4 +59,6 @@ it("sends the problem type, the client's words and the uploaded photos — and n
     photoFileIds: ["file_photo_1", "file_photo_2"],
   });
   await waitFor(() => expect(useProblemReport.getState().photos).toEqual([]));
+  expect(onReported).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText("Operations received your report.")).toBeTruthy();
 });

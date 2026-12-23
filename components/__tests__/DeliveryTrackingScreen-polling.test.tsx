@@ -139,3 +139,21 @@ it("removes the rider and the route, and re-reads the order, when the sharing wi
   expect(onOrderChanged).toHaveBeenCalledTimes(1);
   await mounted.unmount();
 });
+
+it("does not say sharing has ended when the order is picked up while the screen is open", async () => {
+  mockFocused = true;
+  const quiet = { ageSeconds: null, lastUpdatedAt: null };
+  jest.mocked(api.getRiderTracking).mockReset().mockResolvedValue({ ping: null, tracking: live({ status: "inactive", ...quiet }) });
+  const mounted = await render(screenFor({ ...ORDER, state: "rider_assigned" } as api.Order));
+  expect(await screen.findByText("Live location starts at pick-up")).toBeTruthy();
+  let answer!: (value: Awaited<ReturnType<typeof api.getRiderTracking>>) => void;
+  jest.mocked(api.getRiderTracking).mockClear().mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+  await mounted.rerender(screenFor());
+  // Asked again at once, and the answer from before pick-up is not read as the end.
+  expect(api.getRiderTracking).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Live location has ended")).toBeNull();
+  expect(screen.getByText("Waiting for the rider’s location")).toBeTruthy();
+  await act(async () => answer({ ping: null, tracking: live({ status: "inactive", ...quiet }) }));
+  expect(screen.getByText("Live location has ended")).toBeTruthy();
+  await mounted.unmount();
+});

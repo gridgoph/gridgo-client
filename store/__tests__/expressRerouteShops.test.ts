@@ -101,3 +101,11 @@ it("reads again for a flow reopened on the same order, and never stays searching
   expect(printerSearch(useExpress.getState()).status).toBe("answered");
   expect(useExpress.getState().shops?.map((row) => row.supplierId)).toEqual(["near"]);
 });
+
+it("keeps the client's own file name, not the prepared copy's", async () => {
+  jest.mocked(api.getFile).mockImplementation(async (id) => ({ ...FILE, fileId: id, originalFilename: id === "f1" ? "print-ready.pdf" : "menu.pdf" }));
+  const order = mapOrder();
+  const settings = order.expressOrder!.printSettings!.map((row) => ({ ...row, fileId: "f1", sourceFileId: "upload" }));
+  await useExpress.getState().startRequestPick({ ...order, expressOrder: { ...order.expressOrder!, printSettings: settings } }, null);
+  expect(useExpress.getState().files[0]).toMatchObject({ fileId: "f1", originalFilename: "menu.pdf" });
+});

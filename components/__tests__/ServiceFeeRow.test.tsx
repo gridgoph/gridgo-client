@@ -34,12 +34,13 @@ describe("ServiceFeeRow", () => {
     await render(<ServiceFeeRow explainOnly rateBps={1000} />);
 
     expect(screen.getByText("Service fee · 10%")).toBeTruthy();
-    expect(screen.getByText("View more")).toBeTruthy();
+    expect(screen.getByText("Included")).toBeTruthy();
     expect(screen.queryByText("₱4.00")).toBeNull();
     expect(screen.queryByText("—")).toBeNull();
 
-    await fireEvent.press(screen.getByLabelText("Service fee · 10%. View more"));
+    await fireEvent.press(screen.getByLabelText("Service fee · 10%, Included"));
     expect(screen.getByText(SERVICE_FEE_EXPLAINER)).toBeTruthy();
-    expect(screen.getByText("View less")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Service fee · 10%, Included"));
+    expect(screen.queryByText(SERVICE_FEE_EXPLAINER)).toBeNull();
   });
 });

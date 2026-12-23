@@ -3,12 +3,14 @@ import { useCallback } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
 
-import { EmptyState } from "@/components/EmptyState";
+import { PrintSticker } from "@/components/PrintSticker";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { ErrorState } from "@/components/ErrorState";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { StatusChip } from "@/components/StatusChip";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { SampleBatch } from "@/lib/api";
 import { holdLine, sampleBatchHref, sampleBatchSummary, sampleStatusView } from "@/lib/sampleFirst";
@@ -37,14 +39,6 @@ export default function SamplesScreen() {
   return (
     <Screen edges={["bottom"]}>
       <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-6 pb-10 pt-2">
-        <View className="gap-2">
-          <Text className="text-h1 text-text-primary">My samples</Text>
-          <Text className="text-body-lg text-text-secondary">
-            Check one piece before you print the batch. Your batch waits here at a held price until
-            you decide.
-          </Text>
-        </View>
-
         {listError ? <ErrorState label="Samples not loaded" body={listError} onRetry={() => void load()} /> : null}
 
         {list == null && !listError ? (
@@ -54,11 +48,34 @@ export default function SamplesScreen() {
           </View>
         ) : null}
 
-        {list && !list.length ? (
-          <EmptyState
-            title="No samples yet"
-            body="When a shop offers one, choose Order a sample first on the product."
-          />
+        {list && !list.length && !listError ? (
+          <View className="gap-5 pt-6">
+            <View className="items-center gap-3">
+              <PrintSticker name="sample" size={104} />
+              <Text className="text-h2 text-text-primary">No samples yet</Text>
+              <Text className="px-3 text-center text-body text-text-secondary">
+                Choose “Order a sample first” on eligible products to check one piece before ordering a batch.
+              </Text>
+            </View>
+            <View className="gg-card gap-4">
+              <Text className="text-body-lg font-bold text-text-primary">Example · 50 shirts</Text>
+              <View className="flex-row items-center gap-3">
+                <PrintSticker name="bag" size={36} />
+                <View className="min-w-0 flex-1 gap-0.5">
+                  <Text className="text-body font-bold text-text-primary">Order one sample</Text>
+                  <Text className="text-caption text-text-secondary">Pay for one shirt and delivery.</Text>
+                </View>
+              </View>
+              <View className="flex-row items-center gap-3">
+                <PrintSticker name="layers" size={36} />
+                <View className="min-w-0 flex-1 gap-0.5">
+                  <Text className="text-body font-bold text-text-primary">Check the print and fit</Text>
+                  <Text className="text-caption text-text-secondary">If you approve, order the 50 shirts separately.</Text>
+                </View>
+              </View>
+            </View>
+            <PrimaryButton label="Browse products" onPress={() => router.push("/request/category")} />
+          </View>
         ) : null}
 
         {list?.length ? (
@@ -80,29 +97,31 @@ export default function SamplesScreen() {
 function SampleRow({ batch, onPress }: { batch: SampleBatch; onPress: () => void }) {
   const colors = useThemeColors();
   const view = sampleStatusView(batch);
-  const hold = holdLine(batch);
+  const now = useServerDeadlineNow(batch.heldUntil);
+  const hold = holdLine(batch, now);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={[sampleBatchSummary(batch), view.label, hold].filter(Boolean).join(", ")}
-      className="gg-card flex-row items-center gap-3"
+      className="gg-card gap-2"
     >
       {({ pressed }) => (
         <>
-          <View className="min-w-0 flex-1 gap-1">
-            <Text className="text-body-lg font-medium text-text-primary" numberOfLines={2}>
-              {batch.itemName ?? "Your product"}
-            </Text>
-            <Text className="text-caption text-text-muted">
-              Batch of {batch.batch.quantity.toLocaleString("en-PH")}
-            </Text>
-            <View className="mt-1 flex-row">
-              <StatusChip tone={view.tone} label={view.label} icon={view.icon} />
+          <View className="flex-row items-center gap-3">
+            <PrintSticker name="sample" size={40} />
+            <View className="min-w-0 flex-1">
+              <Text className="text-body-lg font-bold text-text-primary">{batch.itemName ?? "Your product"}</Text>
+              <Text className="text-caption text-text-secondary">
+                Quantity · {batch.batch.quantity.toLocaleString("en-PH")}
+              </Text>
             </View>
-            {hold ? <Text className="text-caption text-text-muted">{hold}</Text> : null}
+            <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
           </View>
-          <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
+          <View className="items-start">
+            <StatusChip tone={view.tone} label={view.label} icon={view.icon} />
+          </View>
+          {hold ? <Text className="text-caption text-text-secondary">{hold}</Text> : null}
           {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-card" /> : null}
         </>
       )}

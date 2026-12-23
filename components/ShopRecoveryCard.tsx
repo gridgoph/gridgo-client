@@ -177,14 +177,14 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
           : "Operations will contact you about what happens next. Work on this order is paused until then."
     : view.kind === "offer"
       ? view.pricing
-        ? "GRIDGO found another vetted shop that prints the same item, to the same specs. Check the date and price, then choose it or a full refund."
-        : "GRIDGO found another vetted shop that prints the same item, to the same specs, at the same price. Choose it, or a full refund."
+        ? "Another vetted shop can print the same specs. Check the price and date or get a full refund."
+        : "A vetted shop offers the same specs at the same price. Choose it, or a full refund."
       : view.kind === "above_cap"
-        ? "GRIDGO found another vetted shop for the same item, but it costs more than GRIDGO can cover. Pay the rest, pick another shop, or get a full refund."
+        ? "This vetted shop costs more than GRIDGO can cover. Pay the rest, switch shops or get a full refund."
         : view.kind === "top_up"
           ? checking
-            ? "Operations is matching your transfer against GRIDGO's wallet. The new shop starts once they confirm it. Do not pay again."
-            : "You chose to pay the rest. Work on this order is paused until Operations confirms this payment, then the new shop starts."
+            ? "Operations is checking your transfer. The new shop starts after confirmation. Do not pay again."
+            : "Work is paused. The new shop starts once Operations confirms your payment."
           : view.kind === "no_match"
             ? "No other shop can print it exactly as ordered right now, so GRIDGO offers you a full refund."
             : "Operations will contact you about what happens next. Work on this order is paused until then.";

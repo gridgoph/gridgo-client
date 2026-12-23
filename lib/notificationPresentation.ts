@@ -43,7 +43,7 @@ import { isQuoteNotification } from "@/lib/quoteRequests";
 
 export type NotificationLane = "need_you" | "update";
 
-/** Icons a callout can carry. `NotificationCard` owns the Lucide registry. */
+/** Icons a callout can carry. The card maps these to GRIDGO illustrations and symbols. */
 export type NotificationCalloutIcon =
   | "wallet"
   | "clock"
@@ -120,7 +120,6 @@ const NEED_YOU_TYPES = new Set([
   "order_client_correction",
   "order_proof_approval",
   "supplier_assignment_final_price",
-  "order_ready_for_pickup",
   "order_rate_reminder",
   // Options are waiting for the client's choice (gridgo-api#226).
   "quote_options_ready",
@@ -131,6 +130,27 @@ function isCollect(notification: Notification): boolean {
     notification.fulfillmentMode === "pickup" ||
     notification.type === "order_ready_for_pickup"
   );
+}
+
+/**
+ * The inbox projects fulfillmentMode and the live state, without orderType.
+ * The Express shop hands off at ready_for_dispatch. The office hands off at
+ * awaiting_collection. Only use evidence from this order, never another card.
+ */
+function isShopPickup(row: Notification, jobRows: Notification[]): boolean {
+  if (!isCollect(row) || row.orderState === "awaiting_collection" || isHubType(row.type)) return false;
+  const atPrinter = (item: Notification) =>
+    item.type?.startsWith("express_") ||
+    (item.type === "order_ready_for_pickup" && item.orderState === "ready_for_dispatch");
+  return !!atPrinter(row) || (!!row.orderId && jobRows.some(item => item.orderId === row.orderId && atPrinter(item)));
+}
+
+function shopPickupCopy(row: Notification) {
+  const hint = "Opens this job";
+  if (row.type === "express_order" && row.body === "Your Express order is accepted.") {
+    return { title: "Shop accepted your order", body: "", hint };
+  }
+  return { title: row.title, body: row.body, hint };
 }
 
 function collectionHeld(notification: Notification): boolean {
@@ -223,13 +243,17 @@ function isCancelledNotice(
   return state === "cancelled" || notification.type === "order_cancelled";
 }
 
-function collectStamp(state: string | undefined, hold: boolean): string {
+function collectStamp(state: string | undefined, hold: boolean, atShop: boolean): string {
   if (state === "cancelled") return "CANCELLED";
   if (hold) return "COLLECT · PAY FIRST";
   if (isJobComplete(state)) return "JOB COMPLETE";
-  if (state === "awaiting_collection") return "COLLECT AT THE COUNTER";
   if (state === "delivered" || state === "issue_window_open") return "COLLECTED";
-  return "COLLECT AT GRIDGO OFFICE";
+  if (atShop) return "SHOP PICKUP";
+  if (state === "awaiting_collection") return "COLLECT AT THE COUNTER";
+  // A lone early pickup event cannot identify the collection point.
+  return state && ["rider_assigned", "picked_up", "out_for_delivery"].includes(state)
+    ? "COLLECT AT GRIDGO OFFICE"
+    : "PICKUP";
 }
 
 function deliveryStamp(state: string | undefined): string | null {
@@ -461,6 +485,7 @@ function calloutFor(
   notification: Notification,
   hold: boolean,
   collectReady: boolean,
+  atShop = false,
 ): NotificationCallout | null {
   // A shop that dropped the job, or asked for more time, holds it: the row
   // says what to decide, never "pay" for work that is not being done.
@@ -488,6 +513,9 @@ function calloutFor(
       title: "Pay the balance before you travel",
       detail: "The counter releases it once Operations confirms payment.",
     };
+  }
+  if (collectReady && atShop) {
+    return { tone: "success", icon: "map-pin", title: "View pickup details", detail: null };
   }
   if (collectReady && hubRedeliveryOpen(notification)) {
     return {
@@ -579,7 +607,15 @@ export function presentNotification(
   { showServiceFee = false, applicationNoticeId = null, surveyRewardEligible = null, surveyRewardProgram = null, surveyRewardMinor, jobRows = [], waitingRequests }: PresentOptions = {},
 ): PresentedNotification {
   const applicationAsk = notification.type === "approval_rejected" && notification.id === applicationNoticeId;
-  const eventState = notification.eventState ?? notification.orderState;
+  const atShop = isShopPickup(notification, jobRows);
+  // The API maps both pickup events to the office stage. The shop uses
+  // ready_for_dispatch for a ready job and has no office counter stage.
+  const pickupNotice = notification.type === "order_ready_for_pickup";
+  const pickupState = atShop ? "ready_for_dispatch" : "awaiting_collection";
+  const pastPickup = pickupNotice && !!notification.orderState && notification.orderState !== pickupState;
+  const eventState = pickupNotice && (atShop || pastPickup)
+    ? notification.orderState
+    : notification.eventState ?? notification.orderState;
   const event = notification.eventState ? { ...notification, orderState: eventState } : notification;
   const payment = isShopChangeRow(notification) ? undefined : notification.paymentAction;
   const paymentPending = payment != null && payment.amountMinor > 0;
@@ -616,6 +652,10 @@ export function presentNotification(
         ? callCopy(notification.type ?? "")
         : isHubType(notification.type) && notification.orderState === "awaiting_collection" && !hold
           ? hubCopy(notification)
+        : pastPickup
+          ? { title: "Pickup update", body: "Check the current status in your order.", hint: "Opens this job" }
+        : atShop
+          ? shopPickupCopy(notification)
         : isJobComplete(eventState)
           ? completeCopy(collect)
           : collect
@@ -639,12 +679,12 @@ export function presentNotification(
                         ? "Opens the tester steps"
                         : releaseNoticeHint(notification),
               };
-  const collectReady =
-    collect && notification.orderState === "awaiting_collection" && !hold;
+  const collectReady = collect && !hold && notification.orderState === pickupState;
   const needsYou =
     payment?.status === "due" ||
     hold ||
     collectReady ||
+    (pickupNotice && !notification.orderState) ||
     (notification.type != null && NEED_YOU_TYPES.has(notification.type)) ||
     shopRecoveryNotificationNeedsYou(notification) ||
     rescheduleNotificationNeedsYou(notification.type) ||
@@ -655,11 +695,30 @@ export function presentNotification(
     (!superseded && priceNoticeNeedsYou(notification.type, notification.orderState));
 
   const railKind = eventState
-    ? fulfilmentRailKind(collect ? "pickup" : notification.fulfillmentMode)
+    ? fulfilmentRailKind(collect ? "pickup" : notification.fulfillmentMode, atShop)
     : null;
-  const stageIndex = orderStageIndex(eventState, collect ? "pickup" : notification.fulfillmentMode);
+  const stageIndex = orderStageIndex(eventState, collect ? "pickup" : notification.fulfillmentMode, atShop);
   const stageLabel =
     railKind && stageIndex != null ? stagesForRail(railKind)[stageIndex]?.label ?? null : null;
+
+  let callout = applicationAsk
+    ? APPLICATION_SENT_BACK_CALLOUT
+    : isSurveyNotification(notification.type)
+      ? surveyCallout(notification.at, surveyRewardEligible, surveyRewardProgram, surveyRewardMinor)
+      : calloutFor(notification, hold, collectReady, atShop);
+
+  // The API appends this copy when it creates the event. The live action
+  // can change afterwards, so never repeat a stale request above it.
+  // The domain event fallback is useful in a push, but points readers back
+  // to the app they are already in. Keep all event-specific instructions.
+  let body = overlay.body === "Open GRIDGO to review the latest update." ? "" : overlay.body;
+  if (paymentPending && (callout?.icon === "wallet" || callout?.icon === "clock")) {
+    const due = / Pay the remaining balance by QR in the app and upload the receipt\. Operations must confirm it before (collection|handover)\.$/.exec(body);
+    body = due ? body.slice(0, due.index) : body.replace(/ Your final payment is awaiting Operations confirmation\.$/, "");
+    if (due && payment.status === "due") {
+      callout = { ...callout, detail: `Pay by QR in the app and upload your receipt. Operations must confirm it before ${due[1]}.` };
+    }
+  }
 
   return {
     stamp:
@@ -667,10 +726,10 @@ export function presentNotification(
       (isCancelledNotice(notification, eventState)
         ? "CANCELLED"
         : collect
-          ? collectStamp(eventState, hold && eventState === notification.orderState)
+          ? collectStamp(eventState, hold && eventState === notification.orderState, atShop)
           : deliveryStamp(eventState)),
     title: overlay.title,
-    body: overlay.body,
+    body,
     jobLine: notification.orderTitle?.trim() || null,
     reference: orderReference(notification.orderId),
     railKind,
@@ -680,11 +739,7 @@ export function presentNotification(
     collectReady,
     lane: needsYou ? "need_you" : "update",
     hint: paymentPending ? "Opens current payment details" : overlay.hint,
-    callout: applicationAsk
-      ? APPLICATION_SENT_BACK_CALLOUT
-      : isSurveyNotification(notification.type)
-        ? surveyCallout(notification.at, surveyRewardEligible, surveyRewardProgram, surveyRewardMinor)
-        : calloutFor(notification, hold, collectReady),
+    callout,
   };
 }
 
@@ -921,7 +976,8 @@ export function timelineRows(
     rows.push({
       kind: "entry",
       key: item.id,
-      title: presentNotification(item, { jobRows }).title,
+      // Keep the historical pickup milestone, without replaying old PIN instructions.
+      title: item.type === "order_ready_for_pickup" ? item.title : presentNotification(item, { jobRows }).title,
       time: time && time !== lastTime ? time : null,
       exact: formatTimelineStamp(item.at),
     });

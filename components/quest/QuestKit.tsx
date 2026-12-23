@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
+import { Pressable } from "@/components/Pressable";
 import { fontFamily } from "@/constants/fonts";
 import { questColors } from "@/constants/theme";
 import { useThemeName } from "@/hooks/useTheme";
@@ -24,6 +25,7 @@ export function useQuestPalette(): QuestPalette {
  */
 export function PixelPanel({
   fill,
+  fillHeight = false,
   line,
   lineWidth = 3,
   bevel,
@@ -36,6 +38,8 @@ export function PixelPanel({
   testID,
 }: {
   fill: string;
+  /** Only for panels in a sized slot. Dialogs and labels must fit their content. */
+  fillHeight?: boolean;
   line: string;
   lineWidth?: number;
   bevel?: string;
@@ -65,7 +69,7 @@ export function PixelPanel({
       ) : null}
       <View
         style={{
-          flexGrow: 1,
+          flexGrow: fillHeight ? 1 : 0,
           borderRadius: radius,
           borderWidth: lineWidth,
           borderColor: line,
@@ -85,7 +89,6 @@ export function PixelPanel({
   );
 }
 
-/** Press Start 2P, the game's face: headings, buttons, bubbles and labels. */
 /**
  * The small overline labels (LEVEL n · NOW, UPGRADE, DONE, BONUS…): the app's
  * medium cut at 10/14, the report's label size. Press Start 2P is kept for the
@@ -94,12 +97,15 @@ export function PixelPanel({
 export function QuestLabel({
   color,
   bold = false,
+  fit = false,
   style,
   children,
   testID,
 }: {
   color: string;
   bold?: boolean;
+  /** Only for compact labels inside the street illustration and step icons. */
+  fit?: boolean;
   style?: StyleProp<TextStyle>;
   children: ReactNode;
   testID?: string;
@@ -107,10 +113,33 @@ export function QuestLabel({
   return (
     <Text
       testID={testID}
+      numberOfLines={fit ? 1 : undefined}
+      adjustsFontSizeToFit={fit}
       style={[{ fontFamily: bold ? fontFamily.bold : fontFamily.medium, fontSize: 10, lineHeight: 14, letterSpacing: 0.4, color }, style]}
     >
       {children}
     </Text>
+  );
+}
+
+/** Allow labels to wrap on the same button used by the level, its dialog and the reward. */
+export function QuestButton({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+    >
+      <PixelPanel fill={questColors.yellow} line={questColors.ink} bevel={questColors.yellowBevel} bevelHeight={5} radius={6}>
+        <View style={{ minHeight: 52, justifyContent: "center", paddingHorizontal: 8, paddingTop: 8, paddingBottom: 12 }}>
+          <PixelText size={9} color={questColors.yellowOn} style={{ textAlign: "center" }}>
+            {label}
+          </PixelText>
+        </View>
+      </PixelPanel>
+    </Pressable>
   );
 }
 
@@ -121,6 +150,7 @@ export function PixelText({
   children,
   testID,
   numberOfLines,
+  adjustsFontSizeToFit,
 }: {
   size: number;
   color: string;
@@ -128,11 +158,13 @@ export function PixelText({
   children: ReactNode;
   testID?: string;
   numberOfLines?: number;
+  adjustsFontSizeToFit?: boolean;
 }) {
   return (
     <Text
       testID={testID}
       numberOfLines={numberOfLines}
+      adjustsFontSizeToFit={adjustsFontSizeToFit}
       style={[{ fontFamily: fontFamily.pixel, fontSize: size, lineHeight: Math.round(size * 1.5), color }, style]}
     >
       {children}

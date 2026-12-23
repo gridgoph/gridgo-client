@@ -25,7 +25,6 @@ import type {
   Refund,
   RefundAmounts,
   RefundDestinationInput,
-  RefundKind,
   RefundProvider,
 } from "@/lib/api";
 import { ApiError, formatPhp } from "@/lib/api";
@@ -168,36 +167,20 @@ export function cancelledAwaitingRefund(order: Pick<Order, "state" | "expressOrd
 /** The one line under "Request a refund" on the order screen. */
 export function refundEntryNote(entry: Extract<RefundEntry, { kind: "eligible" }>): string {
   if (entry.deadlineAt) {
-    return `You can ask until ${formatDeadline(entry.deadlineAt)}. Telling GRIDGO everything is fine closes this sooner.`;
+    return `Ask by ${formatDeadline(entry.deadlineAt)}. Confirming all is fine closes refunds early.`;
   }
   return entry.beforeProduction
-    ? `Printing has not started, so everything you paid — ${formatPhp(entry.paidMinor)} — comes back.`
-    : "Printing has started. Operations returns what has not been spent on work already done.";
+    ? `Full refund of ${formatPhp(entry.paidMinor)} before printing starts.`
+    : "Costs for finished work are deducted.";
 }
 
-/** What asking does, said before the client commits to it. */
-export function refundPolicyCopy(entry: Extract<RefundEntry, { kind: "eligible" }>): {
-  headline: string;
-  points: string[];
-} {
-  const points = entry.beforeProduction
-    ? [
-        `Printing has not started, so everything you paid comes back: ${formatPhp(entry.paidMinor)}.`,
-        "The job pauses the moment you send this, so nothing is printed while Operations checks it.",
-      ]
-    : [
-        "Printing has started. Operations agrees with the shop what work is already done, and returns the rest of what you paid — including delivery if no trip was made.",
-        "Work already paid for is not taken back from the shop or the rider, so the amount can be less than you paid. You see the amount before anything is sent.",
-        "The job pauses while Operations reviews this.",
-      ];
-  if (entry.deadlineAt) {
-    points.push(
-      `You can ask until ${formatDeadline(entry.deadlineAt)}. A request sent in time is still decided after that. Telling GRIDGO everything is fine ends the time to ask early.`,
-    );
-  }
+/** A complaint is reviewed separately from a quoted cancellation. */
+export function refundPolicyCopy(entry: Extract<RefundEntry, { kind: "eligible" }>) {
   return {
-    headline: entry.beforeProduction ? "You get everything back" : "What you can get back",
-    points,
+    headline: "Refund review",
+    detail: entry.beforeProduction
+      ? "Printing hasn’t started. You can ask for a full refund."
+      : "GRIDGO reviews your issue. Work already done may reduce your refund.",
   };
 }
 
@@ -206,17 +189,25 @@ export function refundPolicyCopy(entry: Extract<RefundEntry, { kind: "eligible" 
  * Before production nothing has been spent; after it, the shop keeps the part
  * it was owed for starting, and only that.
  */
-export function cancellationQuoteCopy(quote: CancellationQuote): { headline: string; detail: string } {
+export function cancellationQuoteCopy(quote: CancellationQuote, fulfillment?: Order["fulfillmentMode"]): { headline: string; detail: string } {
   const total = formatPhp(quote.refund.totalMinor);
+  if (fulfillment === "pickup" || !quote.refund.deliveryMinor) {
+    return {
+      headline: `You get back ${total}`,
+      detail: quote.beforeProduction
+        ? "Full refund. Printing hasn’t started."
+        : "This excludes completed work.",
+    };
+  }
   return quote.beforeProduction
     ? {
         headline: `You get back ${total}`,
-        detail: "Printing has not started, so everything you paid comes back, delivery included.",
+        detail: "Full refund, including delivery. Printing hasn’t started.",
       }
     : {
         headline: `You get back ${total}`,
         detail:
-          "Printing has started, so the part of the price owed for work already done is kept. The rest of what you paid comes back, with delivery if no trip was made.",
+          "This excludes completed work and includes any unused delivery fee.",
       };
 }
 
@@ -232,21 +223,21 @@ const QUOTE_REFUSALS: Record<string, Omit<QuoteRefusal, "code">> = {
   cancellation_legacy_review_required: {
     kind: "review",
     message:
-      "This order was placed under an older payment plan, so Operations works out the amount by hand. Send the request and they tell you the amount before anything is approved.",
+      "GRIDGO checks your original payment plan and shares the amount before approval.",
   },
   cancellation_manual_review_required: {
     kind: "review",
     message:
-      "This order has extra work, an adjustment, or a date change on it, so Operations works out the amount by hand. Send the request and they tell you the amount before anything is approved.",
+      "GRIDGO checks your order changes and shares the amount before approval.",
   },
   cancellation_delivery_review_required: {
     kind: "review",
     message:
-      "A rider is already on this order, so Operations works out what the trip cost before they settle the amount. Send the request and they tell you the amount before anything is approved.",
+      "GRIDGO checks the rider’s trip cost and shares the amount before approval.",
   },
   cancellation_after_delivery: {
     kind: "blocked",
-    message: "This order has reached you, so it cannot be cancelled. If something is wrong with it, report a problem on the order instead.",
+    message: "This order was delivered. You can still report a problem within the review period.",
   },
   refund_state_conflict: {
     kind: "blocked",
@@ -258,11 +249,11 @@ const QUOTE_REFUSALS: Record<string, Omit<QuoteRefusal, "code">> = {
   },
   refund_collection_reconciliation_required: {
     kind: "blocked",
-    message: "Operations is still checking a payment on this order. Ask again once it is confirmed, or message GRIDGO support.",
+    message: "GRIDGO is still checking a payment. Try cancelling again after it’s verified.",
   },
   refund_no_available_funds: {
     kind: "blocked",
-    message: "There is no confirmed payment left on this order to return, so there is nothing to refund.",
+    message: "There’s nothing to refund on this order.",
   },
 };
 
@@ -272,9 +263,6 @@ export function cancellationQuoteRefusal(error: unknown): QuoteRefusal | null {
   const known = QUOTE_REFUSALS[error.message];
   return known ? { ...known, code: error.message } : null;
 }
-
-export const REFUND_CLOSED_COPY =
-  "The time to ask for a refund in the app has passed — it ends when the check window closes or when you confirm everything is fine. Message GRIDGO support if something is still wrong.";
 
 /** Same shape as an order state's chip: icon + label + tone, never colour alone. */
 export type RefundStatusMeta = OrderStateMeta;
@@ -356,6 +344,11 @@ export function refundProviderLabel(provider: string | null | undefined): string
   return (provider && PROVIDER_LABELS[provider]) || "Wallet";
 }
 
+/** The exact receiving account to check before sending or changing a request. */
+export function refundDestinationLabel(provider: RefundProvider | null, accountName: string): string {
+  return `${refundProviderLabel(provider)} · ${accountName.trim()}`;
+}
+
 export const REFUND_PROVIDERS: { value: RefundProvider; label: string; hint: string }[] = [
   { value: "gcash", label: "GCash", hint: "Your GCash QR from Receive money" },
   { value: "maya", label: "Maya", hint: "Your Maya QR from Receive money" },
@@ -363,25 +356,23 @@ export const REFUND_PROVIDERS: { value: RefundProvider; label: string; hint: str
   { value: "other", label: "Other wallet", hint: "Any other InstaPay receiving QR" },
 ];
 
-export const REFUND_KINDS: { value: RefundKind; label: string; hint: string }[] = [
-  { value: "cancellation", label: "Cancel this order", hint: "You no longer want it, or it cannot be done" },
-  { value: "complaint", label: "Something is wrong with it", hint: "Late, damaged, wrong, or not what was agreed" },
-];
-
 /** An example reason in the client's own voice, fitted to what they are asking. */
 export function refundReasonPlaceholder(kind: string | null): string {
   return kind === "complaint"
-    ? "The flyers arrived with the brand red printed orange across all 200."
-    : "We moved the event to next month, so we no longer need these.";
+    ? "The flyers arrived with the wrong colors."
+    : "Our event was postponed.";
 }
 
 export function refundKindLabel(kind: string): string {
   if (kind === "delivery_pin" || kind === "shop_move") return creditCopy({ kind }).label;
-  return REFUND_KINDS.find((option) => option.value === kind)?.label ?? "Refund request";
+  if (kind === "cancellation") return "Order cancellation";
+  if (kind === "complaint") return "Order issue";
+  return "Refund request";
 }
 
 /** "Where your refund is" — one headline and what happens next, per status. */
-export function refundHeadline(refund: Refund): { headline: string; detail: string } {
+export function refundHeadline(refund: Refund, order?: Order | null): { headline: string; detail: string } {
+  const paused = order && (handoverCompleted(order) || order.state === "cancelled") ? "" : "This order is on hold. ";
   const account = refund.destination
     ? `your ${refundProviderLabel(refund.destination.provider)} account`
     : "your receiving account";
@@ -391,11 +382,11 @@ export function refundHeadline(refund: Refund): { headline: string; detail: stri
     return refund.destination
       ? {
           headline: "Operations is checking your receiving account",
-          detail: `Your ${amount ?? credit.short} credit is sent once they have checked the QR. Your order carries on as normal.`,
+          detail: `GRIDGO sends your ${amount ?? credit.short} credit after checking the QR. Your order continues.`,
         }
       : {
           headline: `Add where to send your ${amount ?? credit.short} credit`,
-          detail: `${credit.why} Add your receiving QR; Operations checks it, then sends the credit by hand. Your order carries on as normal.`,
+          detail: `${credit.why} Add your QR to receive the credit. Your order continues.`,
         };
   }
   switch (refund.status) {
@@ -403,55 +394,55 @@ export function refundHeadline(refund: Refund): { headline: string; detail: stri
       return {
         headline: "Your refund request is with Operations",
         detail: refund.destination
-          ? "The job is paused while they check your request and receiving account. You get a notification when they decide."
-          : "The job is paused while they check your request. Add your receiving QR so they can send the money once it is approved.",
+          ? `${paused}We’ll notify you when the review is complete.`
+          : `${paused}Add your receiving QR for any approved refund.`,
       };
     case "reviewed":
       return {
         headline: "Operations is working out your refund",
         detail: refund.beforeProduction
-          ? "Your request and receiving account are checked. They approve the refund once the job is fully stopped."
-          : "Your request and receiving account are checked. They are agreeing with the shop what work is already done before they approve an amount.",
+          ? "Operations checks that work has stopped before approval."
+          : "Operations checks the cost of completed work with the shop before approval.",
       };
     case "destination_review":
       return {
         headline: "Operations is checking your new account",
-        detail: `Your refund${amount ? ` of ${amount}` : ""} stays approved. It is sent once they have checked the receiving QR you changed to.`,
+        detail: `Your refund${amount ? ` of ${amount}` : ""} stays approved. Operations checks your new QR before sending it.`,
       };
     case "approved":
       return {
         headline: `${amount ?? "Your refund"} is approved — not sent yet`,
-        detail: `Operations sends it by hand from GRIDGO's wallet to ${account}. It shows as Refunded here once they record the transfer.`,
+        detail: `Operations will send it to ${account}. Look for the transfer record here.`,
       };
     case "payment_in_progress":
       return {
         headline: `${amount ?? "Your refund"} is being sent`,
-        detail: `Operations is sending it to ${account} now. It shows as Refunded once they record the transfer.`,
+        detail: `Check ${account}. The transfer record will appear here.`,
       };
     case "payment_unknown":
       return {
-        headline: "Operations is checking whether the transfer went through",
-        detail: `A transfer was started but its result is not confirmed. They check GRIDGO's wallet history before doing anything else, so the refund is never sent twice. If it has already reached ${account}, it shows here once recorded.`,
+        headline: "Transfer awaiting confirmation",
+        detail: "Operations is checking GRIDGO’s wallet so the refund is never sent twice. No action needed.",
       };
     case "paid":
       return {
         headline: `${refund.payment ? formatPhp(refund.payment.amountMinor) : amount ?? "Your refund"} was sent to ${account}`,
-        detail: "Operations recorded the transfer. Check your wallet for it; the transfer evidence is below.",
+        detail: "Check your wallet against the transfer record below.",
       };
     case "rejected":
       return {
         headline: "Operations did not approve this refund",
-        detail: "Their reason is below. Message GRIDGO support if you want to talk it through.",
+        detail: "Review the reason below or message GRIDGO for help.",
       };
     case "withdrawn":
       return {
         headline: "You withdrew this request",
-        detail: "Nothing was refunded, and the job carries on as it was.",
+        detail: "No money was refunded for this request.",
       };
     default:
       return {
         headline: "Your refund was updated",
-        detail: "Pull down to refresh, or message GRIDGO support.",
+        detail: "Message GRIDGO if you need help with this update.",
       };
   }
 }
@@ -503,7 +494,7 @@ export function refundBreakdown(
   settlement: RefundAmounts,
   order: Pick<
     Order,
-    "payments" | "subtotalMinor" | "serviceFeeMinor" | "deliveryFeeMinor" | "totalMinor" | "fulfillmentMode"
+    "payments" | "subtotalMinor" | "serviceFeeMinor" | "deliveryFeeMinor" | "totalMinor" | "fulfillmentMode" | "state" | "timeline" | "issueWindowOpenedAt"
   >,
 ): RefundBreakdown {
   const paidMinor = confirmedPaidMinor(order);
@@ -513,9 +504,12 @@ export function refundBreakdown(
   const keptParts: string[] = [];
   if (!full) {
     if (chargedPrinting == null || printing < chargedPrinting) keptParts.push("printing work the shop had already done");
-    // A new pick-up order's hub fee rides in the same slot; a legacy one is 0.
-    const deliveryFee = order.deliveryFeeMinor ?? 0;
-    if (deliveryFee > 0 && settlement.deliveryMinor < deliveryFee) keptParts.push("the delivery trip that was made");
+    // A staged payment may only cover part of a fee. Comparing a refund
+    // with the full order fee cannot establish a rider trip or a deduction.
+    const fee = order.deliveryFeeMinor ?? 0;
+    if (order.totalMinor != null && paidMinor >= order.totalMinor && fee > settlement.deliveryMinor && handoverCompleted(order)) {
+      keptParts.push(order.fulfillmentMode === "pickup" ? "the pick-up fee" : "the delivery trip that was made");
+    }
   }
   return {
     printingMinor: printing,
@@ -566,12 +560,12 @@ export function refundRejectionReason(refund: Refund): string | null {
 
 /** Withdrawing is only possible before Operations settles an amount. */
 export function canWithdrawRefund(refund: Refund): boolean {
-  return refund.status === "requested" || refund.status === "reviewed";
+  return !refund.settlement && !refund.payment && (refund.status === "requested" || refund.status === "reviewed");
 }
 
 /** A receiving QR can change until a transfer is started. */
 export function canReplaceDestination(refund: Refund): boolean {
-  return ["requested", "reviewed", "approved", "destination_review"].includes(refund.status);
+  return !refund.payment && ["requested", "reviewed", "approved", "destination_review"].includes(refund.status);
 }
 
 export const MIN_REFUND_REASON = 15;
@@ -583,9 +577,9 @@ export const REFUND_EVIDENCE_MAX_MIB = 15;
 
 export function checkRefundReason(reason: string): string | null {
   const trimmed = reason.trim();
-  if (!trimmed) return "Say why you want a refund. Operations decides on what you write here.";
+  if (!trimmed) return "Say why you want a refund.";
   if (trimmed.length < MIN_REFUND_REASON) {
-    return `Add a little more detail — at least ${MIN_REFUND_REASON} characters.`;
+    return `Use at least ${MIN_REFUND_REASON} characters.`;
   }
   if (trimmed.length > MAX_REFUND_REASON) return `Keep it under ${MAX_REFUND_REASON} characters.`;
   return null;

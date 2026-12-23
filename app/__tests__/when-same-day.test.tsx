@@ -138,7 +138,7 @@ describe("today's last order time on the date screen", () => {
     expect(screen.getByText(CLOSED)).toBeTruthy();
     expect(screen.queryByText(ORDER_BEFORE)).toBeNull();
     expect(screen.getByText(/^Earliest ready: Sat 7 Nov/)).toBeTruthy();
-    expect(screen.getByLabelText(/^6: Not possible\. Before the shop's shortest time/)).toBeTruthy();
+    expect(screen.getByLabelText(/^6: Not possible\. Too soon to print/)).toBeTruthy();
 
     // And it stays at two: nothing left to cross.
     await tick(10_000);
@@ -236,6 +236,6 @@ describe("today's last order time on the date screen", () => {
     ]);
     api.deadlineDays.mockResolvedValue({ days: TODAY_OPEN, earliest });
     await openAt("12:29:00");
-    expect(screen.getByText("When do you need your blueprint & CAD plotting?")).toBeTruthy();
+    expect(screen.getByText("When do you need blueprint & CAD plotting?")).toBeTruthy();
   });
 });

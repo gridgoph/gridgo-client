@@ -116,9 +116,6 @@ export function legalStatusLook(doc: Pick<LegalVersion, "placeholder" | "status"
   return { tone: "success", label: "In effect", icon: "circle-check" };
 }
 
-export const PLACEHOLDER_NOTE =
-  "This is placeholder text. GRIDGO will publish the reviewed document here, and ask you to agree to it then.";
-
 /**
  * The change note worth showing: a later version's own summary. The launch
  * placeholders all say "Launch placeholder", which tells a reader nothing the
@@ -257,20 +254,9 @@ export function unseenNotices(
 }
 
 export function noticeHeading(notices: readonly Pick<LegalVersion, "title" | "version">[]): string {
-  const updated = notices.some((doc) => doc.version > 1);
-  if (notices.length === 1) {
-    return updated ? `GRIDGO updated its ${notices[0].title}` : `New to read: ${notices[0].title}`;
-  }
-  return updated
-    ? `GRIDGO updated ${notices.length} policies`
-    : `${notices.length} GRIDGO policies to read`;
-}
-
-/** The banner's line: which ones, and that nothing is asked of the client. */
-export function noticeBody(notices: readonly Pick<LegalVersion, "title">[]): string {
-  const which = notices.length > 1 ? `${joinTitles(notices)}. ` : "";
-  const where = notices.length > 1 ? "They stay" : "It stays";
-  return `${which}Nothing to agree to. ${where} in Account, under Legal & Privacy.`;
+  if (notices.length === 1) return notices[0].title;
+  if (notices.every((doc) => doc.version === 1)) return `${notices.length} new policies`;
+  return `${notices.length} policy notices`;
 }
 
 // ---------------------------------------------------------------------------
@@ -292,27 +278,27 @@ export type PrivacyKindCopy = {
 export const PRIVACY_KINDS: Record<Exclude<PrivacyRequestKind, "deletion">, PrivacyKindCopy> = {
   access: {
     title: "See my data",
-    detail: "Ask for a copy of the personal data GRIDGO holds about you",
+    detail: "Get a copy of your personal data",
     explain:
-      "GRIDGO will check it is you, then send you a copy of the personal data it holds about you: your account, orders, addresses and messages.",
+      "After verifying your identity, GRIDGO sends a copy of your account details, orders, addresses and messages.",
     detailsLabel: "Anything in particular?",
     detailsHelper: "For example, only your orders from this year.",
     detailsRequired: false,
   },
   correction: {
     title: "Correct my data",
-    detail: "Tell GRIDGO about something it has wrong",
+    detail: "Fix a mistake in your records",
     explain:
-      "Say what is wrong and what it should be. Your name and number you can fix yourself in Your details; use this for anything else.",
+      "Tell us what’s wrong and what to change. You can edit your name and mobile number in Your details.",
     detailsLabel: "What should GRIDGO correct?",
-    detailsHelper: "For example: the delivery address on order GG-1234 is missing the floor.",
+    detailsHelper: "For example, add the 3rd floor to the address on order GG-1234.",
     detailsRequired: true,
   },
 };
 
 export const DELETION_ROW = {
   title: "Delete my account",
-  detail: "Ask GRIDGO to delete your account and personal data",
+  detail: "Review deletion and confirm your identity",
 };
 
 /**

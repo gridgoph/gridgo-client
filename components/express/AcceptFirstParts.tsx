@@ -6,8 +6,7 @@ import { KeyboardAvoidingView, KeyboardEvents, useKeyboardState } from "react-na
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 
-import { GROWS_WITH_LABEL } from "@/components/PrimaryButton";
-import { Pressable } from "@/components/Pressable";
+import { PrimaryButton as PanelButton } from "@/components/PrimaryButton";
 import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import { StepLabelMeasurer, useStepLabelFit } from "@/components/express/StepLabelFit";
@@ -279,6 +278,21 @@ function MoneyLine({ row }: { row: MoneyRow }) {
  * leads to (Send) above the keyboard together with the field.
  */
 const PanelActions = createContext<Set<View> | null>(null);
+const PanelReveal = createContext<(() => void) | null>(null);
+
+/**
+ * Brings the panel's last action into view when `ready` turns true: a receipt
+ * was added, the form grew by its reference field, and on a delivery order
+ * Send ended up under the screen's edge while the time to pay ran.
+ */
+export function useRevealAction(ready: boolean) {
+  const reveal = useContext(PanelReveal);
+  const was = useRef(ready);
+  useEffect(() => {
+    if (ready && !was.current) reveal?.();
+    was.current = ready;
+  }, [ready, reveal]);
+}
 
 /** A ref that registers its view as one of the enclosing `BottomPanel`'s actions. */
 export function usePanelAction() {
@@ -355,6 +369,23 @@ export function BottomPanel({ children, stage }: { children: ReactNode; /** A ch
       scroll.current?.scrollTo({ y, animated: false });
     });
   }, [actions, reachable]);
+  // Asked for before the grown form is laid out; answered on its new height.
+  const revealing = useRef(false);
+  const reveal = useCallback(() => {
+    revealing.current = true;
+  }, []);
+  const showAction = useCallback(() => {
+    const root = content.current;
+    if (!root) return;
+    void Promise.all([...actions].map((action) => spanIn(action, root))).then((spans) => {
+      const last = spans.reduce<Span | null>((low, span) => (span && (!low || span.bottom > low.bottom) ? span : low), null);
+      if (!last) return;
+      const y = keepInViewOffset({ offset: reachable(offset.current), viewport: viewport.current, field: last });
+      if (y == null) return;
+      offset.current = reachable(y);
+      scroll.current?.scrollTo({ y, animated: false });
+    });
+  }, [actions, reachable]);
   // After a receipt is sent the form gives way to the review, which kept the form's scroll offset
   // and opened with its heading scrolled away (dev-client-layout-20261218). A new stage starts at
   // the top; the first one is already there.
@@ -397,6 +428,10 @@ export function BottomPanel({ children, stage }: { children: ReactNode; /** A ch
           onContentSizeChange={(_width, height) => {
             contentHeight.current = height;
             offset.current = reachable(offset.current);
+            if (!revealing.current) return;
+            revealing.current = false;
+            // The panel's own height settles in the same pass.
+            requestAnimationFrame(showAction);
           }}
           onLayout={(event) => {
             viewport.current = event.nativeEvent.layout.height;
@@ -405,9 +440,11 @@ export function BottomPanel({ children, stage }: { children: ReactNode; /** A ch
           }}
         >
           <PanelActions.Provider value={actions}>
-            <View ref={content} collapsable={false} className="gap-3 px-4">
-              {children}
-            </View>
+            <PanelReveal.Provider value={reveal}>
+              <View ref={content} collapsable={false} className="gap-3 px-4">
+                {children}
+              </View>
+            </PanelReveal.Provider>
           </PanelActions.Provider>
         </ScrollView>
       </View>
@@ -427,63 +464,10 @@ export function PrimaryButton({
   disabled?: boolean;
   busy?: boolean;
 }) {
-  const off = disabled || busy;
   const action = usePanelAction();
-  return (
-    <Pressable
-      ref={action}
-      onPress={onPress}
-      disabled={off}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: off, busy }}
-      // At large text a label that wraps ("Send new receipt" at 2.0) takes its lines; one line stays 44pt.
-      style={GROWS_WITH_LABEL}
-      className={off ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-    >
-      <Text className="grow shrink text-center text-button text-action-yellow-on">{label}</Text>
-    </Pressable>
-  );
+  return <PanelButton ref={action} label={label} onPress={onPress} busy={busy} disabled={disabled || busy} />;
 }
 
-export function SecondaryButton({
-  label,
-  onPress,
-  disabled = false,
-  icon,
-  filled = false,
-  accessibilityHint,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  accessibilityHint?: string;
-  icon?: ReactNode;
-  /** Ink fill: the panel's strong secondary (Message on the waiting screen). */
-  filled?: boolean;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      accessibilityHint={accessibilityHint}
-      className={
-        filled
-          ? "gg-btn flex-1 flex-row items-center justify-center gap-2 bg-accent"
-          : "gg-btn-secondary flex-1 flex-row items-center justify-center gap-2"
-      }
-      style={disabled ? { opacity: 0.5 } : undefined}
-    >
-      {icon}
-      <Text className={filled ? "text-button text-accent-on" : "text-button text-text-primary"} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-/** A round mark beside a panel's title: success, warning or plain. */
 export function TitleMark({ tone, children }: { tone: "success" | "warning" | "plain"; children: ReactNode }) {
   const colors = useThemeColors();
   const fill = tone === "success" ? colors.success : tone === "warning" ? `${colors.warning}33` : colors.surfaceVariant;

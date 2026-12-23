@@ -32,6 +32,7 @@ export function CheckboxRow({ checked, onChange, label, hint, disabled = false }
       accessibilityRole="checkbox"
       accessibilityState={{ checked, disabled }}
       accessibilityLabel={label}
+      accessibilityHint={typeof hint === "string" ? hint : undefined}
       className={disabled ? "gg-touch gg-disabled flex-row items-start gap-3 py-2" : "gg-touch flex-row items-start gap-3 py-2"}
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >

@@ -136,7 +136,7 @@ describe("checkout OCR unreadable", () => {
     });
 
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getAllByText(OCR_UNREADABLE).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByLabelText("Payment reference").props.value).toBe("");

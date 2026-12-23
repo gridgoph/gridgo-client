@@ -8,7 +8,9 @@ import { refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
 const mockReplace = jest.fn();
+jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: jest.fn() }));
 jest.mock("expo-router", () => ({
+  useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
   useRouter: () => ({ push: jest.fn(), replace: mockReplace, back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ orderId: "ord_refund_1" }),
 }));
@@ -56,8 +58,9 @@ it("shows the new amount and asks again when the quote went stale, never sending
   await renderScreen(<RefundRequestScreen />);
 
   expect(await screen.findByText("You get back ₱710.00")).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: "Send refund request" }));
-  fireEvent.press(await screen.findByText("Cancel and send"));
+  await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Send refund request" }));
+  await fireEvent.press(await screen.findByText("Cancel and send"));
 
   await waitFor(() => expect(api.requestRefund).toHaveBeenCalledTimes(1));
   expect(api.requestRefund.mock.calls[0][1].cancellationQuoteToken).toBe("quote_after_start");

@@ -39,7 +39,7 @@ beforeEach(() => {
   } as never);
 });
 
-/* Reduce motion: the tap changes the theme at once, and the knob jumps instead of sliding. */
+/* Reduce motion: the tap changes the theme at once, and the sheet closes without sliding. */
 it("switches at once when the phone asks for reduced motion", async () => {
   useThemeStore.setState({ preference: "system", unsynced: false, owner: "user_1" });
   await render(
@@ -57,7 +57,8 @@ it("switches at once when the phone asks for reduced motion", async () => {
     await Promise.resolve();
   });
 
-  fireEvent.press(await screen.findByLabelText("Dark theme"));
+  await fireEvent.press(await screen.findByLabelText("Choose theme"));
+  await fireEvent.press(await screen.findByLabelText("Dark theme"));
 
   expect(useThemeStore.getState().preference).toBe("dark");
 });

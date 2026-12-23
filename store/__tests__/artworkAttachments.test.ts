@@ -91,6 +91,23 @@ beforeEach(() => {
 });
 
 describe("adding files to one item", () => {
+  it("names this product's own formats when GRIDGO refuses a file's kind, and does not offer it again", async () => {
+    mockPicked = [asset("fake.pdf")];
+    uploadFile.mockImplementation(() => ({
+      done: Promise.reject(new api.ApiError(415, { error: "invalid_file_type", reason: "file_type_mismatch" })),
+      cancel: jest.fn(),
+    }));
+    const guard = { accept: ["application/pdf"], check: () => true, rejection: () => "", accepted: "JPEG, PDF or PNG" };
+    await useArtworkAttachments.getState().pick("cline_1", guard);
+    expect(useArtworkAttachments.getState().uploads.cline_1).toEqual([
+      expect.objectContaining({
+        phase: "failed",
+        error: "Artwork has to be JPEG, PDF or PNG. Export it in one of those formats and pick it again.",
+        refusal: "format",
+      }),
+    ]);
+  });
+
   it("puts every file of one pick on the item, each in its own write, neither over the other", async () => {
     mockPicked = [asset("front"), asset("back")];
     uploadFile.mockImplementation((picked) => ({

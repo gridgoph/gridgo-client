@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { ProductPreview } from "@/components/ProductPreview";
 import { MOCKUP_LABEL } from "@/lib/productPreview";
@@ -56,4 +56,20 @@ it("composites image artwork as before, with no page line", async () => {
   const picture = await screen.findByLabelText("Mockup of flyer.png");
   expect(picture.props.source).toEqual([expect.objectContaining({ uri: "https://storage.test/file_png.png" })]);
   expect(screen.queryByText(/shown$/)).toBeNull();
+});
+
+it("fits a landscape image into an A5 sheet and can switch back to the file proportions", async () => {
+  await render(<ProductPreview family="flyer" size="A5" artworkFileId="file_png" artworkName="wide.png" />);
+  const image = await screen.findByLabelText("Mockup of wide.png");
+  await fireEvent(image, "load", { nativeEvent: { source: { width: 1600, height: 900 } } });
+  expect(screen.getByTestId("preview-sheet")).toHaveStyle({ aspectRatio: 210 / 148 });
+  // On one view a phone takes the height from the full width, then narrows it: a long strip.
+  expect(screen.getByTestId("preview-sheet")).not.toHaveStyle({ maxWidth: expect.any(Number) });
+  expect(image.props.contentFit).toBe("contain");
+  await fireEvent.press(screen.getByRole("tab", { name: "Artwork" }));
+  expect(screen.getByLabelText("Artwork of wide.png")).toBeTruthy();
+  expect(screen.getByTestId("preview-sheet")).toHaveStyle({ aspectRatio: 1600 / 900 });
+  expect(screen.getByText(MOCKUP_LABEL)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "Mockup" }));
+  expect(screen.getByTestId("preview-sheet")).toHaveStyle({ aspectRatio: 210 / 148 });
 });

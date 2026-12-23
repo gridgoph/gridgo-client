@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -128,8 +129,7 @@ function renderInSafeArea(ui: ReactElement) {
 
 beforeEach(() => {
   mockPush.mockClear();
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("@react-native-async-storage/async-storage").clear();
+  void AsyncStorage.clear();
   mockOpenCategory = "corporate_event_merch";
   api.getProductCategories.mockResolvedValue(PRODUCT_CATEGORY_SEED);
   api.productCategoriesNow.mockReturnValue(PRODUCT_CATEGORY_SEED);
@@ -175,7 +175,7 @@ describe("CategoryScreen samples", () => {
     api.productCategoriesNow.mockReturnValue(long);
     api.getProductCategories.mockResolvedValue(long);
     await renderInSafeArea(<CategoryScreen />);
-    await screen.findByText("GRIDGO PRINTS THESE NOW");
+    await screen.findByLabelText(/^Custom apparel/);
 
     await fireEvent.press(screen.getByLabelText("Show as a wall"));
     expect(screen.getByLabelText(/Custom apparel/)).toBeTruthy();
@@ -216,6 +216,8 @@ it("keeps current category prices when an old board request finishes late", asyn
   api.getCatalogShop.mockResolvedValue(newer);
   await renderInSafeArea(<CategoryScreen />);
   await firstRead;
+  expect(screen.getByTestId("category-list-loading")).toBeTruthy();
+  expect(screen.queryByTestId("category-wall-loading")).toBeNull();
   clearBoardCache();
   await act(async () => { await mockRefresh(); });
   // The shop's ₱999.00 reads as GRIDGO's ₱1,098.90; the shop's figure is never drawn.
@@ -227,7 +229,7 @@ it("keeps current category prices when an old board request finishes late", asyn
 
 it("shows a newly published subcategory when its tree and board refresh", async () => {
   await renderInSafeArea(<CategoryScreen />);
-  await screen.findByText("GRIDGO PRINTS THESE NOW");
+  await screen.findByLabelText(/^Custom apparel/);
   const name = "New printed notebooks";
   expect(screen.queryByLabelText(new RegExp(name))).toBeNull();
   api.getProductCategories.mockResolvedValue(PRODUCT_CATEGORY_SEED.map((category) =>
@@ -245,4 +247,13 @@ it("shows a newly published subcategory when its tree and board refresh", async 
   clearBoardCache();
   await act(async () => { await mockRefresh(); });
   expect(screen.getByLabelText(new RegExp(name))).toBeTruthy();
+});
+
+it("keeps a short category in list view even if a larger category saved the wall", async () => {
+  await AsyncStorage.setItem("gridgo.categoryView", "wall");
+  await renderInSafeArea(<CategoryScreen />);
+  await screen.findByLabelText(/^Custom apparel/);
+  expect(screen.queryByLabelText("Show as a list")).toBeNull();
+  expect(screen.queryByTestId("sample-card-copy")).toBeNull();
+  expect(await AsyncStorage.getItem("gridgo.categoryView")).toBe("wall");
 });

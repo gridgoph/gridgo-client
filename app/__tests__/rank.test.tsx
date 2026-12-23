@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -81,7 +81,7 @@ describe("JobRankingScreen — asked on every job", () => {
   it("opens on the usual order, ready to confirm in one tap", async () => {
     await renderInSafeArea(<JobRankingScreen />);
 
-    expect(screen.getByText("What matters most for this job?")).toBeTruthy();
+    expect(screen.getByText("What matters most?")).toBeTruthy();
     expect(rankOf("Quality")).toBe("Ranked 1");
     expect(rankOf("Speed")).toBe("Ranked 2");
     expect(rankOf("Cost")).toBe("Ranked 3");
@@ -90,6 +90,21 @@ describe("JobRankingScreen — asked on every job", () => {
     expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
     // Nothing new to save, so nothing offers to save it.
     expect(screen.queryByLabelText("Also make this my usual order")).toBeNull();
+  });
+
+  it("honours a late preference on an untouched job instead of overriding it with the platform default", async () => {
+    usePriorities.setState({ ranking: null, loaded: false });
+    await renderInSafeArea(<JobRankingScreen />);
+    await act(async () => usePriorities.setState({
+      ranking: ["distance", "speed", "cost", "quality"], loaded: true,
+    }));
+    expect(rankOf("Distance")).toBe("Ranked 1");
+    expect(screen.queryByLabelText("Also make this my usual order")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Find my printer" }));
+    // Distance first needs a destination before requesting a match.
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/request/where", params: FLOW });
+    expect(useOrderRanking.getState().ranking).toBeNull();
+    expect(api.matchShop).not.toHaveBeenCalled();
   });
 
   it("can be skipped: the match runs on the usual order, and nothing is sent as this job's", async () => {

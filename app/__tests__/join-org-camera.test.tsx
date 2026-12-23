@@ -10,7 +10,7 @@ jest.mock("expo-router", () => {
   const router = { push: jest.fn() };
   return { useRouter: () => router };
 });
-jest.mock("expo-camera", () => require("@/test/cameraMock").expoCameraModule());
+jest.mock("expo-camera", () => jest.requireActual("@/test/cameraMock").expoCameraModule());
 
 it("scans the org's QR with the camera and opens its invite as a QR join", async () => {
   await renderScreen(<JoinOrgScreen />);

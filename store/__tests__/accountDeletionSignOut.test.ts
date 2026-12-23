@@ -1,4 +1,4 @@
-import { claimAppleRevocation, forgetAppleRevocation } from "@/store/accountDeletion";
+import { claimAppleRevocation, forgetAppleRevocation, useAccountDeletion } from "@/store/accountDeletion";
 import { useSession } from "@/store/session";
 
 jest.mock("@/store/accountDeletion", () => ({
@@ -26,6 +26,13 @@ it("drops it when Clerk reports the identity gone, and not on a mid-session 401"
 
   useSession.getState().clearSession();
   expect(forgetAppleRevocation).toHaveBeenCalledTimes(1);
+});
+
+it("clears any deletion credential, confirmation and draft on an account switch", () => {
+  useSession.setState({ user: { id: "first" } as never, signingOut: false });
+  useAccountDeletion.setState({ secret: "draft", confirmedAt: 1, codeSent: true });
+  useSession.setState({ user: { id: "next" } as never });
+  expect(useAccountDeletion.getState()).toMatchObject({ secret: "", confirmedAt: null, codeSent: false });
 });
 
 it("tells the Apple memory which account signed in", () => {

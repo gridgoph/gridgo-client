@@ -1,8 +1,11 @@
+import { VOUCHER_CASH_BLOCKED_TITLE } from "@/lib/voucherCashBlocked";
+import { SlipMark } from "@/components/icons/OrderMarks";
 import { useState } from "react";
 import { Text, View, type LayoutChangeEvent } from "react-native";
 import { CircleCheck, Clock } from "lucide-react-native";
 import Svg, { Line, Path } from "react-native-svg";
 
+import { showsServiceFee } from "@/lib/serviceFee";
 import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { GroupPlate } from "@/components/ShopGroupSection";
 import { groupDateLine } from "@/lib/basketGroups";
@@ -14,6 +17,7 @@ import { discountAmount, ORGANIZATION_DISCOUNT_LABEL } from "@/lib/organization"
 import { orderReference } from "@/lib/orderReference";
 import {
   RECEIPT_BLURB,
+  RECEIPT_HEADLINE,
   receiptDateLabel,
   receiptFulfilmentRow,
   receiptPaymentLine,
@@ -24,6 +28,7 @@ import {
 } from "@/lib/receipt";
 
 type Props = {
+  referenceCopy?: boolean;
   view: ReceiptView;
   /** Draw the tap-to-explain fee row; off when the platform hides the fee. */
   showServiceFee: boolean;
@@ -56,7 +61,7 @@ const TOOTH_DEPTH = 6;
  *
  * Static on purpose: `PrintedReceipt` moves it; this only draws it.
  */
-export function ReceiptSlip({ view, showServiceFee, compact = false }: Props) {
+export function ReceiptSlip({ view, showServiceFee, compact = false, referenceCopy = false }: Props) {
   const colors = useThemeColors();
   const date = receiptDateLabel(view.issuedAt);
   const reference = orderReference(view.orderId);
@@ -68,14 +73,14 @@ export function ReceiptSlip({ view, showServiceFee, compact = false }: Props) {
       <View
         className={
           compact
-            ? "gap-3 border-x border-t border-outline bg-surface px-5 pb-4 pt-4"
-            : "gap-4 border-x border-t border-outline bg-surface px-5 pb-5 pt-6"
+            ? "gap-3 border-x border-outline bg-surface px-5 pb-4 pt-4"
+            : "gap-4 border-x border-outline bg-surface px-5 pb-5 pt-6"
         }
       >
         <View className={compact ? "items-center gap-2" : "items-center gap-3"}>
           <SlipMark />
           <View className={compact ? "items-center" : "items-center gap-1"}>
-            <Text className="text-h3 text-text-primary">Order summary</Text>
+            <Text className="text-h3 text-text-primary" accessibilityRole="header">{referenceCopy ? RECEIPT_HEADLINE : "Order summary"}</Text>
             <Text className="text-caption text-text-muted">GRIDGO, Davao City</Text>
           </View>
         </View>
@@ -86,7 +91,7 @@ export function ReceiptSlip({ view, showServiceFee, compact = false }: Props) {
           {reference ? <SlipRow label="Order" value={`#${reference}`} /> : null}
           {date ? <SlipRow label="Date" value={date} /> : null}
           {view.invoiceNumber ? (
-            compact ? (
+            compact && !referenceCopy ? (
               <InvoiceMeta value={view.invoiceNumber} />
             ) : (
               <SlipRow label="Invoice" value={view.invoiceNumber} />
@@ -121,6 +126,14 @@ export function ReceiptSlip({ view, showServiceFee, compact = false }: Props) {
 
         <View className={compact ? "gap-1" : "gap-1.5"}>
           <SlipRow label="Printing" value={formatPhp(view.money.printingMinor)} />
+          {showServiceFee && showsServiceFee(view.money) ? (
+            <ServiceFeeRow
+              compact
+              explainOnly
+              divider={false}
+              rateBps={view.money.serviceFeeRateBps}
+            />
+          ) : null}
           {view.money.organizationDiscountMinor ? (
             <SlipRow
               label={ORGANIZATION_DISCOUNT_LABEL}
@@ -134,9 +147,6 @@ export function ReceiptSlip({ view, showServiceFee, compact = false }: Props) {
             <SlipRow label={VOUCHER_LABEL} value={voucherAmount(view.money.voucherDiscountMinor)} />
           ) : null}
           <SlipRow {...receiptFulfilmentRow(view.money, view.groups ?? 0)} />
-          {showServiceFee ? (
-            <ServiceFeeRow explainOnly divider={false} rateBps={view.money.serviceFeeRateBps} />
-          ) : null}
         </View>
 
         <View
@@ -146,13 +156,18 @@ export function ReceiptSlip({ view, showServiceFee, compact = false }: Props) {
               : "gap-2 border-t-2 border-text-primary pt-3"
           }
         >
-          <View className="flex-row items-baseline justify-between gap-4">
+          <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <Text className="text-body-lg font-bold text-text-primary">Total</Text>
             <Text className="text-h2 font-bold text-text-primary" style={FIGURES}>
               {formatPhp(view.money.totalMinor)}
             </Text>
           </View>
-          {paymentLine ? (
+          {view.cashBlockedLine ? (
+            <View className="gap-1" testID="receipt-cash-blocked">
+              <Text className="text-body font-bold text-text-primary">{VOUCHER_CASH_BLOCKED_TITLE}</Text>
+              <Text className="text-caption text-text-secondary">{view.cashBlockedLine}</Text>
+            </View>
+          ) : paymentLine ? (
             <View
               className="flex-row items-center gap-2"
               accessible
@@ -166,14 +181,16 @@ export function ReceiptSlip({ view, showServiceFee, compact = false }: Props) {
               <Text className="shrink text-caption text-text-secondary">{paymentLine}</Text>
             </View>
           ) : null}
-          {view.paymentReference ? (
+          {!view.cashBlockedLine && !view.cashLine && view.paymentReference ? (
             <SlipRow label="QR reference" value={view.paymentReference} />
+          ) : referenceCopy && !paymentLine ? (
+            <SlipRow label="Payment reference" value="Waiting on your QR receipt" />
           ) : null}
         </View>
 
         <Perforation />
 
-        <Text className="text-center text-caption text-text-muted">{RECEIPT_BLURB}</Text>
+        <Text className="text-center text-caption text-text-secondary">{RECEIPT_BLURB}</Text>
       </View>
       <TornEdge />
     </View>
@@ -264,37 +281,11 @@ function InvoiceMeta({ value }: { value: string }) {
 /** Label left, figure right, no rule: slips are set dense. */
 function SlipRow({ label, value }: { label: string; value: string }) {
   return (
-    <View className="flex-row items-baseline justify-between gap-4">
+    <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <Text className="text-body text-text-secondary">{label}</Text>
       <Text className="shrink text-right text-body text-text-primary" style={FIGURES}>
         {value}
       </Text>
-    </View>
-  );
-}
-
-/**
- * The GRIDGO grid as a letterhead: nine small dots, the top-right one lit.
- * The mark's own geometry at slip scale, no wordmark — the same borrowing
- * `MatchingWait` makes, and the cell it lights is where that wait comes to rest.
- */
-function SlipMark() {
-  const colors = useThemeColors();
-  return (
-    <View className="gap-1" aria-hidden>
-      {[0, 1, 2].map((row) => (
-        <View key={row} className="flex-row gap-1">
-          {[0, 1, 2].map((column) => (
-            <View
-              key={column}
-              className="h-2 w-2 rounded-pill"
-              style={{
-                backgroundColor: row === 0 && column === 2 ? colors.brandLogo : colors.textPrimary,
-              }}
-            />
-          ))}
-        </View>
-      ))}
     </View>
   );
 }

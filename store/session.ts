@@ -1,14 +1,26 @@
+import { invalidatePrivateFiles } from "@/lib/privateFileScope";
 import { clearExpressReceipts, useQrShown } from "@/store/expressReceipt";
 import { useCashRepayment } from "@/store/cashRepayment";
+import { useAddressDeletion } from "@/store/addressDeletion";
+import { useApproval } from "@/store/approval";
+import { useNewTotals } from "@/store/newTotals";
+import { useSupportChatStore } from "@/store/supportChat";
+import { useRefundDraft } from "@/store/refundDraft";
+import { useProblemReport } from "@/store/problemReport";
+import { useArtworkRights } from "@/store/artworkRights";
+import { useArtworkDeletion } from "@/store/artworkDeletion";
 import { useArtworkAttachments } from "@/store/artworkAttachments";
 import { useMyFiles } from "@/store/myFiles";
 import { useCoverSpine } from "@/store/coverSpine";
 import { useExpress } from "@/store/express";
 import { useExpressGroup } from "@/store/expressGroup";
-import { claimAppleRevocation, forgetAppleRevocation } from "@/store/accountDeletion";
+import { useGroupCheckout } from "@/store/groupCheckout";
+import { claimAppleRevocation, forgetAppleRevocation, useAccountDeletion } from "@/store/accountDeletion";
 import { useCart } from "@/store/cart";
 import { useListingDraft } from "@/store/listingDraft";
-import { useCashPayment, useCheckoutPayment, useOrderPayment } from "@/store/checkoutPayment";
+import {
+  useCashPayment, useChangePayment, useCheckoutPayment, useExpressPayment, useOrderPayment, usePinPayment,
+} from "@/store/checkoutPayment";
 import { useHandoverActions } from "@/store/handoverActions";
 import { useNotifications } from "@/store/notifications";
 import { useQuotes } from "@/store/quotes";
@@ -31,6 +43,7 @@ import { useOrderResume } from "@/store/orderResume";
 import { usePickerResume } from "@/store/pickerResume";
 import { markSignupPending } from "@/store/signupFlow";
 import { usePriorities } from "@/store/priorities";
+import { usePrivacyRequests } from "@/store/privacyRequests";
 import { clearRequestStepPrefetch } from "@/lib/requestStepPrefetch";
 import { useLegalConsent } from "@/store/legalConsent";
 import { clearBoardCache } from "@/lib/shopBoards";
@@ -465,12 +478,36 @@ api.onUnauthorized(() => {
 // Synchronous identity boundary: old inbox data is gone before new screens render.
 useSession.subscribe((state, previous) => {
   if (state.user !== previous.user) accountReadSequence++;
+  if ((state.signingOut && !previous.signingOut) || state.user?.id !== previous.user?.id) {
+    invalidatePrivateFiles();
+    usePrivacyRequests.getState().reset();
+    useAccountDeletion.getState().reset();
+    // Rights, signatures and sample photos are decisions by this client only.
+    useApproval.getState().reset();
+    useSupportChatStore.getState().setOpener(null);
+    useNewTotals.getState().reset();
+    useSampleBatches.getState().reset();
+    useRefundDraft.getState().reset();
+    useProblemReport.getState().reset();
+    useArtworkRights.setState({ agreed: {} });
+    // These confirmations contain names, addresses and private file IDs.
+    useAddressDeletion.setState(useAddressDeletion.getInitialState(), true);
+    useArtworkDeletion.setState(useArtworkDeletion.getInitialState(), true);
+    // Some forms reuse a fixed key (e.g. "express"). Drop both the images
+    // and their upload generations before another account can bind that key.
+    for (const draft of [useCashPayment, useChangePayment, useCheckoutPayment, useExpressPayment, useOrderPayment, usePinPayment]) {
+      draft.getState().clearAll();
+    }
+    clearExpressReceipts();
+    useCashRepayment.getState().reset();
+    // A restored login can recover an invitation. An account swap or sign-out cannot.
+    useExpressGroup.getState().reset(!state.signingOut && !previous.user);
+    useGroupCheckout.getState().reset();
+  }
   // The basket goes on a real sign-out, and when a different account signs in
   // (`claim`). An empty `user` alone is neither: every launch starts with one
   // while the session restores, and forgetting the basket then is #150.
   if (state.signingOut && !previous.signingOut) useCart.getState().reset();
-  // A group invite the host held on this phone goes with a real sign-out.
-  if (state.signingOut && !previous.signingOut) useExpressGroup.getState().reset();
   // Apple's held code and result belong to the identity: a sign-out, or Clerk
   // reporting the session gone, ends it. A mid-session 401 keeps `source`, so
   // the same person signing in again still finds them.
@@ -506,13 +543,6 @@ useSession.subscribe((state, previous) => {
     useCart.getState().claim(id);
     claimAppleRevocation(id);
   }
-  useCheckoutPayment.getState().reset();
-  clearExpressReceipts();
-  // Groups are read per account; held invite tokens survive a launch restore.
-  useExpressGroup.setState({ available: "unknown", mine: null, byId: {}, tracking: {}, loadError: {}, gone: {}, busy: null, error: null });
-  useOrderPayment.getState().reset();
-  useCashPayment.getState().reset();
-  useCashRepayment.getState().reset();
   useHandoverActions.getState().reset();
   // Uploads in flight belong to the account that started them.
   useArtworkAttachments.getState().reset();
@@ -534,7 +564,6 @@ useSession.subscribe((state, previous) => {
   useNotifications.getState().setOwner(id);
   useVouchers.getState().reset();
   useQuotes.getState().reset();
-  useSampleBatches.getState().reset();
   // A new sign-in brings the claim sheet back while there is one to claim.
   usePromotions.getState().reset();
   useSurvey.getState().reset();

@@ -33,7 +33,7 @@ export function SpecialInstructionsField({ value, onChange, disabled, invalid, s
   const over = problem != null;
   return (
     <View className="gap-2" testID="special-instructions">
-      <View className="flex-row items-baseline gap-2">
+      <View className="flex-row flex-wrap items-baseline gap-x-2 gap-y-1">
         <Text className="text-body font-medium text-text-primary">Special instructions</Text>
         <Text className="text-caption text-text-muted">Optional</Text>
       </View>
@@ -41,14 +41,14 @@ export function SpecialInstructionsField({ value, onChange, disabled, invalid, s
         value={value}
         onChangeText={onChange}
         multiline
-        multilineMinHeight={104}
+        multilineMinHeight={80}
         editable={disabled ? false : undefined}
         accessibilityLabel="Special instructions for this item"
         placeholder={specialInstructionsExample(subcategoryCode)}
         invalid={invalid || over}
       />
       <View className="flex-row items-start justify-between gap-3">
-        <Text className={over ? "min-w-0 flex-1 text-caption text-error" : "min-w-0 flex-1 text-caption font-medium text-text-secondary"}>
+        <Text accessibilityLiveRegion="polite" className={over ? "min-w-0 flex-1 text-caption text-error" : "min-w-0 flex-1 text-caption font-medium text-text-secondary"}>
           {problem ?? NOTE_PRICE_HINT}
         </Text>
         <Text
@@ -58,7 +58,7 @@ export function SpecialInstructionsField({ value, onChange, disabled, invalid, s
           {specialInstructionsCount(value)}
         </Text>
       </View>
-      <Text className="text-caption text-text-muted">{NOTE_HELP}</Text>
+      <Text className="text-caption text-text-secondary">{NOTE_HELP}</Text>
     </View>
   );
 }

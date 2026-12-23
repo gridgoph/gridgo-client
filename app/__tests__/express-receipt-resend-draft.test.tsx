@@ -19,6 +19,7 @@ const mockGetDocument = jest.fn(async () => ({ canceled: true, assets: null }));
 jest.mock("@/lib/nativeModules", () => ({
   ...jest.requireActual("@/lib/nativeModules"),
   getDocumentPickerNative: () => ({ getDocumentAsync: mockGetDocument }),
+  getImagePickerNative: () => null,
 }));
 jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), payExpress: jest.fn() }));
 
@@ -52,7 +53,7 @@ it("shows its saved screenshot after the other form closes, and can pick a repla
   expect(await screen.findAllByRole("button", { name: "Send new receipt" })).toHaveLength(2);
   await act(async () => useTop.setState({ top: false }));
   expect(await screen.findByText("Receipt added")).toBeTruthy();
-  expect(screen.getByText("Ref 1234567890")).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: "Change" }));
+  expect(screen.getByDisplayValue("1234567890")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Change" }));
   await waitFor(() => expect(mockGetDocument).toHaveBeenCalledTimes(1));
 });

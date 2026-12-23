@@ -120,6 +120,5 @@ export function playAppSoundOnce(
  */
 export const APP_SOUND_COPY = {
   label: "App sounds",
-  caption:
-    "A short chime when one of your orders moves, and a soft ping when your receipt prints. Your phone's silent mode still mutes them.",
+  caption: "Order and receipt sounds follow silent mode.",
 } as const;

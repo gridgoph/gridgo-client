@@ -5,6 +5,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { orderReference, orderReferenceSpoken, orderReferenceWraps } from "@/lib/orderReference";
 
 type Props = {
+  wrap?: boolean;
   id: string | null | undefined;
 };
 
@@ -17,7 +18,7 @@ type Props = {
  * client learns it once. The pill never carries colour — it is identity, not
  * status, and the state chip beside it is the thing that changes.
  */
-export function OrderReference({ id }: Props) {
+export function OrderReference({ id, wrap = false }: Props) {
   const colors = useThemeColors();
   const reference = orderReference(id);
   if (!reference) return null;
@@ -34,7 +35,7 @@ export function OrderReference({ id }: Props) {
     its last digits to an ellipsis (review of #690). A twelve-digit reference is the pill it
     always was.
   */
-  const long = orderReferenceWraps(id);
+  const long = wrap || orderReferenceWraps(id);
   return (
     <View
       className={`max-w-full flex-row items-center gap-1 self-start border border-outline-subtle bg-surface-variant px-2 py-0.5 ${long ? "rounded-md" : "rounded-pill"}`}

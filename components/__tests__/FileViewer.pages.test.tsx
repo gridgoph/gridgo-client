@@ -1,10 +1,11 @@
+import "react-native-gesture-handler/jestSetup";
 import { fireEvent, screen } from "@testing-library/react-native";
 
 import { FileViewer } from "@/components/express/FileViewer";
 import * as api from "@/lib/api";
 import { defaultPrintV2 } from "@/lib/express";
 import { renderScreen } from "@/test/renderScreen";
-import { REPORT_FILE } from "@/test/expressPreviewFixtures";
+import { REPORT_FILE, REPORT_PAGES } from "@/test/expressPreviewFixtures";
 import { imageSource } from "@/test/imageSource";
 import { preparedWithPages, signedPage } from "@/test/viewerPages";
 
@@ -51,6 +52,18 @@ it("opens on a later page with that page's real picture, not page one's", async 
   expect(api.getPagePreviewUrl).toHaveBeenCalledWith("/files/file_output/preview-url?page=8");
   expect(imageUri()).toBe("https://files.example.test/output-page-8.png");
   expect(screen.getByText("8 / 12")).toBeTruthy();
+});
+
+it("names the source page separately from its position in the print run", async () => {
+  const prepared = preparedWithPages([REPORT_PAGES[0], REPORT_PAGES[2]]);
+  await renderScreen(
+    <FileViewer open onClose={jest.fn()} file={REPORT_FILE} print={{ ...print, pageRange: "1, 3" }} views={null} prepared={prepared} startIndex={1} />,
+  );
+  await screen.findByTestId("viewer-page-image");
+  expect(screen.getByText("File page 3")).toBeTruthy();
+  expect(screen.getByText("2 / 2")).toBeTruthy();
+  expect(imageUri()).toBe("https://files.example.test/output-page-2.png");
+  expect(screen.getByRole("button", { name: "Zoom 100 percent. Zoom in" })).toBeTruthy();
 });
 
 it("says the page is being drawn while GRIDGO renders it", async () => {

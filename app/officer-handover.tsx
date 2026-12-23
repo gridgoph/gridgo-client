@@ -1,7 +1,4 @@
-import { router } from "expo-router";
-
-import { ApplicationFlow } from "@/components/application/ApplicationFlow";
-import { useOwnOrganization } from "@/store/organization";
+import { OfficerApplication } from "@/components/application/OfficerApplication";
 
 /**
  * Handing an organization to a new officer (gridgo-client#164).
@@ -13,6 +10,5 @@ import { useOwnOrganization } from "@/store/organization";
  * until Operations approves (5 Oct decision).
  */
 export default function OfficerHandoverScreen() {
-  const organization = useOwnOrganization();
-  return <ApplicationFlow mode="handover" organization={organization} onDone={() => router.back()} />;
+  return <OfficerApplication mode="handover" />;
 }

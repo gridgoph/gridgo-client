@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import type { Order } from "@/lib/api";
 import { isJobComplete } from "@/lib/jobComplete";
-import { counterPay, stepDetail, stepTitle, trackerOf, usesPickupPin } from "@/lib/orderTracker";
+import { counterPay, stepDetail, stepTitle, trackerOf, usesPickupPin, withRide } from "@/lib/orderTracker";
 import { pinPesos } from "@/lib/printerMap";
 import { serverNow } from "@/lib/serverClock";
 import { dateWords } from "@/lib/serviceOrder";
@@ -13,7 +13,8 @@ import { Label } from "./Controls";
 
 export function OrderSummary({ order, request, otp }: { order: Order; request: string; otp?: string }) {
   const router = useRouter();
-  const tracker = trackerOf(order);
+  const sent = trackerOf(order);
+  const tracker = sent && withRide(sent, order);
   const delivery = order.fulfillmentMode === "delivery";
   const done = isJobComplete(order.state);
   const express = order.expressOrder;

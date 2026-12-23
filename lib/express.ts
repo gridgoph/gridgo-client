@@ -6,6 +6,7 @@
  */
 
 import type { ArtworkLink, DetectedArtwork, ExpressFareLimit, ExpressOrder, ExpressShop, StoredFile } from "@/lib/api";
+import { readyByLabel } from "@/lib/readyClock";
 import { EXPRESS_LIMIT_BYTES, EXPRESS_MAX_PAGES, isOverLimit, tooLargeLine } from "@/lib/upload/limits";
 
 /** A3 is priced by each shop and paid after the shop accepts (B26328C8). */
@@ -391,7 +392,7 @@ export function expressWarnings(file: StoredFile, print: ExpressPrint): ExpressW
 }
 
 /** "30×40 in", "A1": the plan size as the Size picker names it. */
-function planLabel(size: ExpressPlanSize): string {
+export function planLabel(size: ExpressPlanSize): string {
   const inches = /^(\d+)x(\d+)$/.exec(size);
   return inches ? `${inches[1]}×${inches[2]} in` : size.toUpperCase();
 }
@@ -656,7 +657,7 @@ export function printSummary(print: ExpressPrint, totalPages: number | null): {
   note: string;
 } {
   return {
-    pages: print.pageRange ? `Pages ${print.pageRange}` : totalPages ? `All ${totalPages}` : "All",
+    pages: print.pageRange ? `Pages ${print.pageRange}` : totalPages === 1 ? "1" : totalPages ? `All ${totalPages}` : "All",
     paper: paperLabel(print.paper),
     printAs: `${print.colour === "bw" ? "B&W" : "Colour"}, ${print.sides === "one" ? "one side" : "two sides"}`,
     layout: layoutLabel(print.layout),
@@ -706,16 +707,10 @@ export function artworkBox(
   return { left: 0, top: 0, width, height };
 }
 
-/** "Ready 2:15 PM" today, "Ready Fri 9:00 AM" otherwise, in Davao time. Null without a promise. */
+/** Include the date away from today so next Wednesday and the one after it are distinct. */
 export function readyLine(readyAt: string | null | undefined, now: Date = new Date()): string | null {
-  if (!readyAt) return null;
-  const date = new Date(readyAt);
-  if (Number.isNaN(date.getTime())) return null;
-  const zone = { timeZone: "Asia/Manila" } as const;
-  // en-US keeps AM/PM uppercase on Android Hermes, matching orderTracker's clockOf.
-  const time = date.toLocaleTimeString("en-US", { ...zone, hour: "numeric", minute: "2-digit" });
-  const sameDay = date.toLocaleDateString("en-CA", zone) === now.toLocaleDateString("en-CA", zone);
-  return sameDay ? `Ready ${time}` : `Ready ${date.toLocaleDateString("en-US", { ...zone, weekday: "short" })} ${time}`;
+  const time = readyByLabel(readyAt, now.getTime());
+  return time ? `Ready ${time}` : null;
 }
 
 /**

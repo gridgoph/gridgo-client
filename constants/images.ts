@@ -1,5 +1,4 @@
 import gcashQr from "@/assets/payment/gcash-qr.jpg";
-import type { OnboardingArt } from "@/data/onboarding";
 
 export type QuestStageKey = 0 | 1 | 2 | 3 | 4 | 5;
 export type QuestWalkerKey = "w1" | "w2" | "w3" | "w4" | "w5";
@@ -18,15 +17,6 @@ export type QuestWalkerKey = "w1" | "w2" | "w3" | "w4" | "w5";
  */
 export const images = {
   gcashQr,
-  emptyCheckout: {
-    light: require("../assets/illustrations/checkout-day.webp") as number,
-    dark: require("../assets/illustrations/checkout-night.webp") as number,
-  },
-  onboarding: {
-    order: require("../assets/images/onboarding/first-onboarding.png"),
-    approve: require("../assets/images/onboarding/second-onboarding.png"),
-    track: require("../assets/images/onboarding/third-onboarding.png"),
-  } satisfies Record<OnboardingArt, number>,
   /** Xeno's Printshop Builder (client#571); crops in `assets/images/quest/README.md`. */
   quest: {
     stages: {

@@ -48,8 +48,8 @@ export type ArtworkSizeNote = {
   message: string;
 };
 
-const WAYS_ON = "Upload a file that matches, or carry on and it will be printed scaled to fit.";
-const CROP = "part of the design may be cut off, or a white border left";
+const SCALE = "Upload a matching file or continue with scaling.";
+const CROP = "Scaling may cut off part of the design or leave a white border.";
 
 /**
  * The note for one file on one line, or null when there is nothing to say.
@@ -82,10 +82,7 @@ export function artworkSizeNote(input: {
     return {
       needs: describeProduct(label, sizeMilli, page, null),
       file: `${physicalWords(page)} page`,
-      message:
-        (shapeOff
-          ? `The page is a different size and shape, so it will be scaled to fit: ${CROP}. `
-          : "The page is a different size, so it will be scaled to fit. ") + WAYS_ON,
+      message: shapeOff ? `${CROP} ${SCALE}` : SCALE,
     };
   }
 
@@ -93,13 +90,12 @@ export function artworkSizeNote(input: {
   if (!pixels) return null;
 
   if (shapeDrift(ratio(pixels), target) <= SHAPE_TOLERANCE) return null;
-  const effect = `It is a different shape, so it will be scaled to fit: ${CROP}.`;
   const needed = sizeMilli && input.minimumDpi ? pixelsAt(sizeMilli, input.minimumDpi) : null;
 
   return {
     needs: describeProduct(label, sizeMilli, pixels, needed),
     file: `${pixels.width} × ${pixels.height} pixels`,
-    message: `${effect} ${WAYS_ON}`,
+    message: `${CROP} ${SCALE}`,
   };
 }
 

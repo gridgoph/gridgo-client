@@ -89,9 +89,8 @@ it("reopens a sent-back application on the document asked for again, with the re
   });
 
   expect(await screen.findByText("Upload the document again")).toBeTruthy();
-  expect(screen.getByText("Not approved")).toBeTruthy();
-  expect(screen.getByText("Operations asked for one document again")).toBeTruthy();
-  expect(screen.getByText(/Everything else you sent is kept and filled in/)).toBeTruthy();
+  expect(screen.getByText("Replace one document")).toBeTruthy();
+  expect(screen.queryByText(/Everything else you sent is kept/)).toBeNull();
   expect(screen.getByText("Sent back")).toBeTruthy();
   expect(screen.getByText("Operations: Does not look right")).toBeTruthy();
   expect(screen.getByText("Sent before: recognition.jpg")).toBeTruthy();

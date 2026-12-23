@@ -20,10 +20,6 @@ jest.mock("expo-router", () => {
     useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
   };
 });
-jest.mock("react-native-keyboard-controller", () => {
-  const { View } = jest.requireActual("react-native");
-  return { KeyboardAvoidingView: View };
-});
 jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => undefined }));
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
@@ -164,7 +160,7 @@ it("ignores stale discussion and offer messages on a fixed request but leaves ch
   serveDiscussion(discussingOrder(sentDiscussion(), { priceMode: "fixed" }));
   await renderScreen(<ShopChatScreen />);
   expect(await screen.findByText(/Waiting for them to accept/)).toBeTruthy();
-  expect(screen.getByPlaceholderText("Message about your order")).toBeTruthy();
+  expect(screen.getByLabelText("Message about your order")).toBeTruthy();
   expect(screen.queryByTestId("price-discussion-bar")).toBeNull();
   expect(screen.queryByTestId("price-offer-total")).toBeNull();
   expect(screen.queryByText(/wants to discuss/)).toBeNull();

@@ -8,7 +8,7 @@ it("is optional, says notes cannot change the price, and counts toward 300", asy
   expect(screen.getByText("Optional")).toBeTruthy();
   expect(screen.getByText("Notes cannot change the price.")).toBeTruthy();
   expect(screen.getByText("22 / 300")).toBeTruthy();
-  expect(screen.getByText(/The GRIDGO Team reads it before your job goes to a shop/)).toBeTruthy();
+  expect(screen.getByText(/GRIDGO reviews notes first.*ask before charging extra.*social handles and links are hidden/)).toBeTruthy();
   expect(screen.getByLabelText("Special instructions for this item")).toBeTruthy();
 });
 

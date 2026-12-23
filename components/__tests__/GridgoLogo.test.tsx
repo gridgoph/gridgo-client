@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react-native";
-import { Appearance, processColor } from "react-native";
+import { Appearance, Platform, processColor } from "react-native";
 
 import {
   GridgoLogo,
@@ -31,9 +31,10 @@ function circleFills(): unknown[] {
   });
 }
 
-/** The mark's rendered edge length. `Svg` lands as a single `RNSVGSvgView`. */
+/** react-native-svg uses a different native surface on Android. */
 function renderedMarkSize(): number {
-  const [svg] = screen.root?.queryAll((node) => node.type === "RNSVGSvgView") ?? [];
+  const host = Platform.OS === "android" ? "RNSVGSvgViewAndroid" : "RNSVGSvgView";
+  const [svg] = screen.root?.queryAll((node) => node.type === host) ?? [];
   return svg?.props.height as number;
 }
 

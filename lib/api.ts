@@ -324,6 +324,8 @@ export type ProductionItem = {
   measurement: { pages?: number; widthMilli?: number; heightMilli?: number; lengthMilli?: number; unit?: string | null } | null;
   structuredSpec: Record<string, unknown>;
   options: { groupName: string; label: string }[];
+  /** The first ready image or PDF among its files: the preview's source. */
+  artworkPreviewFileId?: string | null;
   artworkFileId: string | null;
   mockupFileId: string | null;
   /** Design links snapshotted at checkout; absent on an API from before them. */
@@ -649,7 +651,8 @@ export type Order = {
    */
   deliveryMilestones?: DeliveryMilestone[] | null;
   paymentMethod: string | null;
-  paymentStatus: string;
+  /** Regular orders may expose only the frozen installments. */
+  paymentStatus?: string | null;
   /** When the client was told a supplier accepted. Payment is gated on it. */
   assignmentNotifiedAt?: string | null;
   issueWindowOpenedAt?: string | null;
@@ -688,10 +691,12 @@ export type Order = {
    * vocabulary changes: nothing is ever "out for delivery" to a client who is
    * coming to fetch it themselves.
    */
-  /** `express` on an Express document order (gridgo-api `docs/EXPRESS_API.md`); absent otherwise. */
-  orderType?: "express" | (string & {});
+  /** `express` on an Express document order; `scan_copy` on a Scan and copy paper-original order. */
+  orderType?: "express" | "scan_copy" | (string & {});
   /** The Express projection; present only when `orderType` is `express`. */
   expressOrder?: ExpressOrder | null;
+  /** The Scan and copy projection; present only when `orderType` is `scan_copy`. */
+  scanCopy?: ScanCopyOrder | null;
   fulfillmentMode?: FulfilmentMode | null;
   /** Supplier shop, once a supplier is assigned. Where the client collects. */
   pickup?: OrderPoint | null;
@@ -859,6 +864,8 @@ export type BigOrderTrigger = {
 
 /** Platform-wide operational settings. The issue window is one of them. */
 export type PlatformSettings = {
+  /** Scan and copy (paper-original drop-off orders, gridgo-api `docs/SCAN_AND_COPY_API.md`). Default off. */
+  scanAndCopy?: { enabled: boolean; minimumScanFeeMinor: number };
   fixedPriceExpress?: { enabled: boolean };
   heldPayments?: { enabled: boolean };
   /** Services through agreement and payment. No opt-in on older deployments. */
@@ -1658,7 +1665,7 @@ function canCoalesceGet(
   forceFreshToken: boolean,
 ): boolean {
   if (forceFreshToken) return false;
-  if (options.ignoreUnauthorized || options.deferUnauthorized) return false;
+  if (options.ignoreUnauthorized || options.deferUnauthorized || options.fresh) return false;
   if ((init.method ?? "GET").toUpperCase() !== "GET") return false;
   return init.body == null && init.signal == null && init.headers == null;
 }
@@ -1741,6 +1748,11 @@ export type RequestOptions = {
    * would remove the only screen that can explain the failure.
    */
   deferUnauthorized?: boolean;
+  /**
+   * A read of its own: never another caller's pending answer, which GRIDGO may
+   * have priced before a change. For the last price read before an order.
+   */
+  fresh?: boolean;
 };
 
 /** Shared with the per-feature API files beside this one. */
@@ -3819,7 +3831,7 @@ export type HomeTesterVoucher = {
   voucherId: string;
   kind: "mission" | "referral" | "bug_report" | (string & {});
   valueMinor: number;
-  code: string;
+  code: string | null;
   expiresAt: string;
   secondsRemaining: number;
   daysLeft: number;
@@ -4421,8 +4433,8 @@ export async function createCart(input: CartFulfilment = {}): Promise<Cart> {
   return result.cart;
 }
 
-export async function getCart(cartId: string): Promise<Cart> {
-  const result = await request<{ cart: Cart }>(`/me/carts/${encodeURIComponent(cartId)}`);
+export async function getCart(cartId: string, options?: Pick<RequestOptions, "fresh">): Promise<Cart> {
+  const result = await request<{ cart: Cart }>(`/me/carts/${encodeURIComponent(cartId)}`, {}, options);
   return result.cart;
 }
 
@@ -4775,6 +4787,14 @@ export async function acceptArtworkWarnings(
 }
 
 /**
+ * What the client approved, for the whole basket: GRIDGO refuses the order with
+ * `checkout_total_changed`, and writes nothing, if it would come to anything
+ * else. Due now is the full total for cash or one full payment, and 0 when a
+ * voucher covers it. A GRIDGO from before this check ignores both.
+ */
+export type ApprovedAmounts = { expectedTotalMinor?: number; expectedDueNowMinor?: number };
+
+/**
  * Place the order.
  *
  * QR Ph sends its reference and receipt screenshot; cash sends its method only. The
@@ -4796,6 +4816,7 @@ export async function checkoutCart(
   /** Kept for the basket until GRIDGO answers for sure (`lib/checkoutReconcile.ts`). */
   idempotencyKey?: string,
   expectedMembershipId?: string | null,
+  approved?: ApprovedAmounts,
 ): Promise<{ order: MatchedOrder; invoice: Invoice; basket?: Basket }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
     method: "POST",
@@ -4811,6 +4832,7 @@ export async function checkoutCart(
       ...(approval ? { approval } : {}),
       ...(expectedMemberPerkMinor === undefined ? {} : { expectedMemberPerkMinor }),
       ...(expectedMembershipId === undefined ? {} : { expectedMembershipId }),
+      ...approved,
     }),
   });
 }
@@ -4890,11 +4912,10 @@ export type VoucherStatus = "available" | "used" | "expired" | "void" | (string 
  * else's. `redeemable` is false while it is held for an order (`reservation`)
  * or its offer is paused — it still sits under Available.
  */
-export type Voucher = {
+type VoucherBase = {
   id: string;
   campaignId: string;
   name: string | null;
-  valueMinor: number;
   status: VoucherStatus;
   issuedAt: string;
   expiresAt: string;
@@ -4920,6 +4941,10 @@ export type Voucher = {
   /** When GRIDGO raised a Friend Pass to the Founding amount; null otherwise. */
   upgradedAt?: string | null;
 };
+
+export type FixedVoucher = VoucherBase & { kind?: never; valueMinor: number };
+/** A delivery reward has no face value. Only the cart quote supplies its savings. */
+export type Voucher = FixedVoucher | (VoucherBase & { kind: "delivery_reward"; valueMinor?: never });
 
 /** The voucher as an order or invoice snapshotted it. */
 export type VoucherLine = {
@@ -4958,8 +4983,8 @@ export function chooseCartPerk(cartId: string, membershipId: string | null): Pro
 export type CartVoucherResult = { cart: Cart; serverTime: string };
 
 /** `GET /me/carts/:id/voucher` — the quote with GRIDGO's automatic pick. Holds nothing. */
-export async function getCartVoucher(cartId: string): Promise<CartVoucherResult> {
-  return request(`/me/carts/${encodeURIComponent(cartId)}/voucher`);
+export async function getCartVoucher(cartId: string, options?: Pick<RequestOptions, "fresh">): Promise<CartVoucherResult> {
+  return request(`/me/carts/${encodeURIComponent(cartId)}/voucher`, {}, options);
 }
 
 /** `POST /me/carts/:id/voucher` — applies a wallet voucher or a code, and holds it for 30 minutes. */
@@ -5024,14 +5049,14 @@ export type Promotions = {
     amountMinor: number;
     slotsLeft: number;
     endsAt: string;
-    voucher: Voucher | null;
+    voucher: FixedVoucher | null;
   };
   friendPass: {
     canInvite: boolean;
     invite: PromotionInvite | null;
     invites?: PromotionInvite[];
     offer: PromotionOffer | null;
-    voucher: Voucher | null;
+    voucher: FixedVoucher | null;
   };
 };
 
@@ -5104,7 +5129,7 @@ export type OrderSurvey = {
   answers: SurveyAnswers | null;
   needsFollowUp: boolean;
   rewardStatus: "issued" | "cooldown" | (string & {}) | null;
-  reward: Voucher | null;
+  reward: FixedVoucher | null;
   /** A preview, not a reservation: another order's survey can use it first. */
   rewardEligible: boolean;
   nextRewardAt: string | null;
@@ -6652,6 +6677,15 @@ export async function getSupportChatThread(
   );
 }
 
+/** Message pages are oldest first. The thread response contains only the first 100. */
+export function getMoreSupportMessages(threadId: string, after: string): Promise<{
+  messages: SupportChatMessage[];
+}> {
+  return request(
+    `/support-chat/threads/${encodeURIComponent(threadId)}/messages?after=${encodeURIComponent(after)}&limit=100`,
+  );
+}
+
 export async function openSupportChatThread(): Promise<{ thread: SupportChatThread }> {
   return request("/support-chat/me/threads", {
     method: "POST",
@@ -7400,6 +7434,8 @@ export type ExpressPrinterFacts = {
   knock?: ExpressCardKnock | null;
   /** The shop's week on a knockable closed card (S7); null for a home printer. */
   weeklyHours?: ExpressWeeklyHours[] | null;
+  /** Attached when this shop card came from `POST /scan-copy/shops` (paper-original pricing). */
+  scanCopy?: ScanCopyShopMeta | null;
 };
 
 export type ExpressKnockStatus = "waiting" | "accepted" | "declined" | "expired" | "withdrawn" | (string & {});
@@ -8308,6 +8344,7 @@ export async function checkoutExpress(
     expectedMemberPerkMinor?: number;
     /** Kept for the basket until GRIDGO answers for sure (`lib/checkoutReconcile.ts`). */
     idempotencyKey?: string;
+    approved?: ApprovedAmounts;
   },
 ): Promise<{ order: MatchedOrder & { orderType?: string; expressOrder?: ExpressOrder | null }; invoice: Invoice }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
@@ -8324,8 +8361,10 @@ function expressCheckoutBody(input: {
   payment: { reference: string; proofFileId: string } | { method: "cash" } | null;
   artworkRights: ArtworkRightsBody | null;
   expectedMemberPerkMinor?: number;
+  approved?: ApprovedAmounts;
 }) {
   return {
+    ...input.approved,
     looksRight: true,
     expressConfirmation: input.confirmation,
     ...(input.payment ? { payment: { method: "qr_manual", ...input.payment } } : {}),
@@ -8593,6 +8632,7 @@ export async function checkoutExpressGroup(
     artworkRights: ArtworkRightsBody | null;
     expectedMemberPerkMinor?: number;
     idempotencyKey?: string;
+    approved?: ApprovedAmounts;
   },
 ): Promise<{ group: ExpressGroup; orderId: string }> {
   return request(groupPath(id, "/checkout"), {
@@ -8632,4 +8672,242 @@ export async function reviewExpressGroup(
     body: JSON.stringify(body),
   });
   return result.review;
+}
+
+// ---------------------------------------------------------------------------
+// Scan and copy (paper-original drop-off orders) — docs/SCAN_AND_COPY_API.md
+// ---------------------------------------------------------------------------
+
+export type ScanCopyOriginalSize = "a4" | "a3" | "a1" | "20x30" | "24x36" | "other";
+
+export type ScanCopyStep = {
+  key: "paid" | "dropoff" | "scanning" | "ready" | "returned" | (string & {});
+  label: string;
+  state: "done" | "current" | "upcoming" | (string & {});
+};
+
+export type ScanCopyCorrection = {
+  id: string;
+  status: "pending_client" | "awaiting_topup" | "applied" | "declined" | (string & {});
+  reason?: string | null;
+  fromSize: ScanCopyOriginalSize | (string & {});
+  fromSizeLabel: string;
+  fromSheets: number;
+  toSize: ScanCopyOriginalSize | (string & {});
+  toSizeLabel: string;
+  toSheets: number;
+  oldTotalMinor: number;
+  newTotalMinor: number;
+  differenceMinor: number;
+  direction: "increase" | "decrease" | "none" | (string & {});
+  changeRequestId?: string | null;
+  refundRequestId?: string | null;
+  refundStatus?: string | null;
+  proposedAt?: string | null;
+  answeredAt?: string | null;
+  appliedAt?: string | null;
+};
+
+export type ScanCopyShopSummary = {
+  supplierId: string;
+  name: string;
+  address: string;
+  location: OrderPoint | null;
+  hoursLabel: string | null;
+  openUntil: string | null;
+};
+
+export type ScanCopyOrder = {
+  isPaperOriginal: true;
+  badge: "DROP-OFF" | (string & {});
+  ticketLabel?: string;
+  status:
+    | "awaiting_payment"
+    | "awaiting_dropoff"
+    | "correction_pending"
+    | "scanning_and_printing"
+    | "ready"
+    | "completed"
+    | "cancelled"
+    | (string & {});
+  originalSize: ScanCopyOriginalSize | (string & {});
+  originalSizeLabel: string;
+  customWidthMm?: number | null;
+  sheets: number;
+  copies: number;
+  totalPrints: number;
+  printPaper: string;
+  colour: "bw" | "colour" | (string & {});
+  sides: "one" | "two" | (string & {});
+  planType?: string | null;
+  timingMode: "asap" | "scheduled" | (string & {});
+  scheduledDate?: string | null;
+  walletProvider?: string | null;
+  paidAt?: string | null;
+  dropOffDeadlineAt?: string | null;
+  originalVerifiedAt?: string | null;
+  originalReceivedAt?: string | null;
+  readyAt?: string | null;
+  readyBy?: string | null;
+  originalReturned: boolean;
+  originalReturnedAt?: string | null;
+  originalReturnMethod?: string | null;
+  returnInSamePackage?: boolean;
+  scanDeletedAt?: string | null;
+  pricing?: {
+    sheets: number;
+    copies: number;
+    totalPrints: number;
+    clientTotalMinor: number;
+    deliveryFeeMinor: number;
+  };
+  pendingCorrection?: ScanCopyCorrection | null;
+  corrections?: ScanCopyCorrection[];
+  steps?: ScanCopyStep[];
+  shop?: ScanCopyShopSummary | null;
+  dropOffCode?: string | null;
+  noDropOff?: {
+    deadlineAt?: string | null;
+    reminder1SentAt?: string | null;
+    reminder2SentAt?: string | null;
+    autoCancelledAt?: string | null;
+    refundRequestId?: string | null;
+  } | null;
+  unclaimed?: {
+    readyAt?: string | null;
+    keepUntilAt?: string | null;
+    reminder7SentAt?: string | null;
+    reminder21SentAt?: string | null;
+    retentionEndedNotifiedAt?: string | null;
+  } | null;
+};
+
+export type ScanCopyShopMeta = {
+  supplierServiceId: string;
+  catalogItemId: string;
+  maxScanWidthMm: number;
+  hoursLabel: string | null;
+  openUntil: string | null;
+  readyNote: string;
+  sheets: number;
+  copies: number;
+  totalPrints: number;
+  clientItemSubtotalMinor: number;
+  deliveryFeeMinor: number;
+  totalMinor: number;
+};
+
+export type ScanCopyShop = {
+  supplierId: string;
+  supplierServiceId: string;
+  catalogItemId: string;
+  verified: boolean;
+  verificationLevel: "verified" | "starter" | (string & {});
+  printerType: "shop" | (string & {});
+  name: string;
+  address: string;
+  location: OrderPoint | null;
+  hoursLabel: string | null;
+  openUntil: string | null;
+  distanceMeters: number;
+  distanceZone: { key: string; label: string } | null;
+  zone: { code: "A" | "B" | "C" | null; key: string; label: string } | null;
+  deliveryFeeMinor: number | null;
+  walkingTimeMinutes: number | null;
+  maxScanWidthMm: number;
+  isOpenNow: boolean;
+  selectable: boolean;
+  rating: { average: number; count: number } | null;
+  jobsAhead: number;
+  readyNote: string;
+  quote: {
+    status: string;
+    sheets: number;
+    copies: number;
+    totalPrints: number;
+    clientItemSubtotalMinor: number;
+    deliveryFeeMinor: number;
+    totalMinor: number;
+  };
+  price: {
+    printingMinor: number;
+    deliveryFeeMinor: number;
+    totalMinor: number;
+  };
+};
+
+export type ScanCopyShopsBody = {
+  originalSize: ScanCopyOriginalSize;
+  customWidthMm?: number | null;
+  sheets: number;
+  copies: number;
+  printPaper: string;
+  colour: "bw" | "colour";
+  sides: "one" | "two";
+  planType?: string | null;
+  fulfillmentMode: "pickup" | "delivery";
+  location: { lat: number; lng: number; label?: string };
+  dropoff?: { lat: number; lng: number; label: string } | null;
+  scheduledDate?: string | null;
+  timingMode: "asap" | "scheduled";
+  sort?: "nearest" | "cheapest" | "top_rated";
+};
+
+export type ScanCopyShopsRead = {
+  shops: ScanCopyShop[];
+  timingMode: "asap" | "scheduled";
+  scheduledDate: string | null;
+  originalSize: ScanCopyOriginalSize;
+  originalSizeLabel: string;
+  sheets: number;
+  copies: number;
+};
+
+export type CreateScanCopyOrderBody = ScanCopyShopsBody & {
+  supplierId: string;
+  expectedTotalMinor?: number;
+  note?: string;
+  payment?: {
+    method: "qr_manual";
+    reference: string;
+    proofFileId: string;
+    walletProvider?: string;
+  } | null;
+  artworkRights?: ArtworkRightsBody | null;
+};
+
+export async function readScanCopyShops(
+  body: ScanCopyShopsBody,
+  signal?: AbortSignal,
+): Promise<ScanCopyShopsRead> {
+  return request<ScanCopyShopsRead>("/scan-copy/shops", {
+    method: "POST",
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+export async function createScanCopyOrder(
+  body: CreateScanCopyOrderBody,
+  idempotencyKey?: string,
+): Promise<{ order: Order }> {
+  return request<{ order: Order }>("/scan-copy/orders", {
+    method: "POST",
+    ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
+    body: JSON.stringify(body),
+  });
+}
+
+export async function respondScanCopyCorrection(
+  orderId: string,
+  body: {
+    correctionId: string;
+    expectedVersion?: number;
+    decision: "approve" | "decline";
+  },
+): Promise<{ order: Order }> {
+  return request<{ order: Order }>(`/orders/${encodeURIComponent(orderId)}/scan-copy/correction/respond`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }

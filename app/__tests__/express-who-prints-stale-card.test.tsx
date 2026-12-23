@@ -41,17 +41,17 @@ it("closes an open printer card when the place changes, and never goes on to Pay
   await renderScreen(<Route />);
   await act(async () => reads[0].resolve(printersRead([PRICED])));
   await openCard("shop_1");
-  expect(await screen.findByText("Send order")).toBeTruthy();
+  expect(await screen.findByText("Review order")).toBeTruthy();
 
   await act(async () => useExpress.getState().setPlace(OFFICE));
   expect(await screen.findByText("Looking for printers near you…")).toBeTruthy();
-  expect(screen.queryByText("Send order")).toBeNull();
+  expect(screen.queryByText("Review order")).toBeNull();
   expect(useExpress.getState()).toMatchObject({ step: "printer", supplierId: null });
 
   // The new place's answer lists the same shop: its card stays closed until it is tapped again.
   await act(async () => reads[1].resolve(printersRead([PRICED])));
-  expect(await screen.findByText("1 printer near you · prices are your total")).toBeTruthy();
-  expect(screen.queryByText("Send order")).toBeNull();
+  expect(await screen.findByText("1 printer available")).toBeTruthy();
+  expect(screen.queryByText("Review order")).toBeNull();
 });
 
 it("closes an open Ask price card when the place changes", async () => {

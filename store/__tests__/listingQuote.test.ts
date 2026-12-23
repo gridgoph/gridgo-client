@@ -96,3 +96,33 @@ it("treats a listing taken down as no price, not as an old API", async () => {
   await settle();
   expect(useListingQuote.getState().status).toBe("none");
 });
+
+it.each(["priced", "refused"] as const)("ignores an older %s response after returning to the same choices", async (answer) => {
+  let finish!: () => void;
+  catalogQuote.mockReturnValueOnce(new Promise((resolve, reject) => {
+    finish = () => answer === "priced" ? resolve(quote(1100)) : reject(new api.ApiError(404, { error: "not_found" }));
+  }));
+  catalogQuote.mockResolvedValueOnce(quote(2200));
+  const { request } = useListingQuote.getState();
+  request("q1", input(1));
+  await settle();
+  request("q2", input(2));
+  request("q1", input(1));
+  await settle();
+  finish();
+  await jest.advanceTimersByTimeAsync(0);
+  expect(useListingQuote.getState()).toMatchObject({ key: "q1", status: "priced", quote: quote(2200) });
+});
+
+it("discards a quote from the previous visit to the same product", async () => {
+  let complete!: (result: api.CatalogQuote) => void;
+  catalogQuote.mockReturnValueOnce(new Promise((resolve) => { complete = resolve; }));
+  const { request, reset } = useListingQuote.getState();
+  request("q1", input(1));
+  await settle();
+  reset();
+  request("q1", input(1));
+  complete(quote(5500));
+  await jest.advanceTimersByTimeAsync(0);
+  expect(useListingQuote.getState()).toMatchObject({ key: "q1", status: "pending", quote: null });
+});

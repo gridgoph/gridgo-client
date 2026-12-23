@@ -182,15 +182,14 @@ beforeEach(() => {
 describe("removing an item from the order", () => {
   it("asks before it removes anything", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
-    // The swipe uncovers this control; a screen reader reaches the same one
-    // through the row's Remove action. Neither removes anything on its own.
-    fireEvent.press(screen.getByLabelText("Remove Flyers"));
+    await fireEvent.press(screen.getByLabelText("Delete Flyers"));
 
     expect(await screen.findByText("Remove Flyers?")).toBeTruthy();
     expect(screen.getByText("Keep it")).toBeTruthy();
-    expect(screen.getByText("Swipe left to delete")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Keep it"));
+    expect(screen.queryByText("Remove Flyers?")).toBeNull();
     expect(api.removeCartLine).not.toHaveBeenCalled();
   });
 });
@@ -199,7 +198,7 @@ describe("confirming the removal", () => {
   it("takes the line out only once the question is answered", async () => {
     api.removeCartLine.mockResolvedValue(cart({ lines: [] }));
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     fireEvent.press(screen.getByLabelText("Remove Flyers"));
     await screen.findByText("Remove Flyers?");

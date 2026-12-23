@@ -149,6 +149,9 @@ describe("notifications store", () => {
     await useNotifications.getState().markManyRead(["ntf_1", "ntf_0"]);
 
     expect(useNotifications.getState().readIds).toEqual(["ntf_1"]);
+    expect(useNotifications.getState().readFailedIds).toEqual(["ntf_0"]);
+    useNotifications.getState().setOwner("another_account");
+    expect(useNotifications.getState().readFailedIds).toEqual([]);
   });
 
   it("counts unread cards, not rows, so the badge matches the screen", () => {

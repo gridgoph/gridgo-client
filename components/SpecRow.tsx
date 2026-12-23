@@ -1,4 +1,7 @@
+import { createContext, useContext } from "react";
 import { Text, View } from "react-native";
+
+export const OrderRecordContext = createContext(false);
 
 type Props = {
   label: string;
@@ -16,6 +19,14 @@ type Props = {
  * facts of a job — size, material, quantity, deadline.
  */
 export function SpecRow({ label, value, whole = false }: Props) {
+  if (useContext(OrderRecordContext)) {
+    return (
+      <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2">
+        <Text className="shrink text-body text-text-secondary">{label}</Text>
+        <Text className="ml-auto max-w-full text-right text-body font-medium text-text-primary">{value}</Text>
+      </View>
+    );
+  }
   if (whole) {
     return (
       <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 border-b border-outline-subtle py-3">

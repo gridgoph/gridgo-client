@@ -10,6 +10,8 @@ describe("MatchPrepNote", () => {
       "Before we match: your date, delivery and priorities prepare the match. Now: priorities.",
     );
     expect(note.props.accessible).toBe(true);
-    expect(screen.getByText("BEFORE WE MATCH: DATE · DELIVERY · PRIORITIES")).toBeTruthy();
+    expect(screen.getByText("Date")).toBeTruthy();
+    expect(screen.getByText("Delivery")).toBeTruthy();
+    expect(screen.getByText("Priorities").props.className).toContain("font-bold");
   });
 });

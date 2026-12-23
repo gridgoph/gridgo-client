@@ -8,7 +8,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import type { Order } from "@/lib/api";
 import { cleanLabel, lineAttachments } from "@/lib/artworkAttachments";
 import { itemNote } from "@/lib/orderChanges";
-import { orderProductionItems, productionSpecRows } from "@/lib/productionSpecs";
+import { orderProductionItems, printForFile, productionSpecRows } from "@/lib/productionSpecs";
 import { formatTimelineStamp } from "@/lib/relativeTime";
 
 type Props = {
@@ -29,13 +29,24 @@ export function ProductionSpecifications({ order, taxonomy = EMPTY_TAXONOMY, bar
   // Bare, a single item's name is the job's title already heading the screen.
   const named = !bare || items.length > 1;
   const readAt = order.specialInstructionsAcknowledgement?.at ?? null;
-  return <View className="gap-3">{items.map((item) => {
+  return <View className="gap-3">{items.map((item, index) => {
     const { note, agreed } = itemNote(item);
+    const print = item.agreedColourCorrection ? undefined : printForFile(order.expressOrder?.printSettings, item.artworkFileId);
+    const rows = productionSpecRows(item, (value) => taxonomyLabel(taxonomy, value), print);
     return (
       <View key={item.id} className="gap-2">
-        {named ? <Text className={bare ? "pt-3 text-body font-medium text-text-primary" : "text-body font-medium text-text-primary"}>{item.itemName}</Text> : null}
+        {named ? (
+          <View className={bare && index ? "flex-row items-center gap-2 border-t border-outline-subtle pt-4" : "flex-row items-center gap-2 pt-2"}>
+            {items.length > 1 ? (
+              <View className="min-h-6 min-w-6 items-center justify-center rounded-pill bg-surface-variant px-1">
+                <Text className="text-caption font-bold text-text-primary">{index + 1}</Text>
+              </View>
+            ) : null}
+            <Text accessibilityRole="header" className="flex-1 text-button text-text-primary">{item.itemName}</Text>
+          </View>
+        ) : null}
         <View className={bare ? undefined : "gg-card-flush px-4"}>
-          {productionSpecRows(item, (value) => taxonomyLabel(taxonomy, value)).map((row, index) => <SpecRow key={`${row.label}:${index}`} label={row.label} value={row.value} />)}
+          {rows.map((row, i) => <SpecRow key={`${row.label}:${i}`} label={row.label} value={row.value} />)}
           <ColourEvidence item={item} />
           {note ? <NoteRow label="Special instructions" text={note} readAt={readAt} /> : null}
           {agreed ? <NoteRow label="Agreed change" text={agreed} /> : null}

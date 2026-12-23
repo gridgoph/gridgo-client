@@ -17,7 +17,7 @@
  * Attribution is a licence condition — always visible.
  */
 
-import { cartoDarkTileUrl } from "@/lib/cartoTiles";
+import { cartoApiKey, cartoDarkTileUrl } from "@/lib/cartoTiles";
 import { FAN_ZOOM, type PinGroups } from "@/lib/pinGroups";
 import type { PrinterPin } from "@/lib/printerMap";
 import type { GeoPoint, LonLat } from "@/lib/tracking";
@@ -149,6 +149,9 @@ export function externalPinScript(point: GeoPoint, accuracyMeters?: number | nul
  * Leaflet is loaded from unpkg (the same connectivity bar as the OSM tiles).
  */
 export function buildMapHtml(model: MapModel): string {
+  // Without a configured key CARTO serves a watermarked image with HTTP 200.
+  // Keep the normal street map usable and tint only the tiles, never the pins.
+  const darkTiles = cartoApiKey() ? cartoDarkTileUrl() : null;
   const payload = JSON.stringify(model);
   // Escape for embedding inside a <script> as a JSON assignment.
   const safe = payload.replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
@@ -178,9 +181,10 @@ export function buildMapHtml(model: MapModel): string {
     crossorigin="anonymous"
   ></script>
   <style>
-    html, body, #map { margin: 0; padding: 0; height: 100%; width: 100%; background: #f0f0f0; }
+    html, body, #map { margin: 0; padding: 0; height: 100%; width: 100%; background: ${model.theme === "dark" ? "#1e1e1e" : "#f0f0f0"}; }
     /* A long press drops a pin; it must not select text or open a callout. */
     body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+    ${darkTiles ? "" : ".dark-attr .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(1.25) saturate(.7); }"}
     body.dark-attr, body.dark-attr #map { background: #1e1e1e; }
     .leaflet-control-attribution {
       font-size: 10px !important;
@@ -447,6 +451,7 @@ export function buildMapHtml(model: MapModel): string {
     var accuracyLayer = null;
     var reachLayer = null;
     var printerFrameKey = null;
+    var printerFramePad = 0;
     var markers = [];
     // Printer chips by key ('p:<id>', 'g:<ids>', 'f:<id>'): a redraw (a new
     // zoom, a new answer, a tap) touches only the chips that changed.
@@ -614,6 +619,20 @@ export function buildMapHtml(model: MapModel): string {
       map.__ggPicked = true;
       applyModel(MODEL);
       notify({ type: 'pin', lat: lat, lng: lng });
+      // Only after release. Keep the zoom level and the exact coordinates,
+      // moving just enough to clear the locate button and map attribution.
+      if (map.panBy && map.latLngToContainerPoint && map.getSize) {
+        var size = map.getSize();
+        var pt = map.latLngToContainerPoint([lat, lng]);
+        var attr = document.querySelector('.leaflet-control-attribution');
+        var attrH = attr && attr.offsetHeight || 0;
+        var zoom = document.querySelector('.leaflet-control-zoom');
+        var zoomRect = zoom && zoom.getBoundingClientRect ? zoom.getBoundingClientRect() : null;
+        var bottom = zoomRect && pt.x + 17 >= zoomRect.left ? Math.max(attrH, size.y - zoomRect.top) : attrH;
+        // 34 x 48 marker with tip at (17,45). The native locate button occupies the first 56px.
+        var offset = computeSelectedPan(pt.x, pt.y - 21, 34, 48, size.x, size.y, 56, 0, bottom, null);
+        if (offset[0] || offset[1]) map.panBy(offset, { animate: false });
+      }
     }
 
     // A finger held still on the map (not on a chip) for LONG_PRESS_MS drops
@@ -1078,8 +1097,9 @@ export function buildMapHtml(model: MapModel): string {
       var zoomControl = document.querySelector('.leaflet-control-zoom');
       if (zoomControl) zoomControl.style.display = m.hideZoom ? 'none' : '';
 
-      var url = isDark ? ${JSON.stringify(cartoDarkTileUrl())} : ${JSON.stringify(LIGHT_TILES)};
-      var attr = isDark
+      var carto = isDark && ${JSON.stringify(darkTiles)};
+      var url = carto || ${JSON.stringify(LIGHT_TILES)};
+      var attr = carto
         ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
         : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
       // Rebuild tiles only when the URL actually changes (a theme flip). A
@@ -1194,11 +1214,17 @@ export function buildMapHtml(model: MapModel): string {
         var single = m.frameSinglePrinter && !m.dropoff && bounds.length === 1;
         var key = JSON.stringify([m.dropoff && [m.dropoff.lat, m.dropoff.lng], m.frame || [], m.recenterKey || 0,
           single ? [bounds[0], m.padBottom] : null]);
-        if (key === printerFrameKey || userMoved) {
+        // The sheet is measured after the first draw, and grows when its list
+        // loads: frame again, or the nearest shop stays behind it. Never while
+        // a shop is picked, and never for a sheet that shrinks back.
+        var picked = (m.printers || []).some(function (p) { return p.selected; });
+        var covered = bounds.length >= 2 && !picked && (m.padBottom || 0) > printerFramePad;
+        if ((key === printerFrameKey && !covered) || userMoved) {
           ensureSelectedVisible(m);
           return;
         }
         printerFrameKey = key;
+        printerFramePad = m.padBottom || 0;
         if (bounds.length >= 2) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 16 }));
         else if (single) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 14, animate: false }));
         else if (bounds.length === 1) map.setView(bounds[0], 14, { animate: !m.reduceMotion });

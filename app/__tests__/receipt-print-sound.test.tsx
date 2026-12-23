@@ -11,7 +11,7 @@ import { useNotificationNudge } from "@/store/notificationNudge";
 /**
  * The receipt's print moment and its sound (#229), on every route that issues
  * it: checkout, and the receipt-ready notice (inbox row or push). Order detail
- * opens the still reference copy, which never plays anything.
+ * opens a silent animated reference copy.
  *
  * Layout never fires under Jest, so each test lays the slip out by hand — that
  * is the cue the print waits on, with the screen's push already finished.
@@ -226,7 +226,8 @@ describe("the receipt's print sound", () => {
     await render(wrap(<OrderReceiptScreen />));
     await screen.findByText("Order receipt");
 
-    expect(screen.queryByTestId("receipt-slip-feed")).toBeNull();
+    expect(screen.getByTestId("receipt-slip-feed")).toBeTruthy();
+    await laySlipOut();
     expect(mockPlay).not.toHaveBeenCalled();
   });
 });

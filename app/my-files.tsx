@@ -1,17 +1,20 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { CircleAlert } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { MyFilesUsage } from "@/components/MyFilesUsage";
+import { OrderDisclosure } from "@/components/OrderDisclosure";
+import { PrintSticker } from "@/components/PrintSticker";
 import { SavedFileRow } from "@/components/SavedFileRow";
 import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock, SkeletonLine } from "@/components/Skeleton";
 import { useThemeColors } from "@/hooks/useTheme";
+import { attachmentFileIds, lineAttachments } from "@/lib/artworkAttachments";
 import { ARTWORK_RETENTION_NOTE } from "@/lib/artworkDeletion";
 import { DELETE_SAVED_CONFIRM, reuseRefusal } from "@/lib/myFiles";
 import { useArtworkAttachments } from "@/store/artworkAttachments";
@@ -37,6 +40,7 @@ export default function MyFilesScreen() {
   const { lineId, for: target } = useLocalSearchParams<{ lineId?: string; for?: string }>();
   // Opened from Express Files: the chosen file joins that order (gridgo-client#442).
   const forExpress = target === "express";
+  const [retentionOpen, setRetentionOpen] = useState(false);
   const [expressError, setExpressError] = useState<string | null>(null);
   const files = useMyFiles((state) => state.files);
   const usage = useMyFiles((state) => state.usage);
@@ -53,12 +57,20 @@ export default function MyFilesScreen() {
   // Choosing for one basket item: its listing says which files it takes.
   const line = useCart((state) => (lineId ? state.cart?.lines.find((entry) => entry.id === lineId) ?? null : null));
   const choosing = Boolean(lineId) || forExpress;
-  const adding = useArtworkAttachments((state) => (lineId ? state.saving[lineId] === true : false));
+  const expressFiles = useExpress((state) => forExpress ? state.files : null);
+  const attachedIds = new Set(expressFiles?.map((file) => file.fileId) ?? attachmentFileIds(lineAttachments(line)));
+  const addLabel = forExpress ? "Add to Express" : choosing ? "Add to this item" : "Use on a new order";
+  const selecting = useRef(false);
+  const focused = useRef(false);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const savingLine = useArtworkAttachments((state) => (lineId ? state.saving[lineId] === true : false));
   const addError = useArtworkAttachments((state) => (lineId ? state.saveError[lineId] ?? null : null));
 
   useFocusEffect(
     useCallback(() => {
+      focused.current = true;
       void load();
+      return () => { focused.current = false; };
     }, [load]),
   );
 
@@ -66,31 +78,40 @@ export default function MyFilesScreen() {
   const problem = forExpress ? expressError : choosing ? addError : deleteError;
 
   const chooseFile = async (fileId: string, name: string, contentType: string) => {
-    if (forExpress) {
-      const refusal = await useExpress.getState().addSavedFile(fileId);
-      setExpressError(refusal);
-      if (!refusal) router.back();
+    if (!forExpress && !lineId) {
+      useMyFiles.getState().hold({ fileId, name, contentType });
+      router.push("/request/category");
       return;
     }
-    if (lineId) {
-      if (adding) return;
-      const result = await useArtworkAttachments.getState().attachSaved(lineId, fileId);
-      if (result.ok) router.back();
-      return;
+    // A line can only be changed once at a time. Only the tapped file is busy.
+    if (selecting.current || savingLine || attachedIds.has(fileId)) return;
+    selecting.current = true;
+    setPendingId(fileId);
+    try {
+      if (forExpress) {
+        setExpressError(null);
+        const refusal = await useExpress.getState().addSavedFile(fileId);
+        setExpressError(refusal);
+        if (!refusal && focused.current) router.back();
+      } else if (lineId) {
+        const result = await useArtworkAttachments.getState().attachSaved(lineId, fileId);
+        if (result.ok && focused.current) router.back();
+      }
+    } finally {
+      selecting.current = false;
+      setPendingId(null);
     }
-    useMyFiles.getState().hold({ fileId, name, contentType });
-    router.push("/request/category");
   };
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen">
-        <View className="gg-page gap-6 pb-16 pt-4">
-          {choosing ? (
+      <ScrollView overScrollMode="never" className="gg-screen">
+        <View className="gg-page gap-4 pb-10 pt-3">
+          {choosing && files?.length ? (
             <Text className="text-body text-text-secondary">
               {forExpress
-                ? "Choose a file you saved. Nothing is uploaded again."
-                : `Choose a file you saved. It goes onto ${line?.listing?.name ?? "this item"} as it is — nothing is uploaded again.`}
+                ? "Choose a saved file for Express."
+                : `Choose a saved file for ${line?.listing?.name ?? "this item"}.`}
             </Text>
           ) : null}
 
@@ -136,25 +157,14 @@ export default function MyFilesScreen() {
                     onOpen={() => void useMyFiles.getState().open(file.fileId)}
                     opening={opening[file.fileId] === true}
                     openError={openError[file.fileId] ?? null}
-                    use={
-                      forExpress
-                        ? {
-                            label: "Add to Express",
-                            onPress: () => void chooseFile(file.fileId, file.originalFilename, file.detectedContentType),
-                            refusal: reuseRefusal(file, null),
-                          }
-                        : choosing
-                        ? {
-                            label: adding ? "Adding…" : "Add to this item",
-                            onPress: () => void chooseFile(file.fileId, file.originalFilename, file.detectedContentType),
-                            refusal: reuseRefusal(file, line?.listing ?? null),
-                          }
-                        : {
-                            label: "Use on a new order",
-                            onPress: () => void chooseFile(file.fileId, file.originalFilename, file.detectedContentType),
-                            refusal: reuseRefusal(file, null),
-                          }
-                    }
+                    use={{
+                      label: addLabel,
+                      attached: attachedIds.has(file.fileId),
+                      busy: pendingId === file.fileId,
+                      disabled: pendingId !== null || savingLine,
+                      onPress: () => void chooseFile(file.fileId, file.originalFilename, file.detectedContentType),
+                      refusal: reuseRefusal(file, forExpress ? null : line?.listing ?? null),
+                    }}
                   />
                 ))}
               </View>
@@ -170,16 +180,31 @@ export default function MyFilesScreen() {
           ) : (
             <EmptyState
               title="Nothing saved yet"
-              body="On the Artwork step, tick “Save to My files” under a file to keep it here for your next order."
+              illustration={<PrintSticker name="folder" size={60} />}
+              body={forExpress
+                ? "Upload a file from your phone to continue with Express."
+                : "On the Artwork step, choose “Save to My files” to reuse a file here."}
               {...(choosing
-                ? { actionLabel: "Back to your artwork", onAction: () => router.back() }
+                ? { actionLabel: forExpress ? "Back to Express" : "Back to your artwork", onAction: () => router.back() }
                 : { actionLabel: "Start a print job", onAction: () => router.push("/request/category") })}
             />
           )}
 
-          <View className="gap-1">
-            <Text className="text-body font-medium text-text-primary">How long GRIDGO keeps files</Text>
-            <Text className="text-caption text-text-secondary">{ARTWORK_RETENTION_NOTE}</Text>
+          <View className="gap-2">
+            {choosing ? (
+              <OrderDisclosure
+                icon="shield"
+                title="How long GRIDGO keeps files"
+                summary="Saved files stay until you delete them or close your account."
+                open={retentionOpen}
+                onToggle={() => setRetentionOpen((open) => !open)}
+              />
+            ) : (
+              <Text className="text-body font-medium text-text-primary">How long GRIDGO keeps files</Text>
+            )}
+            {!choosing || retentionOpen ? (
+              <Text className="text-caption text-text-secondary">{ARTWORK_RETENTION_NOTE}</Text>
+            ) : null}
           </View>
         </View>
       </ScrollView>

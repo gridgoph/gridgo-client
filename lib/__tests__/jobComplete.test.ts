@@ -81,14 +81,11 @@ describe("issueOutcome", () => {
 });
 
 describe("summarizeJobComplete", () => {
-  it("says the job went through with nothing reported, and that nothing more is needed", () => {
+  it("says the order arrived, the check window closed and the payment settled once", () => {
     const view = summarizeJobComplete(order, []);
 
     expect(view.headline).toBe("Job complete");
-    expect(view.body).toMatch(/delivered/);
-    expect(view.body).toMatch(/nothing reported/);
-    expect(view.body).toMatch(/settled in full/);
-    expect(view.body).toMatch(/nothing more is needed from you/);
+    expect(view.body).toBe("Your order was delivered and the check window closed with nothing reported. Your payment is settled in full.");
     expect(view.facts).toEqual([
       { label: "Delivered", value: expect.stringMatching(/Aug/) },
       { label: "Check window", value: "Closed, nothing reported" },

@@ -48,8 +48,8 @@ export function ChatPhoto({
     <Image
       source={{ uri }}
       accessibilityLabel={attachment.originalFilename || "Chat photo"}
-      style={fill ? { width: "100%", aspectRatio: 1, borderRadius: 12 } : { width: 220, height: 220, borderRadius: 12 }}
-      resizeMode="cover"
+      style={fill ? { width: "100%", aspectRatio: 1, borderRadius: 12 } : { width: 220, maxWidth: "100%", aspectRatio: 1, borderRadius: 12 }}
+      resizeMode="contain"
     />
   );
 }

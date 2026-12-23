@@ -8,6 +8,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "icons": "node scripts/icons/build.cjs",
+    "icons:check": "node scripts/icons/build.cjs --check",
     "test": "jest",
     "test:watch": "jest --watchAll"
   },

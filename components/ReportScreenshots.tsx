@@ -1,6 +1,7 @@
-import { ImagePlus, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import { Image, Pressable, Text, View } from "react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { UploadAsset } from "@/lib/api";
 
@@ -69,7 +70,7 @@ export function ReportScreenshots({ screenshots, max, disabled, onAdd, onRemove 
           {({ pressed }) => (
             <>
               <View className="flex-row items-center gap-2">
-                <ImagePlus size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+                <PrintSticker name="photo" size={25} />
                 <Text className="text-button text-text-primary">Add screenshot</Text>
               </View>
               {pressed ? (

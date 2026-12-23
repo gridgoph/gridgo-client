@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 
 import { IssueWindowCard } from "@/components/IssueWindowCard";
 import type { Order } from "@/lib/api";
+import { resetServerClock } from "@/lib/serverClock";
 import { useSurvey } from "@/store/survey";
 import { renderInSafeArea } from "@/test/checkoutVoucherHarness";
 
@@ -61,7 +62,7 @@ describe("IssueWindowCard", () => {
     useSurvey.setState({ reportIntent: order.id });
     await renderInSafeArea(<IssueWindowCard order={order} onUpdated={jest.fn()} />);
 
-    expect(await screen.findByText("Send this to Operations")).toBeTruthy();
+    expect(await screen.findByText("Review report")).toBeTruthy();
     expect(screen.queryByText("Everything is fine")).toBeNull();
     useSurvey.getState().reset();
   });
@@ -80,6 +81,31 @@ describe("IssueWindowCard", () => {
     expect(screen.getByText("Everything is fine")).toBeTruthy();
     expect(screen.getByText("Report a problem")).toBeTruthy();
     expect(api.confirmDelivery).not.toHaveBeenCalled();
+  });
+
+  it("uses the pickup wording and does not allow a second action until report status is known", async () => {
+    api.listIssues.mockRejectedValueOnce(new Error("Offline"));
+    await render(<IssueWindowCard order={{ ...order, fulfillmentMode: "pickup" }} onUpdated={jest.fn()} />);
+    expect(await screen.findByText("Could not check")).toBeTruthy();
+    expect(screen.getByText(/of pickup/)).toBeTruthy();
+    expect(screen.getByText(/^Collected /)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Everything is fine" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Report a problem" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Report a problem" })).toBeEnabled();
+  });
+
+  it("hides actions after a non-held order expires on the server clock", async () => {
+    resetServerClock(25 * HOUR);
+    try {
+      await render(<IssueWindowCard order={order} onUpdated={jest.fn()} onRefresh={jest.fn()} />);
+      expect(await screen.findByText("Check window ended")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
+      expect(screen.queryByText("Everything is fine")).toBeNull();
+      expect(screen.queryByText("Report a problem")).toBeNull();
+    } finally {
+      resetServerClock(0, false);
+    }
   });
 
   it("tells the client their report was received and when the outcome comes", async () => {

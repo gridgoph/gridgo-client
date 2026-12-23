@@ -106,6 +106,18 @@ describe("SignupScreen", () => {
     expect(screen.queryByText(/^Rider$/)).toBeNull();
   });
 
+  it("wires each Next key without submitting or checking the optional invite", async () => {
+    await renderInSafeArea(<SignupScreen />);
+    for (const name of ["Full name", "Email", "Password"]) {
+      const input = screen.getByLabelText(name);
+      expect(input.props.returnKeyType).toBe("next");
+      expect(input.props.onSubmitEditing).toEqual(expect.any(Function));
+      await fireEvent(input, "submitEditing");
+    }
+    expect(mockSignUp.password).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Confirm password").props.returnKeyType).toBe("go");
+  });
+
   it("resumes an open Clerk code only after a fresh agreement, without another password", async () => {
     markSignupPending(true);
     useSession.setState({ signingOut: true, error: "Previous attempt" });

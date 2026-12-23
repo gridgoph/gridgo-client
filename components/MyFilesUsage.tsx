@@ -1,5 +1,6 @@
 import { Text, View } from "react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import type { SavedFilesUsage } from "@/lib/api";
 import { usageFraction, usageLine, usageNearlyFull, usageRoomLine } from "@/lib/myFiles";
 
@@ -19,13 +20,16 @@ export function MyFilesUsage({ usage }: { usage: SavedFilesUsage }) {
       accessible
       accessibilityLabel={`Storage. ${usageLine(usage)}. ${usageRoomLine(usage)}`}
     >
-      <View className="gap-0.5">
-        <Text className="text-caption text-text-muted">Storage</Text>
-        <Text className="text-h3 text-text-primary">{usageLine(usage)}</Text>
+      <View className="flex-row items-center gap-3">
+        <PrintSticker name="folder" size={40} />
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text className="text-body font-medium text-text-secondary">Storage</Text>
+          <Text className="text-body-lg font-bold text-text-primary">{usageLine(usage)}</Text>
+        </View>
       </View>
       <View className="h-2 w-full overflow-hidden rounded-pill bg-surface-variant" aria-hidden>
         <View
-          className={warn ? "h-full rounded-pill bg-warning" : "h-full rounded-pill bg-accent"}
+          className={warn ? "h-full rounded-pill bg-warning" : "h-full rounded-pill bg-brand"}
           // A sliver stays visible once anything is saved, so "used" never reads as empty.
           style={{ width: `${fraction > 0 ? Math.max(fraction * 100, 2) : 0}%` }}
         />

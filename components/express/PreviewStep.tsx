@@ -1,7 +1,5 @@
 import {
   Check,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   FileStack,
   LayoutTemplate,
@@ -10,11 +8,11 @@ import {
   Palette,
   Plus,
   RectangleVertical,
-  TriangleAlert,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 
+import { fileSizeOf, PreviewFilePager, PreviewWarning } from "@/components/express/PreviewParts";
 import { A3PaperAsk } from "@/components/express/A3PaperAsk";
 import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
 import { FileViewer } from "@/components/express/FileViewer";
@@ -22,11 +20,11 @@ import { PreviewSettings } from "@/components/express/PreviewSettings";
 import { PaperSheet } from "@/components/express/PaperSheet";
 import { PaymentNotice } from "@/components/express/PaymentNotice";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
+import { PageSelectionSheet } from "@/components/express/PageSelectionSheet";
 import { TextField } from "@/components/form/TextField";
 import { useArtworkImage } from "@/hooks/useArtworkImage";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp, type StoredFile } from "@/lib/api";
-import { pageRangeError } from "@/lib/documentPages";
 import {
   canTickLooksRight,
   choicesKey,
@@ -59,101 +57,46 @@ import { pinPesos } from "@/lib/printerMap";
 import { usesShopPrices } from "@/lib/whoPrints";
 import { liveGeneration } from "@/lib/live";
 import { cancelFromPriceReads, expressChoices, fromKey, previewFor, previewsSettled, useExpress, type FromPrice } from "@/store/express";
+import { formatScheduledDay, paperOriginalSyntheticFile } from "@/lib/scanCopy";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 type RowKey = "pages" | "paper" | "printAs" | "layout" | "note";
 
-function fileSizeOf(file: StoredFile) {
-  const { widthMilli, heightMilli } = file.detected ?? {};
-  return widthMilli && heightMilli ? { widthMilli, heightMilli } : null;
-}
-
 function FileCard({ file, print, index, count, summary }: { file: StoredFile; print: ExpressPrint; index: number; count: number; summary: string }) {
-  const colors = useThemeColors();
   const sample = useExpress((state) => state.sample);
   const image = useArtworkImage(sample ? null : file.fileId, file);
-  const files = useExpress((state) => state.files);
-  const show = (offset: number) => {
-    const next = files[(index + offset + count) % count];
-    if (next) useExpress.getState().showFile(next.fileId);
-  };
   return (
-    <View className="gg-card-flush flex-row items-center gap-4 p-3">
-      <PaperSheet
-        paper={print.paper}
-        layout={print.layout}
-        colour={print.colour}
-        sides={print.sides}
-        uri={image.uri}
-        fileSize={fileSizeOf(file)}
-        height={112}
-      />
-      <View className="min-w-0 flex-1 gap-1">
-        <Text className="text-body font-medium text-text-primary" numberOfLines={2}>
-          {file.originalFilename}
-        </Text>
-        <Text className="text-caption text-text-muted" numberOfLines={2}>
-          {summary}
-        </Text>
-        <Pressable
-          onPress={() => void image.openFile()}
-          accessibilityRole="link"
-          accessibilityLabel={`View all pages of ${file.originalFilename}`}
-          className="min-h-11 justify-center self-start"
-        >
-          <Text className="text-body font-medium text-text-primary underline">
-            {image.opening ? "Opening…" : "View all pages"}
+    <View className="gg-card-flush gap-1 p-3">
+      <View className="flex-row items-center gap-4">
+        <PaperSheet
+          paper={print.paper}
+          layout={print.layout}
+          colour={print.colour}
+          sides={print.sides}
+          uri={image.uri}
+          fileSize={fileSizeOf(file)}
+          height={112}
+        />
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-body font-medium text-text-primary" numberOfLines={2} ellipsizeMode="middle">
+            {file.originalFilename}
           </Text>
-        </Pressable>
-        {count > 1 ? (
-          <View className="flex-row items-center gap-1">
-            <Pressable onPress={() => show(-1)} accessibilityRole="button" accessibilityLabel="Previous file" className="gg-touch items-center justify-center">
-              <ChevronLeft size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            </Pressable>
-            <Text className="text-caption text-text-secondary">
-              File {index + 1} of {count}
-            </Text>
-            <Pressable onPress={() => show(1)} accessibilityRole="button" accessibilityLabel="Next file" className="gg-touch items-center justify-center">
-              <ChevronRight size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-function Warnings({ file, print }: { file: StoredFile; print: ExpressPrint }) {
-  const colors = useThemeColors();
-  const warnings = openWarnings(file, print);
-  if (!warnings.length) return null;
-  return (
-    <View className="gap-2">
-      {warnings.map((warning) => (
-        <View key={warning.code} className="flex-row items-center gap-2 rounded-field border border-outline bg-surface py-1 pl-3 pr-1" accessibilityRole="alert">
-          <TriangleAlert size={16} color={colors.warning} strokeWidth={2} aria-hidden />
-          <Text className="min-w-0 flex-1 text-caption text-text-primary" numberOfLines={2}>
-            {warning.message}
+          <Text className="text-caption text-text-secondary">
+            {summary}
           </Text>
-          {warning.fix ? (
-            <Pressable
-              onPress={() => useExpress.getState().changePrint(file.fileId, warning.fix!.change)}
-              accessibilityRole="button"
-              className="min-h-11 justify-center rounded-field bg-accent px-3"
-            >
-              <Text className="text-caption font-bold text-accent-on">{warning.fix.label}</Text>
-            </Pressable>
-          ) : null}
           <Pressable
-            onPress={() => useExpress.getState().acceptWarning(file.fileId, warning.code)}
-            accessibilityRole="button"
-            accessibilityLabel={`Keep it: ${warning.message}`}
-            className="min-h-11 justify-center px-2"
+            onPress={() => void image.openFile()}
+            accessibilityRole="link"
+            accessibilityLabel={`View all pages of ${file.originalFilename}`}
+            className="min-h-11 justify-center self-start"
           >
-            <Text className="text-caption font-medium text-text-secondary">Keep</Text>
+            <Text className="text-body font-medium text-text-primary underline">
+              {image.opening ? "Opening…" : "View all pages"}
+            </Text>
           </Pressable>
         </View>
-      ))}
+      </View>
+      <PreviewFilePager index={index} count={count} />
     </View>
   );
 }
@@ -193,46 +136,6 @@ function LayoutChoices({ file, print }: { file: StoredFile; print: ExpressPrint 
           </Pressable>
         );
       })}
-    </View>
-  );
-}
-
-function PagesChoice({ file, print }: { file: StoredFile; print: ExpressPrint }) {
-  const total = filePageCount(file) ?? 1;
-  const [draft, setDraft] = useState(print.pageRange ?? "");
-  const [ranged, setRanged] = useState(print.pageRange != null);
-  const error = ranged ? pageRangeError(draft, total) : null;
-  return (
-    <View className="gap-2">
-      <ChoiceChips
-        label="Pages"
-        options={[
-          { value: "all", label: `All ${total}` },
-          { value: "range", label: "Choose pages" },
-        ]}
-        value={ranged ? "range" : "all"}
-        onChange={(value) => {
-          setRanged(value === "range");
-          if (value === "all") useExpress.getState().changePrint(file.fileId, { pageRange: null });
-        }}
-      />
-      {ranged ? (
-        <View className="gap-1">
-          <TextField
-            value={draft}
-            onChangeText={(text) => {
-              setDraft(text);
-              const ok = text.trim() && !pageRangeError(text, total);
-              useExpress.getState().changePrint(file.fileId, { pageRange: ok ? text.trim() : null });
-            }}
-            placeholder="e.g. 1-3, 5"
-            accessibilityLabel="Pages to print"
-            keyboardType="numbers-and-punctuation"
-            invalid={Boolean(error)}
-          />
-          {error ? <Text className="text-caption text-error">{error}</Text> : null}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -286,6 +189,7 @@ function ClassicPreview() {
   const total = filePageCount(file);
   const summary = printSummary(print, total);
   const askA3 = needsA3Choice(file, print, offersA3);
+  const warnings = openWarnings(file, print);
   const toggle = (key: RowKey) => setOpen((current) => (current === key ? null : key));
   const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
 
@@ -296,13 +200,16 @@ function ClassicPreview() {
         <View className="rounded-card bg-surface-variant p-3">
           <A3PaperAsk file={file} print={print} a3Price={undefined} a4Price={undefined} surface="variant" />
         </View>
-      ) : (
-        <Warnings file={file} print={print} />
-      )}
+      ) : warnings.length ? (
+        <View className="rounded-card bg-surface-variant px-3">
+          {warnings.map((warning) => (
+            <PreviewWarning key={warning.code} fileId={file.fileId} warning={warning} />
+          ))}
+        </View>
+      ) : null}
       <View className="gg-card-flush">
-        <ExpressRow icon={FileStack} title="Pages" value={summary.pages} open={open === "pages"} onToggle={() => toggle("pages")} divided={false}>
-          <PagesChoice key={file.fileId} file={file} print={print} />
-        </ExpressRow>
+        <ExpressRow icon={FileStack} title="Pages" value={summary.pages} onToggle={() => toggle("pages")} divided={false} />
+        {open === "pages" ? <PageSelectionSheet key={file.fileId} file={file} print={print} onClose={() => setOpen(null)} /> : null}
         <ExpressRow icon={RectangleVertical} title="Paper" value={askA3 ? "Choose" : summary.paper} open={open === "paper"} onToggle={() => toggle("paper")}>
           <View className="gap-2">
             <ChoiceChips
@@ -423,6 +330,7 @@ export function PreviewStep({ focused = true }: { focused?: boolean }) {
 function OneScreenPreview({ focused }: { focused: boolean }) {
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
+  const paperOriginal = useExpress((state) => state.paperOriginal);
   const activeFileId = useExpress((state) => state.activeFileId);
   const previews = useExpress((state) => state.previews);
   const previewError = useExpress((state) => state.previewError);
@@ -430,20 +338,20 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
   const fulfilment = useExpress((state) => state.fulfilment);
   const fromPrices = useExpress((state) => state.fromPrices);
   const sample = useExpress((state) => state.sample);
-  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
+  const offersA3 = useExpress((state) => !state.group && !state.sample && !state.paperOriginal && state.whoPrints !== "off");
   const lightMaxBps = usePlatformSettings((state) => state.settings?.expressLightColourMaxBps) ?? LIGHT_MAX_BPS_DEFAULT;
   const [viewer, setViewer] = useState<{ index: number } | null>(null);
-  const index = Math.max(0, files.findIndex((row) => row.fileId === activeFileId));
-  const file = files[index];
+  const index = paperOriginal ? 0 : Math.max(0, files.findIndex((row) => row.fileId === activeFileId));
+  const file = paperOriginal ? paperOriginalSyntheticFile(paperOriginal) : files[index];
   const print = prints.find((row) => row.fileId === file?.fileId);
-  const askA3 = file != null && print != null && needsA3Choice(file, print, offersA3);
-  const views = usePageViews(file, print);
+  const askA3 = !paperOriginal && file != null && print != null && needsA3Choice(file, print, offersA3);
+  const views = usePageViews(paperOriginal ? undefined : file, paperOriginal ? undefined : print);
 
   // Compare alternatives once the active print is prepared. Otherwise this
   // effect starts a second poll for the same pages and competes with the map.
-  const prepared = previewsSettled({ previews, printVersion: 2 }, prints);
+  const prepared = previewsSettled({ previews, printVersion: 2, paperOriginal }, prints);
   useEffect(() => {
-    if (!focused || !file || !prepared) return;
+    if (!focused || !file || !prepared || paperOriginal) return;
     const owner = liveGeneration();
     const timer = setTimeout(() => {
       const store = useExpress.getState();
@@ -462,7 +370,7 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
       clearTimeout(timer);
       cancelFromPriceReads();
     };
-  }, [focused, prepared, prints, file, activeFileId, place, fulfilment, askA3]);
+  }, [focused, prepared, paperOriginal, prints, file, activeFileId, place, fulfilment, askA3]);
 
   if (!file || !print) return null;
   const variants = priceVariants(prints, file.fileId, askA3);
@@ -474,8 +382,8 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
     ? { a3: fromPrices[fromKey(variants.a3.a3, where)], a4: fromPrices[fromKey(variants.a3.a4, where)] }
     : null;
   const allBwPrice = variants.allBw ? fromPrices[fromKey(variants.allBw, where)] : fromPrices[fromKey(prints, where)];
-  const result = previewFor({ previews }, print);
-  const thumbPrepared = readyPreviewForThumbnails(previews, print);
+  const result = paperOriginal ? null : previewFor({ previews }, print);
+  const thumbPrepared = paperOriginal ? null : readyPreviewForThumbnails(previews, print);
   const fallback = result?.status === "failed" && result.fallback ? PREVIEW_FALLBACK : null;
   // Failed with nothing to print from instead: said in the pages' place, and Try again asks afresh.
   const retryPreview = previewNotPrepared(result) ? () => void useExpress.getState().preparePreview({ retry: true }) : null;
@@ -485,8 +393,9 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
       <PreviewSettings
         file={file}
         print={print}
+        paperOriginal={paperOriginal}
         index={index}
-        count={files.length}
+        count={paperOriginal ? 1 : files.length}
         views={views}
         prepared={thumbPrepared}
         planPrices={planPrices}
@@ -495,10 +404,14 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
         lightMaxBps={lightMaxBps}
         fallback={fallback}
         onRetryPreview={retryPreview}
-        onExpand={() => setViewer({ index: 0 })}
-        onOpenPage={(page) => setViewer({ index: Math.max(0, views?.findIndex((row) => row.page === page) ?? page - 1) })}
+        onExpand={() => {
+          if (!paperOriginal) setViewer({ index: 0 });
+        }}
+        onOpenPage={(page) => {
+          if (!paperOriginal) setViewer({ index: Math.max(0, views?.findIndex((row) => row.page === page) ?? page - 1) });
+        }}
       />
-      {previewError ? (
+      {previewError && !paperOriginal ? (
         <View className="flex-row items-center gap-2">
           <Text className="min-w-0 flex-1 text-caption text-error" accessibilityRole="alert">
             {previewError}
@@ -508,16 +421,18 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
           </Pressable>
         </View>
       ) : null}
-      <FileViewer
-        open={viewer != null}
-        onClose={() => setViewer(null)}
-        file={file}
-        print={print}
-        views={views}
-        prepared={result}
-        sample={sample}
-        startIndex={viewer?.index ?? 0}
-      />
+      {paperOriginal ? null : (
+        <FileViewer
+          open={viewer != null}
+          onClose={() => setViewer(null)}
+          file={file}
+          print={print}
+          views={views}
+          prepared={result}
+          sample={sample}
+          startIndex={viewer?.index ?? 0}
+        />
+      )}
     </View>
   );
 }
@@ -534,6 +449,7 @@ function pagesLine(files: StoredFile[], prints: ExpressPrint[]): string {
 
 type FooterProps = {
   onContinue: () => void;
+  onReview?: () => void;
   /** A group member saves instead of choosing a printer. */
   continueLabel?: string | null;
   /** Said where the price would be, when nothing is priced on this screen. */
@@ -548,7 +464,29 @@ const PREVIEW_FALLBACK = "GRIDGO could not prepare it page by page. It prints fr
 export function PreviewFooter(props: FooterProps) {
   const printVersion = useExpress((state) => state.printVersion);
   const group = useExpress((state) => state.group);
-  return printVersion === 2 && !group ? <OneScreenFooter onContinue={props.onContinue} /> : <ClassicFooter {...props} />;
+  // A different file can hold the whole order. Take people straight to
+  // the unresolved choice without marking it accepted.
+  const index = useExpress(({ files, prints, sample, whoPrints, activeFileId, paperOriginal }) => {
+    if (paperOriginal || files.length < 2) return -1;
+    const offersA3 = !group && !sample && whoPrints !== "off";
+    const pending = (size: boolean) => files.filter((file) => {
+      const print = prints.find((row) => row.fileId === file.fileId);
+      return print && (size ? needsA3Choice(file, print, offersA3) : openWarnings(file, print).length > 0);
+    });
+    const sizes = pending(true);
+    const unresolved = sizes.length ? sizes : pending(false);
+    if (!unresolved.length || unresolved.some((row) => row.fileId === activeFileId)) return -1;
+    return files.indexOf(unresolved[0]);
+  });
+  const review = () => {
+    const state = useExpress.getState();
+    if (index >= 0 && state.files[index]) state.showFile(state.files[index].fileId);
+    props.onReview?.();
+  };
+  const label = index === -1 ? undefined : `Review file ${index + 1}`;
+  return printVersion === 2 && !group
+    ? <OneScreenFooter onContinue={props.onContinue} onReview={review} continueLabel={label} />
+    : <ClassicFooter {...props} onReview={review} continueLabel={label ?? props.continueLabel} />;
 }
 
 /**
@@ -556,27 +494,31 @@ export function PreviewFooter(props: FooterProps) {
  * pages alongside the cheapest near-you total once priced (or where pricing
  * happens next), and the primary continue button.
  */
-function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
+function OneScreenFooter({ onContinue, onReview, continueLabel }: FooterProps) {
   const colors = useThemeColors();
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
+  const paperOriginal = useExpress((state) => state.paperOriginal);
   const tickedKey = useExpress((state) => state.tickedKey);
   const activeFileId = useExpress((state) => state.activeFileId);
   const fromPrices = useExpress((state) => state.fromPrices);
   const place = useExpress((state) => state.place);
   const fulfilment = useExpress((state) => state.fulfilment);
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
-  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
-  const ticked = looksRightHolds(tickedKey, { prints });
-  const a3Pending = offersA3 && prints.some((print) => {
-    const file = files.find((row) => row.fileId === print.fileId);
+  const offersA3 = useExpress((state) => !state.group && !state.sample && !state.paperOriginal && state.whoPrints !== "off");
+  const effectiveFiles = paperOriginal ? [paperOriginalSyntheticFile(paperOriginal)] : files;
+  const a3Pending = !paperOriginal && offersA3 && prints.some((print) => {
+    const file = effectiveFiles.find((row) => row.fileId === print.fileId);
     return file != null && needsA3Choice(file, print, true);
   });
-  const tickable = canTickLooksRight(files, prints, offersA3);
+  const tickable = paperOriginal != null || canTickLooksRight(effectiveFiles, prints, offersA3);
+  const ticked = tickable && looksRightHolds(tickedKey, { prints });
   const active = prints.find((row) => row.fileId === activeFileId) ?? prints[0];
   const plans = prints.some((print) => print.product === "plans");
   const where = { place, fulfilment };
   const [nudged, setNudged] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 285;
 
   const now = fromPrices[fromKey(prints, where)];
   const before =
@@ -586,23 +528,34 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
   const nowMinor = now?.status === "ready" ? now.minor : null;
   const beforeMinor = before?.status === "ready" ? before.minor : null;
   const livePrice =
-    !plans && nowMinor != null
+    !plans && !paperOriginal && nowMinor != null
       ? beforeMinor != null && beforeMinor !== nowMinor
         ? `From ${pinPesos(nowMinor)} · was ${pinPesos(beforeMinor)}`
         : `From ${pinPesos(nowMinor)} nearby`
       : null;
-  const findingPrice = !plans && now?.status === "loading";
+  const findingPrice = !plans && !paperOriginal && now?.status === "loading";
+  const looksRightSubtitle = !tickable
+    ? a3Pending
+      ? "Choose A3 or A4 first"
+      : "Fix or keep the warning first"
+    : paperOriginal
+      ? paperOriginal.scheduledDate
+        ? `Drop off your original; ready ${formatScheduledDay(paperOriginal.scheduledDate)}`
+        : "Drop off your original; shop sets ready time then"
+      : choosesPrinter
+        ? "Shops accept or decline in 60 s"
+        : "Your files print as set here";
 
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-      <View className="flex-row items-center gap-3">
+      <View className={stacked ? "gap-1" : "flex-row items-center gap-3"}>
         <Pressable
           onPress={() => useExpress.getState().setTicked(!ticked)}
           disabled={!tickable}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: ticked, disabled: !tickable }}
           accessibilityLabel="Looks right"
-          className={tickable ? "min-h-11 min-w-0 flex-1 flex-row items-center gap-3" : "gg-disabled min-h-11 min-w-0 flex-1 flex-row items-center gap-3"}
+          className={`min-h-11 min-w-0 flex-row items-center gap-3 ${stacked ? "" : "flex-1"} ${tickable ? "" : "gg-disabled"}`}
         >
           <View
             className={
@@ -615,23 +568,21 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
           </View>
           <View className="min-w-0 flex-1">
             <Text className="text-body-lg font-bold text-text-primary">Looks right</Text>
-            <Text className="text-caption text-text-secondary" numberOfLines={1}>
-              {tickable
-                ? choosesPrinter
-                  ? "Shops accept or decline in 60 s"
-                  : "Your files print as set here"
-                : a3Pending
-                  ? "Choose A3 or A4 first"
-                  : "Fix or keep the warning first"}
-            </Text>
+            {tickable || !nudged ? (
+              <Text testID="preview-looks-right-subtitle" className="text-caption text-text-secondary">
+                {looksRightSubtitle}
+              </Text>
+            ) : null}
           </View>
         </Pressable>
-        <View className="items-end">
-          <Text className="text-caption text-text-secondary">{pagesLine(files, prints)}</Text>
+        <View className={stacked ? "flex-row flex-wrap items-center justify-between gap-x-2" : "max-w-[46%] items-end"}>
+          <Text className="text-caption text-text-secondary">{pagesLine(effectiveFiles, prints)}</Text>
           {livePrice ? (
             <Text className="text-caption font-bold text-text-primary">{livePrice}</Text>
           ) : (
-            <Text className="text-caption text-text-secondary">{findingPrice ? "Finding prices…" : plans ? "Each shop prices it" : "Priced next"}</Text>
+            <Text className="text-caption text-text-secondary">
+              {paperOriginal ? "Scan + print next" : findingPrice ? "Finding prices…" : plans ? "Each shop prices it" : "Priced next"}
+            </Text>
           )}
         </View>
       </View>
@@ -639,13 +590,17 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
       {choosesPrinter && now?.status === "ready" && now.opening ? <PaymentNotice opening={now.opening} /> : null}
       <Pressable
         // Still pressable before the tick, so a tap says why it waits (1210N).
-        onPress={() => (ticked ? onContinue() : setNudged(true))}
+        onPress={() => {
+          if (ticked) return onContinue();
+          setNudged(true);
+          if (!tickable) onReview?.();
+        }}
         accessibilityRole="button"
         // Enabled to TalkBack and VoiceOver too: activating it says what is missing.
         accessibilityHint={ticked ? undefined : tickFirstLine(tickable, a3Pending)}
         className={waitingButton(ticked, false)}
       >
-        <Text className={waitingLabel(ticked)}>{choosesPrinter ? "Choose who prints it" : "Continue to pay"}</Text>
+        <Text className={waitingLabel(ticked)}>{continueLabel ?? (choosesPrinter ? "Choose who prints it" : "Continue to pay")}</Text>
       </Pressable>
     </View>
   );
@@ -658,12 +613,12 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
  * with the tick. Only a send in flight is truly disabled.
  */
 function waitingButton(ticked: boolean, busy: boolean): string {
-  if (!ticked) return "gg-btn-secondary";
-  return busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary";
+  const look = !ticked ? "gg-btn-secondary" : busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary";
+  return `${look} h-auto min-h-11 py-2`;
 }
 
 function waitingLabel(ticked: boolean): string {
-  return ticked ? "text-button text-action-yellow-on" : "text-button text-text-primary";
+  return ticked ? "shrink text-center text-button text-action-yellow-on" : "shrink text-center text-button text-text-primary";
 }
 
 const TICK_FIRST = "Tick Looks right first.";
@@ -688,19 +643,12 @@ function TickFirstHint({ shown, tickable, a3Pending = false }: { shown: boolean;
 
 function ClassicFooter({
   onContinue,
+  onReview,
   continueLabel = null,
   priceNote = null,
   busy = false,
   error = null,
-}: {
-  onContinue: () => void;
-  /** A group member saves instead of choosing a printer. */
-  continueLabel?: string | null;
-  /** Said where the price would be, when nothing is priced on this screen. */
-  priceNote?: string | null;
-  busy?: boolean;
-  error?: string | null;
-}) {
+}: FooterProps) {
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
   const tickedKey = useExpress((state) => state.tickedKey);
@@ -716,28 +664,32 @@ function ClassicFooter({
   const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const shopPrices = usesShopPrices(prints);
   const key = choicesKey(expressChoices({ prints, supplierId, fulfilment, place, fareLimit, shopsOnly, verifiedOnly, links }));
-  const ticked = looksRightHolds(tickedKey, { prints });
   const a3Pending = offersA3 && prints.some((print) => {
     const file = files.find((row) => row.fileId === print.fileId);
     return file != null && needsA3Choice(file, print, true);
   });
   const tickable = canTickLooksRight(files, prints, offersA3);
+  const ticked = tickable && looksRightHolds(tickedKey, { prints });
   const price = draft.status === "ready" && draft.key === key && !shopPrices ? draft.draft.quote.clientItemSubtotalMinor : null;
   const pricing = draft.status === "loading" || (draft.status === "ready" && draft.key !== key);
   const [nudged, setNudged] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 285;
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-      <View className="flex-row items-center gap-3">
-        <View className="min-w-0 flex-1">
+      <View className={stacked ? "gap-1" : "flex-row items-center gap-3"}>
+        <View className={stacked ? undefined : "min-w-0 flex-1"}>
           <CheckboxRow
             checked={ticked}
             onChange={(next) => useExpress.getState().setTicked(next)}
-            disabled={!tickable}
+            disabled={!tickable || busy}
             label="Looks right"
-            hint={tickable ? undefined : a3Pending ? "Choose A3 or A4 first" : "Fix or keep the warning first"}
           />
+          {!tickable && !nudged ? (
+            <Text className="text-caption text-text-secondary">{a3Pending ? "Choose A3 or A4 first" : "Fix or keep the warning first"}</Text>
+          ) : null}
         </View>
-        <View className="items-end" accessible accessibilityLabel={price != null ? `Printing ${formatPhp(price)}` : pagesLine(files, prints)}>
+        <View className={stacked ? "flex-row flex-wrap items-center justify-between gap-x-2" : "max-w-[46%] items-end"}>
           <Text className="text-caption text-text-muted">{pagesLine(files, prints)}</Text>
           {price != null || pricing ? (
             <Text className="text-body-lg font-bold text-text-primary">{price != null ? formatPhp(price) : "…"}</Text>
@@ -757,7 +709,11 @@ function ClassicFooter({
       <TickFirstHint shown={nudged && !ticked} tickable={tickable} a3Pending={a3Pending} />
       <Pressable
         // Still pressable before the tick, so a tap says why it waits (1210N).
-        onPress={() => (ticked ? onContinue() : setNudged(true))}
+        onPress={() => {
+          if (ticked) return onContinue();
+          setNudged(true);
+          if (!tickable) onReview?.();
+        }}
         disabled={busy}
         accessibilityRole="button"
         accessibilityState={{ disabled: busy }}

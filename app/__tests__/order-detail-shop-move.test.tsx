@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import OrderDetailScreen from "@/app/order/[id]";
 import { refund, refundOrder } from "@/test/refundFixtures";
@@ -40,6 +40,8 @@ it("makes the above-cover choice the order's one decision, with the job paused",
   expect(screen.getByText("Or pick another shop")).toBeTruthy();
   expect(screen.getByText("Get a full refund instead")).toBeTruthy();
   expect(screen.getByText("Paused")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "Help" }));
+  expect(screen.getByText("Message GRIDGO")).toBeTruthy();
   expect(screen.queryByText("Request a refund")).toBeNull();
 });
 

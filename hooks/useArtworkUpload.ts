@@ -45,6 +45,7 @@ export type FormatGuard = {
   accept: string[];
   check: (fileName: string, mimeType?: string | null) => boolean;
   rejection: (fileName: string, mimeType?: string | null) => string;
+  accepted?: string;
 };
 
 export type ArtworkUploadController = {

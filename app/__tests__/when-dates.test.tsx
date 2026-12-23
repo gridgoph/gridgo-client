@@ -75,7 +75,7 @@ describe("WhenScreen, with an order already started", () => {
     expect(screen.getByLabelText("Tue 20 Oct, 1 item already on this date")).toBeTruthy();
     expect(screen.getByText(SAME_DATE_NOTE)).toBeTruthy();
     // Nothing forces the order's date: "no rush" and the month are both there.
-    expect(screen.getByText("No rush — show me anyone")).toBeTruthy();
+    expect(screen.getByText("No rush · skip date")).toBeTruthy();
     expect(screen.queryByText(/shares your order's date|whole order/)).toBeNull();
     expect(api.deadlineDays).toHaveBeenCalledWith("brochures");
   });
@@ -92,10 +92,38 @@ describe("WhenScreen, with an order already started", () => {
 
     expect(screen.getByText("New date for Shop A")).toBeTruthy();
     expect(screen.getByText(/^Needed by Mon 12 Oct now\. Every item in this group moves/)).toBeTruthy();
-    expect(screen.queryByText("No rush — show me anyone")).toBeNull();
+    expect(screen.queryByText("No rush · skip date")).toBeNull();
     // The group's own date is not offered as somewhere to move it.
     expect(screen.queryByLabelText(/^Mon 12 Oct/)).toBeNull();
     expect(screen.getByLabelText("Fri 16 Oct, 1 item already on this date")).toBeTruthy();
+  });
+
+  it("offers a group only the days its own shop can make", async () => {
+    jest.useFakeTimers({ now: new Date("2026-10-09T02:00:00.000Z"), doNotFake: ["setTimeout", "setInterval", "setImmediate", "queueMicrotask", "nextTick"] });
+    try {
+      mockParams.current = { mode: "group", lineIds: "cline_2", label: "Shop A", subcategory: "brochures" };
+      const cart = datedCart();
+      // Midnight on the phone's clock, which is the clock a picked day is read on.
+      const ready = new Date(2026, 9, 16).toISOString();
+      const groups = cart.groups!.map((group) =>
+        group.lineIds.includes("cline_2")
+          ? { ...group, scheduling: { status: "secured", earliestReadyBy: ready, securedReadyBy: ready } }
+          : group);
+      useCart.setState({ cart: { ...cart, groups } });
+      api.deadlineDays.mockResolvedValue({
+        earliest: "2026-10-12T16:00:00.000Z",
+        days: ["13", "14", "15", "16", "20"].map((day) => ({ day: `2026-10-${day}`, state: "open", status: "secured", readyBy: "2026-10-12T16:00:00.000Z" })),
+      });
+      await renderInSafeArea(<WhenScreen />);
+
+      expect(await screen.findByText(/^Earliest ready: Fri 16 Oct/)).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(/^15: Not possible/));
+      expect(screen.getByText("Pick a date")).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(/^16: Secured/));
+      expect(screen.getByText("Use this date")).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("shows a group's date when adding more from it", async () => {

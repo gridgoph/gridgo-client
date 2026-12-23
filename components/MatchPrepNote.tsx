@@ -6,35 +6,24 @@ import {
   type MatchPrepStepId,
 } from "@/lib/orderSteps";
 
-/**
- * One quiet line over the date, delivery and priority questions: these come
- * before the match, and they are what the match is made from.
- *
- * Not a second step bar. The step trail starts at the match itself; this only
- * says why the screens ahead of it ask what they ask, with the one being
- * answered set in ink. It never numbers them: a basket that already holds a
- * delivery choice skips that question, and a count that jumps is worse than none.
- */
+/** These choices can be skipped by an existing basket, so avoid step numbers. */
 export function MatchPrepNote({ current }: { current: MatchPrepStepId }) {
+  const active = MATCH_PREP_STEPS.findIndex((step) => step.id === current);
   return (
     <View
-      className="mb-2"
+      className="mb-4 flex-row flex-wrap gap-2"
       accessible
       accessibilityRole="text"
       accessibilityLabel={matchPrepAccessibilityLabel(current)}
     >
-      <Text className="text-overline text-text-muted">
-        {"BEFORE WE MATCH: "}
-        {MATCH_PREP_STEPS.map((step, index) => (
-          <Text
-            key={step.id}
-            className={step.id === current ? "font-bold text-text-primary" : undefined}
-          >
-            {index > 0 ? " · " : ""}
-            {step.label.toUpperCase()}
+      {MATCH_PREP_STEPS.map((step, index) => (
+        <View key={step.id} className="min-w-0 flex-1 gap-1.5">
+          <View className={index <= active ? "h-1 rounded-full bg-brand" : "h-1 rounded-full bg-outline"} />
+          <Text className={index === active ? "text-caption font-bold text-text-primary" : "text-caption text-text-secondary"}>
+            {step.label}
           </Text>
-        ))}
-      </Text>
+        </View>
+      ))}
     </View>
   );
 }
