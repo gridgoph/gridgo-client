@@ -336,12 +336,18 @@ async function pickPortraitAsset(): Promise<PickedPortrait> {
  * already made; opening a live camera on an account screen asks someone to
  * photograph themselves to finish a form, which is not what they came here to
  * do.
+ *
+ * `onChosen` runs once a picture is chosen and the library is closing. Anything
+ * drawn in a `Modal` waits for it: iPhone will not show the library over one,
+ * and the pick then never answers.
  */
 export async function changeClientPhoto(
   user: ClerkPortraitUser,
+  onChosen?: () => void,
 ): Promise<PortraitOutcome> {
   const picked = await pickPortraitAsset();
   if (picked.status !== "ok") return picked;
+  onChosen?.();
   return saveClientPhoto(user, picked.asset);
 }
 
