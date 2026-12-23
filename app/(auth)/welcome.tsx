@@ -1,4 +1,4 @@
-import { StoryArt } from "@/components/onboarding/StoryArt";
+import { WelcomePrints } from "@/components/onboarding/WelcomePrints";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
@@ -53,8 +53,8 @@ export default function WelcomeScreen() {
 
           {/* The picture takes the height the words and buttons leave: on a
               360x740 phone a fixed square pushed Sign Up off the screen. */}
-          <View testID="welcome-illustration" style={WELCOME_ILLUSTRATION} accessible accessibilityRole="image" accessibilityLabel="A local printer producing a landscape print">
-            <View className="absolute inset-0 p-4"><StoryArt scene="scheduling" /></View>
+          <View testID="welcome-illustration" style={WELCOME_ILLUSTRATION} accessible accessibilityRole="image" accessibilityLabel="Stickers, a tarpaulin, documents and a shirt, printed by local shops">
+            <View className="absolute inset-0"><WelcomePrints /></View>
           </View>
 
           <View className="gg-page gap-6 pb-2">

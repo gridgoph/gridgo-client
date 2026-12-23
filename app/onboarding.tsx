@@ -1,21 +1,28 @@
-import { router, useLocalSearchParams, type Href } from "expo-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Linking, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { router, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { BackHandler, Linking, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Pressable } from "@/components/Pressable";
 import Animated, {
-  useAnimatedRef,
-  useAnimatedScrollHandler,
+  cancelAnimation,
+  Easing,
+  interpolate,
+  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { PrintStory } from "@/components/onboarding/PrintStory";
+import { PrintJourney, type TileOrigin } from "@/components/onboarding/PrintJourney";
+import { PrintPicker } from "@/components/onboarding/PrintPicker";
+import { PrintPlan } from "@/components/onboarding/PrintPlan";
 import { ArrowLeft } from "lucide-react-native";
 import { useThemeColors } from "@/hooks/useTheme";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrioritySorter } from "@/components/PrioritySorter";
 import { Screen } from "@/components/Screen";
 import { onboardingSteps } from "@/data/onboarding";
@@ -24,30 +31,46 @@ import {
   onboardingPushMode,
   onboardingRankingButton,
   onboardingSkip,
+  rankingIndex,
 } from "@/lib/onboardingFlow";
 import { resolveOnboardingDismissTarget } from "@/lib/onboardingExit";
-import { estimatePagerHeight } from "@/lib/onboardingStage";
+import { estimatePagerHeight, settlePage } from "@/lib/onboardingStage";
 import { usePriorityDraft } from "@/hooks/usePriorityDraft";
 import { isCompleteRanking } from "@/lib/priorities";
+import { productCategoriesNow } from "@/lib/api";
+import { homeCategoryHref } from "@/lib/docsPage";
+import { firstPrintChoices, printPlanAction, printPlanTitle, type FirstPrintChoice } from "@/lib/firstPrint";
+import { oneOrderOn } from "@/lib/oneOrder";
+import { orderFlowOn } from "@/lib/serviceOrder";
+import { useFirstPrint } from "@/store/firstPrint";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { usePriorities } from "@/store/priorities";
 import { usePush } from "@/store/push";
 import { usePushPrompt } from "@/store/pushPrompt";
 import { useSession } from "@/store/session";
 
+const TOTAL = onboardingSteps.length;
+const RANKING = rankingIndex(onboardingSteps);
+const RESULT = TOTAL - 1;
+/** Long enough to watch the print travel. The next tap never waits for it. */
+const TRAVEL_MS = 640;
+const SETTLE_MS = 380;
+
 /**
- * Client onboarding (gridgo-client#159).
+ * Client onboarding (gridgo-client#159): one print, from idea to door.
  *
- * Walk through an example job before ranking. The notification page follows
- * tracking and only the explicit opt-in button can raise the OS dialog.
+ * The first page asks what to print. The drawing they pick then travels through
+ * the artwork check, the payment, the ride and the front door, where the
+ * notification ask is; only its button can raise the OS dialog. The ranking
+ * follows, and saving it opens a last page made from both answers whose button
+ * starts that print.
  *
- * The landing ladder sends every unranked client here, so a new client meets
- * it straight after sign-up; the first save lands them on Home with no
- * second tutorial over it. Settings replays it with
+ * The landing ladder sends every unranked client here. Settings replays it with
  * `returnTo=settings`. Exits go through `lib/onboardingExit.ts`; what Skip and
  * the yellow button do on each page is `lib/onboardingFlow.ts`.
  *
- * The print illustration stays mounted behind the full-width pager. The prints
- * and the skyline move at different speeds as the pager scrolls.
+ * `position` is the whole animation: a swipe writes it directly and a tap eases
+ * it, so `PrintJourney` and the pages scrub forwards and backwards alike.
  */
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
@@ -55,15 +78,10 @@ export default function OnboardingScreen() {
   const reducedMotion = useReducedMotion();
   const { returnTo } = useLocalSearchParams<{ returnTo?: string | string[] }>();
 
-  const scrollRef = useAnimatedRef<Animated.ScrollView>();
-  const scrollX = useSharedValue(0);
+  const position = useSharedValue(0);
+  const dragFrom = useSharedValue(0);
+  const origin = useSharedValue<TileOrigin>({ x: 0, y: 0, dot: 0 });
   const [index, setIndex] = useState(0);
-  const lastWidth = useRef(width);
-  useEffect(() => {
-    if (lastWidth.current === width || width <= 0) return;
-    lastWidth.current = width;
-    scrollRef.current?.scrollTo({ x: index * width, animated: false });
-  }, [index, width, scrollRef]);
   const [measuredPager, setMeasuredPager] = useState(0);
   const pagerHeight =
     measuredPager > 0
@@ -71,14 +89,23 @@ export default function OnboardingScreen() {
       : estimatePagerHeight(windowHeight, insets.top, insets.bottom);
   const colors = useThemeColors();
   const [dragging, setDragging] = useState(false);
-  const artHeight = Math.max(100, Math.min(width * 1.12, pagerHeight * 0.67, pagerHeight - 172 * fontScale));
-  const total = onboardingSteps.length;
+  const artHeight = Math.max(100, Math.min(width * 1.12, pagerHeight * 0.67, pagerHeight - 184 * fontScale));
   const step = onboardingSteps[index];
+
+  // The first print. Kept on this phone, for this account.
+  const owner = useSession((s) => s.user?.id) ?? null;
+  const answer = useFirstPrint((s) => (s.owner === owner ? s.category : null));
+  const choices = firstPrintChoices(productCategoriesNow());
+  const choice = choices.find((entry) => entry.code === answer) ?? null;
+  const pager = useRef<View>(null);
+  const servicesOn = usePlatformSettings((s) => orderFlowOn(s.settings) || oneOrderOn(s.settings));
 
   // Ranking: the order on screen, against the one GRIDGO holds.
   const { order, rows, placement, upToDate, ranked, reorder, restore } = usePriorityDraft();
   const saving = usePriorities((s) => s.saving);
   const saveError = usePriorities((s) => s.saveError);
+  /** The result is made from a saved order, so an unsaved one cannot swipe to it. */
+  const furthest = ranked && upToDate ? RESULT : RANKING;
 
   const pushSupported = usePush((s) => s.supported);
   const permission = usePush((s) => s.permission);
@@ -87,6 +114,7 @@ export default function OnboardingScreen() {
 
   useEffect(() => {
     void usePush.getState().syncPermission();
+    void usePlatformSettings.getState().load().catch(() => null);
     // Leaving drops an old save failure, so a replay is not greeted by it.
     return () => usePriorities.getState().clearSaveError();
   }, []);
@@ -101,20 +129,55 @@ export default function OnboardingScreen() {
     usePushPrompt.getState().markOffered();
   }, [step?.kind]);
 
-  const onScroll = useAnimatedScrollHandler((event) => {
-    scrollX.value = event.contentOffset.x;
-  });
+  const locked = dragging || saving || (step.kind === "notifications" && pushBusy);
 
-  function onMomentumScrollEnd(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    setIndex(Math.max(0, Math.min(total - 1, Math.round(event.nativeEvent.contentOffset.x / Math.max(width, 1)))));
-  }
+  const show = useCallback((next: number, duration: number) => {
+    setIndex(next);
+    position.set(reducedMotion ? next : withTiming(next, { duration, easing: Easing.inOut(Easing.cubic) }));
+  }, [position, reducedMotion]);
 
   function goTo(next: number) {
-    if (saving || dragging || (step.kind === "notifications" && pushBusy)) return;
-    const clamped = Math.max(0, Math.min(total - 1, next));
-    scrollRef.current?.scrollTo({ x: clamped * width, animated: !reducedMotion && Math.abs(clamped - index) === 1 });
-    setIndex(clamped);
+    if (locked) return;
+    const clamped = Math.max(0, Math.min(furthest, next));
+    // Skip jumps the story rather than playing it at speed.
+    if (Math.abs(clamped - index) > 1) position.set(clamped > index ? clamped - 1 : clamped + 1);
+    show(clamped, TRAVEL_MS);
   }
+
+  // Android back turns the page back, and leaves only from the first one.
+  const back = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    back.current = () => {
+      if (index === 0) return false;
+      goTo(index - 1);
+      return true;
+    };
+  });
+  useFocusEffect(useCallback(() => {
+    const handler = BackHandler.addEventListener("hardwareBackPress", () => back.current());
+    return () => handler.remove();
+  }, []));
+
+  const settle = (next: number) => show(next, SETTLE_MS);
+  const swipe = Gesture.Pan()
+    .withTestId("onboarding-swipe")
+    .enabled(!locked)
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-14, 14])
+    .onStart(() => {
+      cancelAnimation(position);
+      dragFrom.set(position.get());
+    })
+    .onUpdate(({ translationX }) => {
+      if (reducedMotion) return;
+      const next = dragFrom.get() - translationX / Math.max(width, 1);
+      // A little give past the ends.
+      position.set(next < 0 ? next * 0.2 : next > furthest ? furthest + (next - furthest) * 0.2 : next);
+    })
+    .onFinalize(({ translationX, velocityX }, success) => {
+      if (!success) return;
+      runOnJS(settle)(settlePage(index, translationX, velocityX, width, furthest));
+    });
 
   function dismiss() {
     useSession.getState().clearJustProvisioned();
@@ -130,9 +193,27 @@ export default function OnboardingScreen() {
     router.replace(target.href as Href);
   }
 
+  /** The activation moment: the picked category's own page, with Home (or Settings) under it. */
+  function startPrint() {
+    const href = (choice ? homeCategoryHref(choice.code, servicesOn) : "/request/category") as Href;
+    dismiss();
+    router.push(href);
+  }
+
   function onPagerLayout(event: LayoutChangeEvent) {
     const next = event.nativeEvent.layout.height;
     setMeasuredPager((current) => (current === next ? current : next));
+  }
+
+  function choose(next: FirstPrintChoice) {
+    useFirstPrint.getState().choose(owner, next.code);
+  }
+
+  function placeOrigin(x: number, y: number, dot: number) {
+    if (index !== 0) return;
+    pager.current?.measureInWindow((left, top) => {
+      origin.set({ x: x - left - width / 2, y: y - top - artHeight / 2, dot });
+    });
   }
 
   const skip = onboardingSkip(onboardingSteps, index, ranked);
@@ -145,14 +226,14 @@ export default function OnboardingScreen() {
   async function saveRanking() {
     if (saving || dragging || !isCompleteRanking(order)) return;
     const kept = await usePriorities.getState().save(order);
-    if (kept) dismiss();
+    if (kept) show(RESULT, TRAVEL_MS);
   }
 
   async function enableNotifications() {
     // The OS dialog, raised by this tap and nothing else. Whatever the answer,
     // the client moves on: a refusal is theirs to give.
     await usePush.getState().enable();
-    goTo(index + 1);
+    show(RANKING, TRAVEL_MS);
   }
 
   const pushButtons = onboardingPushButtons(pushMode);
@@ -170,14 +251,15 @@ export default function OnboardingScreen() {
         : pushButtons.primary.label
       : step.kind === "ranking"
         ? rankingButton.label
-        : "Next";
+        : step.kind === "result"
+          ? printPlanAction(choice)
+          : "Next";
   const primaryDisabled =
     step.kind === "notifications"
       ? pushBusy
       : step.kind === "ranking"
         ? rankingButton.disabled
         : false;
-  const locked = dragging || saving || (step.kind === "notifications" && pushBusy);
   const laterLabel = step.kind === "notifications" ? pushButtons.later : null;
 
   function onPrimary() {
@@ -193,16 +275,96 @@ export default function OnboardingScreen() {
     }
     if (step.kind === "ranking") {
       if (rankingButton.action === "save") void saveRanking();
-      if (rankingButton.action === "finish") dismiss();
+      if (rankingButton.action === "finish") goTo(RESULT);
+      return;
+    }
+    if (step.kind === "result") {
+      startPrint();
       return;
     }
     goTo(index + 1);
   }
 
-  const progress = useAnimatedStyle(() => {
-    const position = reducedMotion ? index : scrollX.get() / Math.max(width, 1);
-    return { width: `${Math.min(100, Math.max(0, (position + 1) / total * 100))}%` };
-  });
+  const progress = useAnimatedStyle(() => ({
+    width: `${Math.min(100, Math.max(0, (position.get() + 1) / TOTAL * 100))}%`,
+  }));
+
+  // Two big columns where the page has the height for three rows of them.
+  const roomy = pagerHeight >= 560 && fontScale < 1.3;
+  const columns = roomy ? 2 : 3;
+  const tile = roomy
+    ? Math.min(width * 0.36, (pagerHeight - 96) / 3 - 60)
+    : Math.min(width * 0.27, 128);
+  const topPriority = isCompleteRanking(order) ? order[0] : undefined;
+
+  function pageBody(page: (typeof onboardingSteps)[number]) {
+    if (page.kind === "pick") {
+      return (
+        <View className="gg-page grow gap-4 pb-4 pt-3">
+          <Text className="text-h1 text-text-primary" accessibilityRole="header">{page.title}</Text>
+          <View className="grow justify-center">
+            <PrintPicker choices={choices} selected={choice?.code ?? null} columns={columns} size={tile}
+              position={position} disabled={locked} onChoose={choose} onPlace={placeOrigin} />
+          </View>
+        </View>
+      );
+    }
+    if (page.kind === "ranking") {
+      return (
+        <View className="gg-page grow gap-4 pb-4 pt-3">
+          <View className="gap-2">
+            <Text className="text-h1 text-text-primary" accessibilityRole="header">{page.title}</Text>
+            <Text className="text-body text-text-secondary">
+              {!placement ? "Drag the handles or tap a row to change your order."
+                : order.length === 4 ? "Drag to adjust your choices, then save."
+                : order.length > 0 ? "Tap your next choice. Tap a number to undo from there."
+                : page.body}
+            </Text>
+          </View>
+          {isCompleteRanking(rows) ? (
+            <PrioritySorter
+              order={rows}
+              disabled={saving}
+              placement={placement}
+              onDragging={setDragging}
+              onChange={reorder}
+              entrance={{ position, page: RANKING, width }}
+            />
+          ) : null}
+          <View className="flex-row flex-wrap items-center justify-between gap-1">
+            {placement ? (
+              <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
+                {order.length} of 4 ranked
+              </Text>
+            ) : null}
+            {order.length > 0 && !upToDate ? (
+              <Pressable onPress={restore} disabled={locked} accessibilityRole="button"
+                className="gg-touch items-center justify-center active:opacity-60">
+                <Text className="text-button text-text-secondary">{ranked ? "Restore saved order" : "Start over"}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      );
+    }
+    const title = page.kind === "result" ? printPlanTitle(choice, topPriority)
+      : page.id === "ride" && choice ? `Follow your ${choice.noun}` : page.title;
+    return (
+      <>
+        <View style={{ height: artHeight }} />
+        <View className="gg-page grow items-center gap-3 pb-4 pt-3">
+          <Text className="text-center text-h1 text-text-primary" accessibilityRole="header">{title}</Text>
+          {page.kind === "result" && isCompleteRanking(order) ? <PrintPlan ranking={order} /> : null}
+          <Trail index={onboardingSteps.indexOf(page)} position={position} width={width}>
+            <Text className="max-w-sm text-center text-body-lg text-text-secondary">{page.body}</Text>
+            {page.kind === "notifications" && pushButtons.status ? (
+              <Text className="text-center text-body font-medium text-text-primary">{pushButtons.status}</Text>
+            ) : null}
+          </Trail>
+        </View>
+      </>
+    );
+  }
 
   return (
     <Screen edges={["top", "bottom"]}>
@@ -216,7 +378,7 @@ export default function OnboardingScreen() {
         <View className="flex-1"
           accessible accessibilityRole="progressbar" accessibilityLabel="Print guide"
           accessibilityLiveRegion="polite"
-          accessibilityValue={{ min: 1, max: total, now: index + 1, text: `Step ${index + 1} of ${total}` }}>
+          accessibilityValue={{ min: 1, max: TOTAL, now: index + 1, text: `Step ${index + 1} of ${TOTAL}` }}>
           <View className="overflow-hidden rounded-full bg-outline" style={{ height: 5 }}>
             <Animated.View style={[{ height: 5, borderRadius: 3, backgroundColor: colors.brand }, progress]} />
           </View>
@@ -229,29 +391,12 @@ export default function OnboardingScreen() {
         ) : null}
       </View>
 
-      <View className="flex-1 overflow-hidden" onLayout={onPagerLayout}>
-        <PrintStory width={width} height={artHeight} scrollX={scrollX} active={index} />
-        <Animated.ScrollView
-          ref={scrollRef}
-          horizontal
-          pagingEnabled
-          scrollEnabled={!locked}
-          showsHorizontalScrollIndicator={false}
-          onScroll={onScroll}
-          onMomentumScrollEnd={onMomentumScrollEnd}
-          scrollEventThrottle={16}
-          style={{ flex: 1 }}
-          bounces={false}
-        >
+      <GestureDetector gesture={swipe} touchAction="pan-y">
+        <View ref={pager} collapsable={false} className="flex-1 overflow-hidden" onLayout={onPagerLayout}>
+          <PrintJourney position={position} origin={origin} width={width} height={artHeight} active={index}
+            kind={choice?.kind ?? "sticker"} />
           {onboardingSteps.map((page, pageIndex) => (
-            <Page
-              key={page.id}
-              active={pageIndex === index}
-              index={pageIndex}
-              scrollX={scrollX}
-              width={width}
-              height={pagerHeight}
-            >
+            <Page key={page.id} active={pageIndex === index} index={pageIndex} position={position} width={width}>
               <ScrollView
                 scrollEnabled={!dragging}
                 nestedScrollEnabled
@@ -259,74 +404,32 @@ export default function OnboardingScreen() {
                 contentContainerStyle={{ flexGrow: 1 }}
                 showsVerticalScrollIndicator={false}
               >
-                {page.kind === "ranking" ? (
-                  <View className="gg-page grow gap-4 bg-canvas pb-4 pt-3">
-                    <View className="gap-2">
-                      <Text className="text-h1 text-text-primary" accessibilityRole="header">{page.title}</Text>
-                      <Text className="text-body text-text-secondary">
-                        {!placement ? "Drag the handles or tap a row to change your order."
-                          : order.length === 4 ? "Drag to adjust your choices, then save."
-                          : order.length > 0 ? "Tap your next choice. Tap a number to undo from there."
-                          : page.body}
-                      </Text>
-                    </View>
-                    {isCompleteRanking(rows) ? (
-                      <PrioritySorter
-                        order={rows}
-                        disabled={saving}
-                        placement={placement}
-                        onDragging={setDragging}
-                        onChange={reorder}
-                      />
-                    ) : null}
-                    <View className="flex-row flex-wrap items-center justify-between gap-1">
-                      {placement ? (
-                        <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
-                          {order.length} of 4 ranked
-                        </Text>
-                      ) : null}
-                      {order.length > 0 && !upToDate ? (
-                        <Pressable onPress={restore} disabled={locked} accessibilityRole="button"
-                          className="gg-touch items-center justify-center active:opacity-60">
-                          <Text className="text-button text-text-secondary">{ranked ? "Restore saved order" : "Start over"}</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  </View>
-                ) : (
-                  <>
-                    {pageIndex === 0 ? (
-                      <Pressable style={{ height: artHeight }} accessibilityRole="button"
-                        accessibilityLabel="Preview the artwork step" onPress={() => goTo(1)} />
-                    ) : <View style={{ height: artHeight }} />}
-                    <View className="gg-page grow items-center gap-3 bg-canvas pb-4 pt-4">
-                      <Text className="text-center text-h1 text-text-primary" accessibilityRole="header">{page.title}</Text>
-                      <Text className="max-w-sm text-center text-body-lg text-text-secondary">{page.body}</Text>
-                      {page.kind === "notifications" && pushButtons.status ? (
-                        <Text className="text-center text-body font-medium text-text-primary">{pushButtons.status}</Text>
-                      ) : null}
-                    </View>
-                  </>
-                )}
+                {pageBody(page)}
               </ScrollView>
             </Page>
           ))}
-        </Animated.ScrollView>
-      </View>
+        </View>
+      </GestureDetector>
 
       <View className="gg-page gap-2 pb-3">
         {step.kind === "ranking" && saveError && !saving ? (
           <Text accessibilityRole="alert" className="text-body text-error">Not saved. {saveError}</Text>
         ) : null}
         <View className="flex-row items-center gap-3">
-          {laterLabel ? (
-            <Pressable key="later" accessibilityLabel={laterLabel} onPress={() => goTo(index + 1)} disabled={locked} accessibilityRole="button"
-              className="gg-touch max-w-[35%] items-center justify-center px-1 active:opacity-60">
-              <Text className="text-center text-button text-text-secondary">{laterLabel}</Text>
+          {laterLabel || step.kind === "result" ? (
+            <Pressable key="later" accessibilityLabel={laterLabel ?? (returnTo === "settings" ? "Back to Settings" : "Go to Home")}
+              onPress={() => (laterLabel ? goTo(index + 1) : dismiss())} disabled={locked} accessibilityRole="button"
+              className="gg-touch max-w-[35%] items-center justify-center px-2 active:opacity-60">
+              <Text className="text-center text-button text-text-secondary">{laterLabel ?? (returnTo === "settings" ? "Settings" : "Home")}</Text>
             </Pressable>
           ) : null}
           <View className="min-w-0 flex-1">
-            <PrimaryButton label={primaryLabel} onPress={onPrimary} disabled={primaryDisabled || locked} tall />
+            {step.kind === "pick" && !choice ? (
+              // The question can wait. Yellow arrives with the answer.
+              <SecondaryButton label="Not sure yet" onPress={onPrimary} disabled={locked} tall />
+            ) : (
+              <PrimaryButton label={primaryLabel} onPress={onPrimary} disabled={primaryDisabled || locked} tall />
+            )}
           </View>
         </View>
       </View>
@@ -337,29 +440,36 @@ export default function OnboardingScreen() {
 type PageProps = {
   active: boolean;
   index: number;
-  scrollX: SharedValue<number>;
+  position: SharedValue<number>;
   width: number;
-  height: number;
   children: ReactNode;
 };
 
-/** One page of the pager, faded by how far it is from centre. */
-function Page({ active, index, scrollX, width, height, children }: PageProps) {
-  const reducedMotion = useReducedMotion();
-
+/** One page's words. They cross at their own speed, ahead of the scene behind them. */
+function Page({ active, index, position, width, children }: PageProps) {
   const style = useAnimatedStyle(() => {
-    if (reducedMotion) return { opacity: 1 };
-    const page = width > 0 ? scrollX.value / width : 0;
-    const distance = Math.min(1, Math.abs(page - index));
-    return { opacity: 1 - distance, transform: [{ translateY: distance * 22 }] };
+    const offset = position.get() - index;
+    return {
+      opacity: interpolate(Math.abs(offset), [0, 0.55], [1, 0], "clamp"),
+      transform: [{ translateX: -offset * width * 0.9 }],
+    };
   });
 
   return (
     <Animated.View
       aria-hidden={!active}
-      style={[{ width, height: height > 0 ? height : undefined }, style]}
+      pointerEvents={active ? "auto" : "none"}
+      style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }, style]}
     >
       {children}
     </Animated.View>
   );
+}
+
+/** The smaller words arrive just behind their heading. */
+function Trail({ index, position, width, children }: Omit<PageProps, "active">) {
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateX: -(position.get() - index) * width * 0.35 }],
+  }));
+  return <Animated.View className="items-center gap-3" style={style}>{children}</Animated.View>;
 }
