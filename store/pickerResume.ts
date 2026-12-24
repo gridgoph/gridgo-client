@@ -15,6 +15,7 @@ import {
 } from "@/lib/pickerResume";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { useCart } from "@/store/cart";
+import { dropHeldLink } from "@/store/heldLink";
 
 const KEY = "gridgo.client.pickerResume.v1";
 /** A regular checkout's own place, so it and an Express order never replace each other's. */
@@ -257,6 +258,8 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
       if (raw && record?.kind !== "express_receipt") await AsyncStorage.removeItem(KEY);
       if (checkoutRaw && !basket) await AsyncStorage.removeItem(CHECKOUT_KEY);
       if (!live()) return;
+      // A file came back, so the client was at that step: the link Android repeats does not cover it.
+      if ((record && back(record)) || (basket && back(basket))) dropHeldLink();
       if (record) set({ offer: record.kind === "express_receipt" ? record : null, offerOrder: null, recovered: back(record) });
       if (basket) {
         const recovered = back(basket);
@@ -428,6 +431,15 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     if (native()) void serial(() => Promise.all([KEY, CHECKOUT_KEY].map((key) => AsyncStorage.removeItem(key)))).catch(() => undefined);
   },
 }));
+
+/**
+ * Settles once a closed run's record and its file have been read. `load` joins
+ * the queue before it first waits, so this turn comes right after it.
+ */
+export function pickerRead(): Promise<void> {
+  void usePickerResume.getState().load();
+  return serial(async () => undefined);
+}
 
 // A launched picker is over once GRIDGO is in front again, answered or not: a
 // picker whose answer never arrives (the activity was recreated) must not hold

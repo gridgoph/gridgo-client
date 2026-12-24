@@ -7,8 +7,9 @@ import { create } from "zustand";
  * stack has no signed-in page to show then: it opens Welcome, and the session
  * lands on Home. So the page waits here for the tab shell, as an invite does.
  *
- * In memory only, so it can never open at a later launch. It goes when an
- * account leaves (`store/session.ts`), so nobody else opens it.
+ * In memory only: it opens at a later launch only if Android repeats the link
+ * itself (`hooks/useHeldLinkTurn.ts`). It goes when an account leaves
+ * (`store/session.ts`), so nobody else opens it.
  */
 type PendingPageState = {
   path: string | null;

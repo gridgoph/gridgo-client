@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 
 import { GridgoTabBar } from "@/components/GridgoTabBar";
 import { isBarTab, TABS } from "@/constants/tabs";
+import { useHeldLinkTurn } from "@/hooks/useHeldLinkTurn";
 import { useMembershipMatches } from "@/hooks/useMembershipMatches";
 import { useOpenPendingPage } from "@/hooks/useOpenPendingPage";
 import { useResumeOrder } from "@/hooks/useResumeOrder";
@@ -39,11 +40,12 @@ export default function TabsLayout() {
 
   // A group invite that opened the app before sign-in opens once the shell is up.
   const router = useRouter();
+  const { resumeFor, openFor } = useHeldLinkTurn(userId);
   /** A link has opened its page in this shell, so a saved order stays closed. */
   const linkOpened = useRef(false);
   const pendingInvite = usePendingGroupInvite((s) => s.token);
   useEffect(() => {
-    if (!userId || !pendingInvite) return;
+    if (!openFor || !pendingInvite) return;
     const frame = requestAnimationFrame(() => {
       // The join screen may already have opened it from the link itself.
       if (usePendingGroupInvite.getState().token !== pendingInvite) return;
@@ -52,12 +54,12 @@ export default function TabsLayout() {
       router.push({ pathname: "/express/group/join/[token]", params: { token: pendingInvite } });
     });
     return () => cancelAnimationFrame(frame);
-  }, [userId, pendingInvite, router]);
+  }, [openFor, pendingInvite, router]);
 
   // So does a member link: a new student scans the QR first and signs up second.
   const pendingJoin = usePendingJoin((s) => s.token);
   useEffect(() => {
-    if (!userId || !pendingJoin) return;
+    if (!openFor || !pendingJoin) return;
     const frame = requestAnimationFrame(() => {
       if (usePendingJoin.getState().token !== pendingJoin) return;
       usePendingJoin.getState().clear();
@@ -65,12 +67,12 @@ export default function TabsLayout() {
       router.push({ pathname: "/join/[token]", params: { token: pendingJoin } });
     });
     return () => cancelAnimationFrame(frame);
-  }, [userId, pendingJoin, router]);
+  }, [openFor, pendingJoin, router]);
 
   // And any other page a link started the app on.
-  useOpenPendingPage(userId, linkOpened);
+  useOpenPendingPage(openFor, linkOpened);
 
-  useResumeOrder(userId, linkOpened);
+  useResumeOrder(resumeFor, linkOpened);
 
   useMembershipMatches();
 
