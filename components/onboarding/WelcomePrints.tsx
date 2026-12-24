@@ -36,9 +36,10 @@ export function WelcomePrints() {
   /** How many have been dealt. The stacking order follows it halfway through a deal. */
   const [dealt, setDealt] = useState(0);
   const [front, setFront] = useState(0);
+  const [tags, setTags] = useState({ shops: 0, door: 0 });
   const turn = useSharedValue(0);
   const idle = useSharedValue(0);
-  const unit = Math.min(box.width / 320, box.height / 270, 1.6);
+  const unit = Math.min(box.width / 268, box.height / 252, 2);
 
   useEffect(() => {
     if (reduced || !focused) return;
@@ -61,8 +62,11 @@ export function WelcomePrints() {
       idle.set(0);
     };
   }, [idle, reduced, focused]);
-  const shops = useTrack(turn, unit, { at: [0, 1], x: [-84, -84], y: [96, 96], turn: [-5, -5] }, { idle, y: 3, turn: 1.5 });
-  const delivered = useTrack(turn, unit, { at: [0, 1], x: [82, 82], y: [110, 110], turn: [4, 4] }, { idle, y: 3, turn: 1.5, phase: 0.4 });
+  // Side by side under the stack, or apart when the text is too wide for that.
+  const apart = (tags.shops + tags.door) / 2 > 142 * unit;
+  const shopsY = apart ? -100 : 96;
+  const shops = useTrack(turn, unit, { at: [0, 1], x: [-74, -74], y: [shopsY, shopsY], turn: [-5, -5] }, { idle, y: 3, turn: 1.5 });
+  const delivered = useTrack(turn, unit, { at: [0, 1], x: [72, 72], y: [108, 108], turn: [4, 4] }, { idle, y: 3, turn: 1.5, phase: 0.4 });
 
   function onLayout({ nativeEvent: { layout } }: LayoutChangeEvent) {
     setBox({ width: layout.width, height: layout.height });
@@ -79,13 +83,13 @@ export function WelcomePrints() {
             <Card key={print.kind} index={index} turn={turn} unit={unit} kind={print.kind} name={print.name}
               zIndex={COUNT - ((index - front) % COUNT + COUNT) % COUNT} />
           ))}
-          {unit > 0.7 ? (
+          {unit > 0.75 ? (
             <>
               <Piece unit={unit} width={180} height={36} style={[{ zIndex: COUNT + 1 }, shops]}>
-                <Tag icon={<PrintSticker name="building" size={20} />}>Local shops</Tag>
+                <Tag onWidth={(shops) => setTags((current) => ({ ...current, shops }))} icon={<PrintSticker name="building" size={20} />}>Local shops</Tag>
               </Piece>
               <Piece unit={unit} width={180} height={36} style={[{ zIndex: COUNT + 1 }, delivered]}>
-                <Tag icon={<PrintSticker name="pin" size={20} />}>To your door</Tag>
+                <Tag onWidth={(door) => setTags((current) => ({ ...current, door }))} icon={<PrintSticker name="pin" size={20} />}>To your door</Tag>
               </Piece>
             </>
           ) : null}

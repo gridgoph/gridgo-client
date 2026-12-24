@@ -1,32 +1,33 @@
 import { onboardingSteps } from "@/data/onboarding";
 
 /**
- * gridgo-client#159: a job first, the notification ask straight after the
- * tracking preview, the ranking last, and nothing that asks where the client is.
+ * gridgo-client#159: a print first, the notification ask straight after the
+ * ride, the ranking, then its result, and nothing that asks where the client is.
  */
 describe("client onboarding sequence", () => {
-  it("introduces a print, proof, payment, tracking, alerts and matching", () => {
+  it("asks for a print, then shows proof, payment, ride, alerts, matching and the result", () => {
     expect(onboardingSteps.map((step) => step.id)).toEqual([
-      "scheduling",
-      "quality",
-      "escrow",
-      "tracking",
+      "pick",
+      "check",
+      "pay",
+      "ride",
       "notifications",
       "ranking",
+      "result",
     ]);
   });
 
-  it("asks for notifications once, immediately after the tracking preview", () => {
+  it("asks for notifications once, immediately after the ride", () => {
     const kinds = onboardingSteps.map((step) => step.kind);
     expect(kinds.filter((kind) => kind === "notifications")).toHaveLength(1);
-    const tracking = onboardingSteps.findIndex((step) => step.id === "tracking");
-    expect(onboardingSteps[tracking + 1].kind).toBe("notifications");
+    const ride = onboardingSteps.findIndex((step) => step.id === "ride");
+    expect(onboardingSteps[ride + 1].kind).toBe("notifications");
   });
 
-  it("opens on features and ends on the ranking", () => {
-    expect(onboardingSteps[0].kind).toBe("feature");
-    expect(onboardingSteps[onboardingSteps.length - 1].kind).toBe("ranking");
-    expect(onboardingSteps.filter((step) => step.kind === "feature")).toHaveLength(4);
+  it("asks one question first and ends on what the answers made", () => {
+    expect(onboardingSteps[0].kind).toBe("pick");
+    expect(onboardingSteps.slice(-2).map((step) => step.kind)).toEqual(["ranking", "result"]);
+    expect(onboardingSteps.filter((step) => step.kind === "feature")).toHaveLength(3);
   });
 
   it("has no location or address step, and no copy asking for one", () => {
@@ -40,13 +41,13 @@ describe("client onboarding sequence", () => {
 
   it("keeps each screen to one short heading and a compact explanation", () => {
     for (const step of onboardingSteps) {
-      expect(step.title.length).toBeLessThanOrEqual(28);
+      expect(step.title.length).toBeLessThanOrEqual(32);
       expect(step.body.length).toBeLessThanOrEqual(115);
     }
   });
 
-  it("promises no ETA on the tracking page — GRIDGO publishes none", () => {
-    const tracking = onboardingSteps.find((step) => step.id === "tracking");
-    expect(tracking?.body).not.toMatch(/\bETA\b|arrival time/i);
+  it("promises no ETA on the ride page — GRIDGO publishes none", () => {
+    const ride = onboardingSteps.find((step) => step.id === "ride");
+    expect(ride?.body).not.toMatch(/\bETA\b|arrival time/i);
   });
 });

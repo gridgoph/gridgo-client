@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Text, View, type ViewStyle } from "react-native";
 import Animated, { interpolate, useAnimatedStyle, type AnimatedStyle, type SharedValue } from "react-native-reanimated";
 
-import { gold, ink, paper } from "./art";
+import { ink, paper } from "./art";
 
 /** One property's value at each stop. `x` and `y` are stage units from the centre. */
 export type Track = {
@@ -61,15 +61,21 @@ export function Piece({ unit, width, height, style, children }: {
 }
 
 /** A small floating tag. The words repeat what the page says, so it is decoration. */
-export function Tag({ children, tone = "paper", icon }: { children: string; tone?: "paper" | "gold" | "ink"; icon?: ReactNode }) {
+export function Tag({ children, tone = "paper", icon, onWidth }: {
+  children: string;
+  tone?: "paper" | "ink";
+  icon?: ReactNode;
+  onWidth?: (width: number) => void;
+}) {
   const dark = tone === "ink";
   return (
     <View
+      onLayout={onWidth ? ({ nativeEvent }) => onWidth(Math.ceil(nativeEvent.layout.width)) : undefined}
       style={{
         flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "center",
         borderRadius: 999, borderWidth: 2, borderColor: dark ? paper : ink,
         paddingHorizontal: 12, paddingVertical: 6,
-        backgroundColor: dark ? ink : tone === "gold" ? gold : paper,
+        backgroundColor: dark ? ink : paper,
       }}
     >
       {icon}

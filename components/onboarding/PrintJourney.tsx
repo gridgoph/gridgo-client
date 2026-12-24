@@ -13,7 +13,7 @@ import { Piece, Tag, useTrack, type Track } from "./motion";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { PrintKind } from "@/lib/firstPrint";
 
-/** Where the picked tile sits, from the stage's centre, in points. Size 0 means nothing is picked. */
+/** Where the picked tile sits: across from the middle, down from the top of the pager, in points. Size 0 means nothing is picked. */
 export type TileOrigin = { x: number; y: number; dot: number };
 
 /** Page positions, in `data/onboarding.ts` order. */
@@ -23,12 +23,16 @@ const PRINT = 150;
 const LOOP_MS = 4200;
 /** Life for a while, then rest: nothing keeps moving behind someone who is reading. */
 const LOOPS = 4;
+/** A tag that has left is gone, not parked just past the edge where a smaller scene would show it. */
+const AWAY = [0, 1, 1, 0];
 
 type Props = {
   position: SharedValue<number>;
   origin: SharedValue<TileOrigin>;
   width: number;
   height: number;
+  /** The last page has more words, so its scene is a little shorter. */
+  resultHeight: number;
   active: number;
   kind: PrintKind;
 };
@@ -41,10 +45,12 @@ type Props = {
  * climbs to become the sun over the ride, and settles behind the front door.
  * Everything reads `position`, so a swipe scrubs the story in both directions.
  */
-export function PrintJourney({ position, origin, width, height, active, kind }: Props) {
+export function PrintJourney({ position, origin, width, height, resultHeight, active, kind }: Props) {
   const reduced = useReducedMotion();
   const theme = useThemeColors();
-  const unit = Math.min(width / 320, height / 300, 1.5);
+  // The scene is drawn to fill a 250 by 256 field, edge to edge on a phone.
+  const unit = Math.min(width / 250, height / 256, 2.2);
+  const resultUnit = Math.min(width / 268, resultHeight / 270, 2.2);
   /** Half the screen in stage units, so off-screen is off-screen on every phone. */
   const side = width / unit / 2;
   const idle = useSharedValue(0);
@@ -62,7 +68,11 @@ export function PrintJourney({ position, origin, width, height, active, kind }: 
 
   const stage = useAnimatedStyle(() => {
     const t = position.get();
-    return { opacity: interpolate(t, [DOOR, DOOR + 0.6, RESULT - 0.6, RESULT], [1, 0, 0, 1], "clamp") };
+    const ending = t > RANK;
+    return {
+      opacity: interpolate(t, [DOOR, DOOR + 0.6, RESULT - 0.6, RESULT], [1, 0, 0, 1], "clamp"),
+      transform: [{ translateY: ending ? (resultHeight - height) / 2 : 0 }, { scale: ending ? resultUnit / unit : 1 }],
+    };
   });
 
   const dot = useAnimatedStyle(() => {
@@ -73,8 +83,8 @@ export function PrintJourney({ position, origin, width, height, active, kind }: 
       opacity: t <= 0 ? 0 : 1,
       transform: [
         { translateX: interpolate(t, at, [from.x, 0, 0, 78 * unit, -14 * unit, 0, 0], "clamp") },
-        { translateY: interpolate(t, at, [from.y, -6 * unit, -10 * unit, -78 * unit, -4 * unit, -60 * unit, -4 * unit], "clamp") },
-        { scale: interpolate(t, at, [from.dot / (DOT * unit), 1, 1, 0.42, 1.02, 0.6, 1.04], "clamp") },
+        { translateY: interpolate(t, at, [from.y - height / 2, -6 * unit, -10 * unit, -78 * unit, -4 * unit, -60 * unit, -4 * unit], "clamp") },
+        { scale: interpolate(t, at, [from.dot / (DOT * unit), 1, 1, 0.42, 1.02, 0.6, 0.96], "clamp") },
       ],
     };
   });
@@ -90,7 +100,7 @@ export function PrintJourney({ position, origin, width, height, active, kind }: 
       opacity: t <= 0 ? 0 : from.dot > 0 ? 1 : interpolate(t, [0, 0.5], [0, 1], "clamp"),
       transform: [
         { translateX: interpolate(t, at, [from.x, 0, 0, -72 * unit, -62 * unit, 0, 0], "clamp") },
-        { translateY: interpolate(t, at, [from.dot > 0 ? from.y : -150 * unit, -10 * unit, 0, 6 * unit, 54 * unit, 0, -8 * unit], "clamp") - (hop + bump) * unit },
+        { translateY: interpolate(t, at, [from.dot > 0 ? from.y - height / 2 : -150 * unit, -10 * unit, 0, 6 * unit, 54 * unit, 0, -8 * unit], "clamp") - (hop + bump) * unit },
         { rotate: `${interpolate(t, [PICK, 0.5, CHECK, PAY, 2.5, RIDE, 3.5, DOOR, RANK, RESULT], [0, 12, -5, 0, -14, -3, 16, 0, 0, -5], "clamp")}deg` },
         { scale: interpolate(t, at, [from.dot > 0 ? (from.dot * 0.94) / (PRINT * unit) : 1, 1.08, 1, 0.5, 0.56, 0.7, 1.12], "clamp") },
       ],
@@ -149,7 +159,7 @@ export function PrintJourney({ position, origin, width, height, active, kind }: 
   const spin = useAnimatedStyle(() => ({
     transform: [{ rotate: `${position.get() * 900 + idle.get() * 1440}deg` }],
   }));
-  const speed = useTrack(position, unit, { at: [PAY + 0.6, RIDE, RIDE + 0.4], x: [-side, -side + 26, -side - 60], opacity: [0, 1, 0] }, { idle, y: 1.5 });
+  const speed = useTrack(position, unit, { at: [PAY + 0.6, RIDE, RIDE + 0.4], x: [-side - 60, -side + 14, -side - 60], opacity: [0, 1, 0] }, { idle, y: 1.5 });
 
   const door = useTrack(position, unit, { at: [RIDE + 0.1, DOOR, DOOR + 0.5], x: [side + 90, 44, 20], y: [-1, -1, -1], opacity: [1, 1, 0] });
   const bell = useAnimatedStyle(() => {
@@ -160,7 +170,7 @@ export function PrintJourney({ position, origin, width, height, active, kind }: 
     return {
       opacity: interpolate(t, [RIDE + 0.45, RIDE + 0.65, DOOR + 0.3, DOOR + 0.5], [0, 1, 1, 0], "clamp"),
       transform: [
-        { translateX: -76 * unit },
+        { translateX: -68 * unit },
         { translateY: interpolate(t, [RIDE + 0.4, DOOR - 0.12, DOOR], [-190, -46, -54], "clamp") * unit },
         { rotate: `${swing + interpolate(t, [RIDE + 0.5, RIDE + 0.75, DOOR], [-26, 18, -6], "clamp")}deg` },
       ],
@@ -171,13 +181,13 @@ export function PrintJourney({ position, origin, width, height, active, kind }: 
     const idling = idle.get() > 0 && idle.get() < 1;
     return {
       opacity: interpolate(position.get(), [DOOR - 0.15, DOOR, DOOR + 0.3], [0, 1, 0], "clamp") * (idling ? Math.max(0.35, 1 - beat) : 1),
-      transform: [{ translateX: -76 * unit }, { translateY: -60 * unit }, { scale: idling ? 0.92 + beat * 0.16 : 1 }],
+      transform: [{ translateX: -68 * unit }, { translateY: -60 * unit }, { scale: idling ? 0.92 + beat * 0.16 : 1 }],
     };
   });
 
-  const tagCheck = useTrack(position, unit, { at: [0.55, 0.88, CHECK, 1.45], x: [side + 70, 62, 66, side + 60], y: [-70, -98, -96, -120], turn: [34, 2, 6, 18], scale: [0.5, 1.12, 1, 0.7] }, { idle, y: 2.5 });
-  const tagPay = useTrack(position, unit, { at: [1.55, 1.88, PAY, 2.45], x: [-side - 70, -58, -62, -side - 70], y: [-70, -107, -104, -130], turn: [-34, -3, -7, -18], scale: [0.5, 1.12, 1, 0.7] }, { idle, y: 2.5 });
-  const tagRide = useTrack(position, unit, { at: [2.55, 2.88, RIDE, 3.45], x: [-side - 70, -62, -66, -side - 70], y: [-70, -88, -84, -110], turn: [-30, -1, -5, -14], scale: [0.5, 1.12, 1, 0.7] }, { idle, y: 2.5 });
+  const tagCheck = useTrack(position, unit, { at: [0.55, 0.88, CHECK, 1.45], x: [side + 70, 62, 66, side + 60], y: [-70, -98, -96, -120], turn: [34, 2, 6, 18], scale: [0.5, 1.12, 1, 0.7], opacity: AWAY }, { idle, y: 2.5 });
+  const tagPay = useTrack(position, unit, { at: [1.55, 1.88, PAY, 2.45], x: [-side - 70, -58, -62, -side - 70], y: [-70, -107, -104, -130], turn: [-34, -3, -7, -18], scale: [0.5, 1.12, 1, 0.7], opacity: AWAY }, { idle, y: 2.5 });
+  const tagRide = useTrack(position, unit, { at: [2.55, 2.88, RIDE, 3.45], x: [-side - 70, -62, -66, -side - 70], y: [-70, -88, -84, -110], turn: [-30, -1, -5, -14], scale: [0.5, 1.12, 1, 0.7], opacity: AWAY }, { idle, y: 2.5 });
 
   return (
     <View aria-hidden pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height }}>
@@ -198,12 +208,12 @@ export function PrintJourney({ position, origin, width, height, active, kind }: 
 
         <Piece unit={unit} width={200} height={200} style={crop}><CropMarks /></Piece>
         <Piece unit={unit} width={150} height={210} style={door}><FrontDoor /></Piece>
-        <Piece unit={unit} width={150} height={90} style={rings}><RingLines /></Piece>
+        <Piece unit={unit} width={132} height={80} style={rings}><RingLines /></Piece>
         <Piece unit={unit} width={104} height={104} style={[{ transformOrigin: "50% 12%" }, bell]}><Bell /></Piece>
 
         <Piece unit={unit} width={54} height={40} style={speed}>
           <View style={{ gap: 11 * unit }}>
-            {[34, 22, 40].map((length, i) => (
+            {[26, 16, 30].map((length, i) => (
               <View key={length} style={{ marginLeft: i === 1 ? 14 * unit : 0, width: length * unit, height: 5 * unit, borderRadius: 3 * unit, backgroundColor: theme.textPrimary }} />
             ))}
           </View>
@@ -239,9 +249,9 @@ export function PrintJourney({ position, origin, width, height, active, kind }: 
 
 // Nine pieces, for the nine dots. One is the spark.
 const BURST = [
-  { x: -122, y: -62, size: 15, color: coral }, { x: -88, y: -106, size: 10, color: mint }, { x: -36, y: -128, size: 13, color: gold },
-  { x: 40, y: -130, size: 10, color: coral }, { x: 92, y: -100, size: 0, color: gold }, { x: 128, y: -44, size: 13, color: mint },
-  { x: 126, y: 50, size: 10, color: gold }, { x: -132, y: 28, size: 11, color: mint }, { x: -104, y: 92, size: 0, color: paper },
+  { x: -116, y: -78, size: 15, color: coral }, { x: -88, y: -106, size: 10, color: mint }, { x: -36, y: -128, size: 13, color: gold },
+  { x: 40, y: -130, size: 10, color: coral }, { x: 92, y: -100, size: 0, color: gold }, { x: 122, y: -56, size: 13, color: mint },
+  { x: 121, y: 62, size: 10, color: gold }, { x: -122, y: 46, size: 11, color: mint }, { x: -100, y: 100, size: 0, color: paper },
 ] as const;
 
 function Burst({ index, unit, position, x, y, size, color }: (typeof BURST)[number] & { index: number; unit: number; position: SharedValue<number> }) {

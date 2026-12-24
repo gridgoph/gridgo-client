@@ -34,3 +34,11 @@ export function settlePage(index: number, dx: number, velocityX: number, width: 
   const turn = travelled > 0.3 ? 1 : travelled < -0.3 ? -1 : 0;
   return Math.max(0, Math.min(furthest, index + turn));
 }
+
+/**
+ * The scene takes every point its words leave. When very large text needs most
+ * of the page the scene keeps a third and the page scrolls.
+ */
+export function sceneHeight(pagerHeight: number, textHeight: number, width: number): number {
+  return Math.round(Math.max(120, pagerHeight * 0.34, Math.min(pagerHeight - textHeight, width * 1.4)));
+}

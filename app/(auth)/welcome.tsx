@@ -1,3 +1,4 @@
+import { Headline } from "@/components/onboarding/Headline";
 import { WelcomePrints } from "@/components/onboarding/WelcomePrints";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -59,13 +60,7 @@ export default function WelcomeScreen() {
 
           <View className="gg-page gap-6 pb-2">
             <View className="items-center gap-3">
-              <Text
-                className="w-full text-center text-h1 text-text-primary"
-                accessibilityRole="header"
-                maxFontSizeMultiplier={1.5}
-              >
-                Print with a local shop
-              </Text>
+              <Headline>Print with a local shop</Headline>
               <Text className="w-full max-w-80 text-center text-body-lg text-text-secondary">
                 Send a file and find a printer that fits your deadline and budget.
               </Text>

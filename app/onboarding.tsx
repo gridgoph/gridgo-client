@@ -16,6 +16,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Headline } from "@/components/onboarding/Headline";
 import { PrintJourney, type TileOrigin } from "@/components/onboarding/PrintJourney";
 import { PrintPicker } from "@/components/onboarding/PrintPicker";
 import { PrintPlan } from "@/components/onboarding/PrintPlan";
@@ -25,7 +26,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrioritySorter } from "@/components/PrioritySorter";
 import { Screen } from "@/components/Screen";
-import { onboardingSteps } from "@/data/onboarding";
+import { onboardingSteps, type OnboardingStepId } from "@/data/onboarding";
 import {
   onboardingPushButtons,
   onboardingPushMode,
@@ -34,7 +35,7 @@ import {
   rankingIndex,
 } from "@/lib/onboardingFlow";
 import { resolveOnboardingDismissTarget } from "@/lib/onboardingExit";
-import { estimatePagerHeight, settlePage } from "@/lib/onboardingStage";
+import { estimatePagerHeight, sceneHeight, settlePage } from "@/lib/onboardingStage";
 import { usePriorityDraft } from "@/hooks/usePriorityDraft";
 import { isCompleteRanking } from "@/lib/priorities";
 import { productCategoriesNow } from "@/lib/api";
@@ -52,6 +53,7 @@ import { useSession } from "@/store/session";
 const TOTAL = onboardingSteps.length;
 const RANKING = rankingIndex(onboardingSteps);
 const RESULT = TOTAL - 1;
+const STORY = ["check", "pay", "ride", "notifications"] as const;
 /** Long enough to watch the print travel. The next tap never waits for it. */
 const TRAVEL_MS = 640;
 const SETTLE_MS = 380;
@@ -89,7 +91,12 @@ export default function OnboardingScreen() {
       : estimatePagerHeight(windowHeight, insets.top, insets.bottom);
   const colors = useThemeColors();
   const [dragging, setDragging] = useState(false);
-  const artHeight = Math.max(100, Math.min(width * 1.12, pagerHeight * 0.67, pagerHeight - 184 * fontScale));
+  /** How tall each scene page's words came out, by step. */
+  const [words, setWords] = useState<Partial<Record<OnboardingStepId, number>>>({});
+  const wordsGuess = 190 * fontScale;
+  // One height for the whole story, so the road never jumps between pages.
+  const artHeight = sceneHeight(pagerHeight, Math.max(...STORY.map((id) => words[id] ?? wordsGuess)), width);
+  const resultHeight = sceneHeight(pagerHeight, words.result ?? wordsGuess + 60, width);
   const step = onboardingSteps[index];
 
   // The first print. Kept on this phone, for this account.
@@ -98,6 +105,7 @@ export default function OnboardingScreen() {
   const choices = firstPrintChoices(productCategoriesNow());
   const choice = choices.find((entry) => entry.code === answer) ?? null;
   const pager = useRef<View>(null);
+  const [scrolled, setScrolled] = useState(0);
   const servicesOn = usePlatformSettings((s) => orderFlowOn(s.settings) || oneOrderOn(s.settings));
 
   // Ranking: the order on screen, against the one GRIDGO holds.
@@ -212,7 +220,7 @@ export default function OnboardingScreen() {
   function placeOrigin(x: number, y: number, dot: number) {
     if (index !== 0) return;
     pager.current?.measureInWindow((left, top) => {
-      origin.set({ x: x - left - width / 2, y: y - top - artHeight / 2, dot });
+      origin.set({ x: x - left - width / 2, y: y - top, dot });
     });
   }
 
@@ -304,7 +312,7 @@ export default function OnboardingScreen() {
           <Text className="text-h1 text-text-primary" accessibilityRole="header">{page.title}</Text>
           <View className="grow justify-center">
             <PrintPicker choices={choices} selected={choice?.code ?? null} columns={columns} size={tile}
-              position={position} disabled={locked} onChoose={choose} onPlace={placeOrigin} />
+              position={position} disabled={locked} moved={scrolled} onChoose={choose} onPlace={placeOrigin} />
           </View>
         </View>
       );
@@ -351,9 +359,13 @@ export default function OnboardingScreen() {
       : page.id === "ride" && choice ? `Follow your ${choice.noun}` : page.title;
     return (
       <>
-        <View style={{ height: artHeight }} />
-        <View className="gg-page grow items-center gap-3 pb-4 pt-3">
-          <Text className="text-center text-h1 text-text-primary" accessibilityRole="header">{title}</Text>
+        <View style={{ height: page.kind === "result" ? resultHeight : artHeight }} />
+        <View className="gg-page items-center gap-3 pb-4 pt-1"
+          onLayout={({ nativeEvent: { layout } }) => {
+            const height = Math.ceil(layout.height);
+            setWords((current) => (current[page.id] === height ? current : { ...current, [page.id]: height }));
+          }}>
+          <Headline>{page.kind === "result" ? title.replace(", ", ",\n") : title}</Headline>
           {page.kind === "result" && isCompleteRanking(order) ? <PrintPlan ranking={order} /> : null}
           <Trail index={onboardingSteps.indexOf(page)} position={position} width={width}>
             <Text className="max-w-sm text-center text-body-lg text-text-secondary">{page.body}</Text>
@@ -393,7 +405,7 @@ export default function OnboardingScreen() {
 
       <GestureDetector gesture={swipe} touchAction="pan-y">
         <View ref={pager} collapsable={false} className="flex-1 overflow-hidden" onLayout={onPagerLayout}>
-          <PrintJourney position={position} origin={origin} width={width} height={artHeight} active={index}
+          <PrintJourney position={position} origin={origin} width={width} height={artHeight} resultHeight={resultHeight} active={index}
             kind={choice?.kind ?? "sticker"} />
           {onboardingSteps.map((page, pageIndex) => (
             <Page key={page.id} active={pageIndex === index} index={pageIndex} position={position} width={width}>
@@ -402,6 +414,8 @@ export default function OnboardingScreen() {
                 nestedScrollEnabled
                 overScrollMode="never"
                 contentContainerStyle={{ flexGrow: 1 }}
+                onScrollEndDrag={page.kind === "pick" ? () => setScrolled((count) => count + 1) : undefined}
+                onMomentumScrollEnd={page.kind === "pick" ? () => setScrolled((count) => count + 1) : undefined}
                 showsVerticalScrollIndicator={false}
               >
                 {pageBody(page)}

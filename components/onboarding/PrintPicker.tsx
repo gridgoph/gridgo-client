@@ -19,6 +19,8 @@ type Props = {
   /** The pager: 0 on this page. The picked print leaves with the scene, the rest stay behind. */
   position: SharedValue<number>;
   disabled: boolean;
+  /** Changes when the page has scrolled under the tiles. */
+  moved: number;
   onChoose: (choice: FirstPrintChoice) => void;
   /** The picked dot's place on screen, whenever it may have moved. */
   onPlace: (x: number, y: number, size: number) => void;
@@ -38,7 +40,7 @@ export function PrintPicker({ choices, selected, columns, ...rest }: Props) {
 
 const TILTS = [-6, 5, 4, -5, 6, -4];
 
-function Tile({ choice, index, selected, size, position, disabled, onChoose, onPlace }: Omit<Props, "choices" | "selected" | "columns"> & {
+function Tile({ choice, index, selected, size, position, disabled, moved, onChoose, onPlace }: Omit<Props, "choices" | "selected" | "columns"> & {
   choice: FirstPrintChoice; index: number; selected: boolean;
 }) {
   const colors = useThemeColors();
@@ -62,6 +64,11 @@ function Tile({ choice, index, selected, size, position, disabled, onChoose, onP
       if (width > 0) onPlace(x + width / 2, y + width / 2, width);
     });
   }
+
+  // A remembered answer arrives after the tiles do, and a scroll moves them.
+  const placeNow = useRef(place);
+  useEffect(() => { placeNow.current = place; });
+  useEffect(() => { if (selected) placeNow.current(); }, [selected, moved]);
 
   const light = useAnimatedStyle(() => ({ transform: [{ scale: lit.get() }] }));
   const print = useAnimatedStyle(() => ({
@@ -87,10 +94,7 @@ function Tile({ choice, index, selected, size, position, disabled, onChoose, onP
       accessibilityState={{ checked: selected, disabled }}
       aria-checked={selected}
       disabled={disabled}
-      onPress={() => {
-        onChoose(choice);
-        place();
-      }}
+      onPress={() => onChoose(choice)}
       className="items-center gap-1 px-1 active:opacity-80"
     >
       <Animated.View style={handover}>
