@@ -1,6 +1,6 @@
 import { X } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Dimensions, Modal, PanResponder, Pressable, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { Dimensions, Modal, PanResponder, Pressable, Text, View, type ViewStyle } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Animated, {
   interpolate,
@@ -216,8 +216,9 @@ export function Sheet({
       >
         {/* The scrim dims what is behind and dismisses on tap. Safe here: a
             picker holds no work, so nothing is lost by closing it. */}
-        <Animated.View
-          style={[{ ...ABSOLUTE_FILL, backgroundColor: colors.scrim }, scrimStyle, rested && SCRIM_AT_REST]}
+        <RestingView
+          rest={rested ? SCRIM_AT_REST : null}
+          style={[{ ...ABSOLUTE_FILL, backgroundColor: colors.scrim }, scrimStyle]}
         >
           <Pressable
             accessibilityRole="button"
@@ -225,15 +226,15 @@ export function Sheet({
             onPress={close}
             style={{ flex: 1 }}
           />
-        </Animated.View>
+        </RestingView>
 
-        <Animated.View
+        <RestingView
+          rest={rested ? AT_REST : null}
           accessibilityViewIsModal
           accessibilityLabel={title}
           className="overflow-hidden rounded-t-card border-t border-outline bg-surface"
           style={[
             sheetStyle,
-            rested && AT_REST,
             {
               maxHeight: screenHeight * maxHeightRatio,
               paddingBottom: header === "none" ? 0 : Math.max(insets.bottom, 12),
@@ -282,11 +283,27 @@ export function Sheet({
           )}
 
           {children}
-        </Animated.View>
+        </RestingView>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
+
+/**
+ * A view whose `rest` style is drawn over everything Reanimated hands to React.
+ *
+ * Reanimated also copies a value back into React's style once it is a second
+ * old, and draws that copy last. When launch holds the slide up, the copy is
+ * the off-screen position, and it would cover a rest style passed in `style`.
+ * The copy comes twice, in the style and as a plain prop, so `rest` does too.
+ */
+const RestingView = Animated.createAnimatedComponent(function RestingHost({
+  rest,
+  style,
+  ...props
+}: ComponentProps<typeof View> & { rest: ViewStyle | null }) {
+  return <View {...props} {...rest} style={[style, rest]} />;
+});
 
 /** Where the open sheet stands, in React's own style. A running animation still draws over it. */
 const AT_REST = { transform: [{ translateY: 0 }] };
