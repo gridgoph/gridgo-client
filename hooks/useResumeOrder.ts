@@ -1,5 +1,5 @@
 import { usePathname, useRouter } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 import { oneOrderOn } from "@/lib/oneOrder";
 import { placeFor, useOrderResume } from "@/store/orderResume";
@@ -13,9 +13,10 @@ import { usePlatformSettings } from "@/store/platformSettings";
  * GRIDGO's current settings, because a stored switch is never trusted, and
  * opens the order on top so back returns Home. Someone who has already moved
  * on is left where they are. The mission popup opens by itself over Home, so
- * the order waits for it to close.
+ * the order waits for it to close. A link that opened another page
+ * (`linkOpened`) is what they asked for, so the saved order stays closed.
  */
-export function useResumeOrder(userId: string | null): void {
+export function useResumeOrder(userId: string | null, linkOpened?: RefObject<boolean>): void {
   const router = useRouter();
   const path = usePathname();
   /** Who this launch has already been decided for. */
@@ -32,6 +33,7 @@ export function useResumeOrder(userId: string | null): void {
       decided.current = userId;
       if (useOrderResume.getState().screen || path !== "/home") return;
       const request = useOrderResume.getState().takeLink();
+      if (!request && linkOpened?.current) return;
       const place = placeFor(userId);
       if (request) {
         router.push({ pathname: "/services", params: request });
@@ -44,5 +46,5 @@ export function useResumeOrder(userId: string | null): void {
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [userId, on, hydrated, link, path, router]);
+  }, [userId, on, hydrated, link, path, router, linkOpened]);
 }

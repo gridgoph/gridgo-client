@@ -40,6 +40,7 @@ import { clearRecentOrders } from "@/lib/recentOrders";
 import { useInviteClaim } from "@/store/inviteClaim";
 import { useOrderLinks } from "@/store/oneOrderLinks";
 import { useOrderResume } from "@/store/orderResume";
+import { usePendingPage } from "@/store/pendingPage";
 import { usePickerResume } from "@/store/pickerResume";
 import { markSignupPending } from "@/store/signupFlow";
 import { usePriorities } from "@/store/priorities";
@@ -566,6 +567,13 @@ useSession.subscribe((state, previous) => {
     forgetAppleRevocation();
   // So does the order a client was on: the next person never opens it.
   if (state.signingOut && !previous.signingOut) useOrderResume.getState().reset();
+  // And a page a link is still waiting to open, however that account left.
+  if (
+    (state.signingOut && !previous.signingOut) ||
+    (state.otherAccount && !previous.otherAccount) ||
+    (previous.user && state.user?.id !== previous.user.id)
+  )
+    usePendingPage.getState().clear();
   // And which request each finished order came from.
   if (state.signingOut && !previous.signingOut) useOrderLinks.getState().reset();
   // A step saved behind a picker belongs to the person who opened it (gridgo-client#548).

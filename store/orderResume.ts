@@ -90,6 +90,8 @@ export const useOrderResume = create<OrderResumeState>()(
       name: "gridgo.client.orderResume.v1",
       storage: createPersistStorage<Saved>(),
       partialize: ({ owner, place }) => ({ owner, place }),
+      // The saved copy is read after launch: an order already on screen is newer.
+      merge: (saved, current) => (current.owner ? current : { ...current, ...(saved as Saved | undefined) }),
       onRehydrateStorage: () => () => {
         useOrderResume.setState({ hydrated: true });
       },
