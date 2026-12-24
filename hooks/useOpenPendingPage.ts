@@ -1,0 +1,24 @@
+import { useRouter } from "expo-router";
+import { useEffect, type RefObject } from "react";
+
+import { openFromNotification } from "@/lib/tabReturn";
+import { usePendingPage } from "@/store/pendingPage";
+
+/**
+ * Opens the page a link was holding, once the tab shell is up. It goes on top
+ * of Home, so Back leads there. `opened` tells the shell a link has had its say.
+ */
+export function useOpenPendingPage(userId: string | null, opened: RefObject<boolean>): void {
+  const router = useRouter();
+  const path = usePendingPage((s) => s.path);
+  useEffect(() => {
+    if (!userId || !path) return;
+    const frame = requestAnimationFrame(() => {
+      const page = usePendingPage.getState().take();
+      if (!page) return;
+      opened.current = true;
+      openFromNotification(router, page, null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [userId, path, router, opened]);
+}

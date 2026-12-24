@@ -97,7 +97,7 @@ export function usePickerResumeCard(focused = true): PickerResumeCardView | null
       ? { title: CHECKOUT_RESUME_TITLE, line: CHECKOUT_RESUME_LINE, orderId: null }
       : null;
   }
-  return { title: RECEIPT_RESUME_TITLE, line: receiptResumeLine(payLeftLabel(due.payBy, now, clockKnown)), orderId: offer.orderId };
+  return { title: RECEIPT_RESUME_TITLE, line: receiptResumeLine(payLeftLabel(due.payBy, now, clockKnown), offer.closed), orderId: offer.orderId };
 }
 
 /** One tap opens the order's QR receipt, or checkout; the record is removed before it does. */

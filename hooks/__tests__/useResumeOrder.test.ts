@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { useResumeOrder } from "@/hooks/useResumeOrder";
 import { startingDraft } from "@/lib/orderDraft";
 import { useOrderResume } from "@/store/orderResume";
+import { usePendingPage } from "@/store/pendingPage";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { setFlows } from "@/test/flowSwitches";
 
@@ -18,6 +19,7 @@ beforeEach(() => {
   mockRouter.push.mockClear();
   mockPath = "/home";
   resume().reset();
+  usePendingPage.getState().clear();
   useOrderResume.setState({ hydrated: true });
   usePlatformSettings.setState({ settings: null });
 });
@@ -74,6 +76,18 @@ it("opens the request of the link that launched the app before anything kept", a
   await renderHook(() => useResumeOrder("client_1"));
   await frame();
   expect(mockRouter.push.mock.calls).toEqual([[request]]);
+});
+
+it("stays closed while a link still waits to open, whichever comes first in the frame", async () => {
+  setFlows({ one: true });
+  useOrderResume.setState({ owner: "client_1", place: { request: "ofr_1" } });
+  usePendingPage.getState().hold("/settings");
+  const hook = await renderHook(() => useResumeOrder("client_1"));
+  await frame();
+  usePendingPage.getState().take();
+  await hook.rerender(undefined);
+  await frame();
+  expect(mockRouter.push).not.toHaveBeenCalled();
 });
 
 it.each([
