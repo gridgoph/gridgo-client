@@ -73,6 +73,16 @@ it.each([["/settings"], ["/order/ord_1"], [`/express/group/join/${TOKEN}`], [`/j
   },
 );
 
+it("never saves the link itself, and forgets its mark with the order", async () => {
+  await killedOnOrder(`/join/${TOKEN}`);
+  expect(useOrderResume.getState().openedBy).toEqual(expect.any(Number));
+  expect(await AsyncStorage.getItem("gridgo.client.orderResume.v1")).not.toContain(TOKEN);
+  const screenId = {};
+  useOrderResume.getState().remember(screenId, "u1", ORDER);
+  useOrderResume.getState().leave(screenId);
+  expect(useOrderResume.getState().openedBy).toBeNull();
+});
+
 it("opens another link, and leaves the order saved", async () => {
   await killedOnOrder("/settings");
   await launch("/order/ord_1");

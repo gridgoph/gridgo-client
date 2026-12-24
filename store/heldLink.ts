@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 
 import { joinTokenInPath } from "@/lib/memberships";
-import { requestInPath, useOrderResume } from "@/store/orderResume";
+import { linkMark, requestInPath, useOrderResume } from "@/store/orderResume";
 import { inviteTokenInPath, usePendingGroupInvite } from "@/store/pendingGroupInvite";
 import { usePendingJoin } from "@/store/pendingJoin";
 import { pageInPath, usePendingPage } from "@/store/pendingPage";
@@ -30,5 +30,5 @@ export function holdLink(path: string, initial: boolean): void {
   else if (request) useOrderResume.getState().hold(request);
   else if (page) usePendingPage.getState().hold(page);
   // Only Android hands a closed app the link it was first opened with again.
-  useOrderResume.setState(initial && Platform.OS === "android" ? { opener: path, tapped: false } : { tapped: true });
+  useOrderResume.setState(initial && Platform.OS === "android" ? { opener: linkMark(path), tapped: false } : { tapped: true });
 }

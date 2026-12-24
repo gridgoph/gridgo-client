@@ -50,8 +50,8 @@ export type OrderPlace =
 type Saved = {
   owner: string | null;
   place: OrderPlace | null;
-  /** The link that had started the app when this order was on screen. Android only. */
-  openedBy?: string | null;
+  /** `linkMark` of the link that had started the app when this order was on screen. Android only. */
+  openedBy?: number | null;
 };
 type OrderResumeState = Saved & {
   hydrated: boolean;
@@ -59,8 +59,8 @@ type OrderResumeState = Saved & {
   screen: object | null;
   /** A request link that opened the app before anyone was signed in. */
   link: RequestLink | null;
-  /** The link that started this run of the app (`store/heldLink.ts`), and whether another was tapped since. */
-  opener: string | null;
+  /** `linkMark` of the link that started this run of the app (`store/heldLink.ts`), and whether another was tapped since. */
+  opener: number | null;
   tapped: boolean;
   remember: (screen: object, owner: string, place: OrderPlace | null) => void;
   /** The order screen closed. `keep` when the session ended rather than the visit. */
@@ -85,7 +85,7 @@ export const useOrderResume = create<OrderResumeState>()(
       remember: (screen, owner, place) => set({ screen, owner, place, openedBy: get().opener }),
       leave: (screen, keep = false) => {
         if (get().screen !== screen) return;
-        set(keep ? { screen: null } : { screen: null, owner: null, place: null });
+        set(keep ? { screen: null } : { screen: null, owner: null, place: null, openedBy: null });
       },
       prepare: (owner, draft) => set({ owner, place: { draft }, openedBy: get().opener }),
       hold: (link) => set({ link }),
@@ -94,7 +94,8 @@ export const useOrderResume = create<OrderResumeState>()(
         if (link) set({ link: null });
         return link;
       },
-      reset: () => set({ owner: null, place: null, screen: null, link: null }),
+      // `opener` stays: it is about this run of the app, not about the account.
+      reset: () => set({ owner: null, place: null, screen: null, link: null, openedBy: null }),
     }),
     {
       name: "gridgo.client.orderResume.v1",
@@ -115,9 +116,16 @@ export function placeFor(owner: string | null | undefined): OrderPlace | null {
   return owner && saved.owner === owner ? saved.place : null;
 }
 
+/** Enough to tell a link from another. The link itself may hold an invite's token, so it is never saved. */
+export function linkMark(link: string): number {
+  let mark = 5381;
+  for (let i = 0; i < link.length; i++) mark = (Math.imul(mark, 33) ^ link.charCodeAt(i)) >>> 0;
+  return mark;
+}
+
 /** Whether this account's order was started after the very link that is said to have started the app now. */
 export function orderIsBack(saved: OrderResumeState, owner: string | null): boolean {
-  return !!owner && saved.owner === owner && !!saved.place && !saved.tapped && !!saved.opener && saved.openedBy === saved.opener;
+  return !!owner && saved.owner === owner && !!saved.place && !saved.tapped && saved.opener !== null && saved.openedBy === saved.opener;
 }
 
 export function draftFor(owner: string | null | undefined): OrderDraft | undefined {
