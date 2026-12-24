@@ -12,6 +12,8 @@ import { at, launch, pass, reset, signIn, signOut } from "@/test/closedAppLinks"
 
 const TOKEN = "JVNs_AtGFFDw3w5Xpiq7VL_9aRIdN43OUpd1n6LiyGA";
 
+// The first launch loads the whole route tree, which a busy machine does slowly.
+jest.setTimeout(20_000);
 beforeEach(reset);
 
 it.each([

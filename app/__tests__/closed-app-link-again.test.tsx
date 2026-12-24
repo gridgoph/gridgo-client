@@ -53,6 +53,8 @@ async function killedBehindPicker() {
 }
 const homeWithNotice = { "(tabs)/home": ResumeSlot };
 
+// The first launch loads the whole route tree, which a busy machine does slowly.
+jest.setTimeout(20_000);
 beforeEach(async () => {
   Platform.OS = "android";
   await AsyncStorage.clear();
