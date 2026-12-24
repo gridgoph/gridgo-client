@@ -15,7 +15,8 @@ import {
 } from "@/lib/pickerResume";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { useCart } from "@/store/cart";
-import { dropHeldLink } from "@/store/heldLink";
+import { dropHeldLink, linkIsHeld } from "@/store/heldLink";
+import { linkRepeats, useOrderResume } from "@/store/orderResume";
 
 const KEY = "gridgo.client.pickerResume.v1";
 /** A regular checkout's own place, so it and an Express order never replace each other's. */
@@ -49,7 +50,8 @@ function removeIfAttempt(attemptId: string): Promise<boolean> {
 let attemptSeq = 0;
 
 type PickerAttempt = { id: string; orderId: string | null; launched: boolean };
-type Receipt = Extract<PickerResumeRecord, { kind: "express_receipt" }>;
+/** `closed`: the picker was closed without choosing anything. */
+type Receipt = Extract<PickerResumeRecord, { kind: "express_receipt" }> & { closed?: boolean };
 type CheckoutReceipt = Extract<PickerResumeRecord, { kind: "checkout_receipt" }>;
 /** No assets means the file did not come back: checkout says so. */
 type CheckoutRecovery = CheckoutReceipt & { assets: PickedAsset[] };
@@ -187,7 +189,8 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     const owner = get().owner;
     // A browser tab is not closed behind its file dialog, and the dialog must open within the tap.
     if (native() && owner) {
-      const record: PickerResumeRecord = { ...target, attemptId, userId: owner, at: Date.now() };
+      const { opener } = useOrderResume.getState();
+      const record: PickerResumeRecord = { ...target, attemptId, userId: owner, at: Date.now(), ...(opener !== null ? { openedBy: opener } : {}) };
       await Promise.all([
         serial(() => AsyncStorage.setItem(keyOf(target.kind), JSON.stringify(record))).catch(() => undefined),
         nextFrame(),
@@ -250,8 +253,8 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
       const back = (from: PickerResumeRecord) => (from === last && (assets?.length || (unread && from.kind !== "express_receipt" && from.kind !== "express_files"))
         ? { ...from, assets: assets ?? [] } : null);
       const canceled = record !== null && record === last && !!answer && "canceled" in answer && answer.canceled;
-      record = canceled ? null : usable(record);
-      // A closed picker still offers the way back to checkout, which lost what was typed there.
+      // A closed picker still offers the way back to a payment: Express has minutes left, and checkout lost what was typed there.
+      record = canceled && record?.kind !== "express_receipt" ? null : usable(record);
       basket = usable(basket);
       if (!record && !basket) clearPendingPicks();
       // Checkout's record goes when its basket has been read and the file is handed over.
@@ -259,12 +262,16 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
       if (checkoutRaw && !basket) await AsyncStorage.removeItem(CHECKOUT_KEY);
       if (!live()) return;
       // A file came back, so the client was at that step: the link Android repeats does not cover it.
-      if ((record && back(record)) || (basket && back(basket))) dropHeldLink();
-      if (record) set({ offer: record.kind === "express_receipt" ? record : null, offerOrder: null, recovered: back(record) });
+      // A record without a mark is from an older version, or from a run no link started.
+      const returned = [record, basket].find((from) => from && back(from));
+      if (returned && (returned.openedBy === undefined || linkRepeats(returned.openedBy))) dropHeldLink();
+      if (record) set({ offer: record.kind === "express_receipt" ? { ...record, ...(canceled ? { closed: true } : {}) } : null, offerOrder: null, recovered: back(record) });
       if (basket) {
         const recovered = back(basket);
         set(recovered ? { recovered } : { checkoutOffer: basket });
         get().basketMoved();
+        // Still offered, so its card on Home goes before the link too.
+        if (get().checkoutOffer && linkRepeats(basket.openedBy)) dropHeldLink();
       }
     }).catch(() => undefined);
     offer = get().offer;
@@ -277,12 +284,15 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
         await get().dismiss();
         return;
       }
+      // The payment is still due: its card goes before the link Android repeats.
+      if (linkRepeats(offer.openedBy)) dropHeldLink();
       // Until GRIDGO confirms the order, a second restart must still have
       // the original Home fallback even if the native result was consumed.
       if (get().recovered?.attemptId === attemptId && !(await removeIfAttempt(attemptId))) return;
       if (live() && get().offer?.attemptId === attemptId) set({ offerOrder: order });
     } catch {
-      // Unconfirmed: the card stays hidden until a read answers.
+      // Unconfirmed: the card stays hidden until a read answers. The payment may still be due, so the repeated link stays closed.
+      if (live() && get().offer?.attemptId === attemptId && linkRepeats(offer.openedBy)) dropHeldLink();
     }
   },
 
@@ -434,11 +444,15 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
 
 /**
  * Settles once a closed run's record and its file have been read. `load` joins
- * the queue before it first waits, so this turn comes right after it.
+ * the queue before it first waits, so this turn comes right after it. Only an
+ * Express payment that a held link may be repeated over waits for its order
+ * too: whether it is still due decides if that link opens.
  */
-export function pickerRead(): Promise<void> {
-  void usePickerResume.getState().load();
-  return serial(async () => undefined);
+export async function pickerRead(): Promise<void> {
+  const loaded = usePickerResume.getState().load();
+  await serial(async () => undefined);
+  const { offer } = usePickerResume.getState();
+  if (offer && linkIsHeld() && linkRepeats(offer.openedBy)) await loaded.catch(() => undefined);
 }
 
 // A launched picker is over once GRIDGO is in front again, answered or not: a

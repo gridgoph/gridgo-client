@@ -15,7 +15,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
  * When Android closes the app in the background it later starts it with the
  * link it was first opened with, as if that had been tapped again. Nothing
  * tells the two apart, so what the client was in the middle of goes first:
- * a file or receipt that came back from the picker (`pickerResume` drops the
+ * a file or payment left at the picker (`store/pickerResume.ts` drops the
  * link), or a saved order started after that same link opened the app.
  */
 export function useHeldLinkTurn(userId: string | null): { resumeFor: string | null; openFor: string | null } {

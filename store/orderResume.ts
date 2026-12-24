@@ -123,9 +123,14 @@ export function linkMark(link: string): number {
   return mark;
 }
 
+/** Whether the link that is said to have started the app now is the one `mark` was made from, with no other tapped since. */
+export function linkRepeats(mark: number | null | undefined, now: Pick<OrderResumeState, "opener" | "tapped"> = useOrderResume.getState()): boolean {
+  return !now.tapped && now.opener !== null && mark === now.opener;
+}
+
 /** Whether this account's order was started after the very link that is said to have started the app now. */
 export function orderIsBack(saved: OrderResumeState, owner: string | null): boolean {
-  return !!owner && saved.owner === owner && !!saved.place && !saved.tapped && saved.opener !== null && saved.openedBy === saved.opener;
+  return !!owner && saved.owner === owner && !!saved.place && linkRepeats(saved.openedBy, saved);
 }
 
 export function draftFor(owner: string | null | undefined): OrderDraft | undefined {
