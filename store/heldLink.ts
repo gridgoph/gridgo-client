@@ -17,6 +17,12 @@ export function dropHeldLink(): void {
   usePendingPage.getState().clear();
 }
 
+/** Whether a link still waits to be opened. */
+export function linkIsHeld(): boolean {
+  return !!(usePendingGroupInvite.getState().token || usePendingJoin.getState().token
+    || useOrderResume.getState().link || usePendingPage.getState().path);
+}
+
 /** Keeps a link until someone is signed in. Only the last one tapped waits. */
 export function holdLink(path: string, initial: boolean): void {
   const token = inviteTokenInPath(path);

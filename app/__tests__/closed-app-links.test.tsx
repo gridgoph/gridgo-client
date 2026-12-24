@@ -4,8 +4,10 @@ import { router } from "expo-router";
 import { CONNECTION_ERROR_MESSAGE } from "@/lib/connectionError";
 import { useLegalConsent } from "@/store/legalConsent";
 import { useOrderResume } from "@/store/orderResume";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { usePriorities } from "@/store/priorities";
 import { useSession } from "@/store/session";
+import { setFlows } from "@/test/flowSwitches";
 import { at, launch, pass, reset, signIn, signOut } from "@/test/closedAppLinks";
 
 const TOKEN = "JVNs_AtGFFDw3w5Xpiq7VL_9aRIdN43OUpd1n6LiyGA";
@@ -75,6 +77,20 @@ it("leaves a saved order closed when the link opened another page", async () => 
   await signIn();
   expect(at()).toBe("/settings");
   expect(useOrderResume.getState().place).toEqual({ request: "ofr_1" });
+  await act(async () => router.back());
+  await pass();
+  expect(at()).toBe("/home");
+});
+
+it("keeps it closed on the way back too, when GRIDGO's settings come late", async () => {
+  useOrderResume.setState({ owner: "u1", place: { request: "ofr_1" } });
+  usePlatformSettings.setState({ settings: null });
+  await launch("/settings");
+  await signIn();
+  await act(async () => router.back());
+  await act(async () => setFlows({ one: true }));
+  await pass();
+  expect(at()).toBe("/home");
 });
 
 it.each([["/nonsense/page"], ["/legal/v1"]])("leaves %s as it was", async (link) => {

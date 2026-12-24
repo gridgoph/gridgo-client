@@ -2,6 +2,7 @@ import { usePathname, useRouter } from "expo-router";
 import { useEffect, useRef, type RefObject } from "react";
 
 import { oneOrderOn } from "@/lib/oneOrder";
+import { linkIsHeld } from "@/store/heldLink";
 import { placeFor, useOrderResume } from "@/store/orderResume";
 import { usePlatformSettings } from "@/store/platformSettings";
 
@@ -33,7 +34,8 @@ export function useResumeOrder(userId: string | null, linkOpened?: RefObject<boo
       decided.current = userId;
       if (useOrderResume.getState().screen || path !== "/home") return;
       const request = useOrderResume.getState().takeLink();
-      if (!request && linkOpened?.current) return;
+      // Two callbacks of one frame run in either order on a phone, so the link may not have opened yet.
+      if (!request && (linkOpened?.current || linkIsHeld())) return;
       const place = placeFor(userId);
       if (request) {
         router.push({ pathname: "/services", params: request });
