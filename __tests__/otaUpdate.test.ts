@@ -149,12 +149,31 @@ describe("store builds carry a channel and record their runtime", () => {
     );
   });
 
-  it("every pull request proves both Android builds carry the commit's runtime", () => {
+  it("every run that could change it proves both Android builds carry the commit's runtime", () => {
     const check = android.slice(android.indexOf("\n  check:"), android.indexOf("\n  apk:"));
     expect(check).toContain("- name: Check the Android builds carry this commit's update runtime");
     expect(check).toContain("run: scripts/check-update-runtime.sh");
     expect(check).toMatch(/uses: actions\/setup-java@v4\n\s+with:\n\s+distribution: temurin\n\s+java-version: "17"/);
     expect(check).not.toMatch(/secrets\./);
+
+    // Only a pull request into dev may leave a check out, and the bundling
+    // inside this one then runs on its own.
+    const scope = step(android, "Choose the checks this pull request needs");
+    expect(scope).toContain("if: github.event_name == 'pull_request' && github.base_ref == 'dev'");
+    expect(scope).toContain("run: node scripts/ci-scope.mjs");
+    expect(check.match(/^ +(?:- )?if: .*$/gm)?.map((line) => line.replace(/^[ -]+if: /, ""))).toEqual([
+      "github.event_name == 'pull_request' && github.base_ref == 'dev'",
+      "steps.scope.outputs.skip_tests != 'true'",
+      "steps.scope.outputs.skip_tests != 'true'",
+      "steps.scope.outputs.skip_runtime != 'true'",
+      "steps.scope.outputs.skip_runtime != 'true'",
+      "steps.scope.outputs.skip_runtime == 'true'",
+    ]);
+    for (const name of ["Typecheck", "Unit tests"]) {
+      expect(step(android, name)).toContain("if: steps.scope.outputs.skip_tests != 'true'");
+    }
+    expect(step(android, "Check the JavaScript bundles for Android")).toContain("run: scripts/check-android-bundle.sh");
+    expect(statSync(join(root, "scripts", "check-android-bundle.sh")).mode & 0o111).not.toBe(0);
 
     const script = read("scripts", "check-update-runtime.sh");
     expect(statSync(join(root, "scripts", "check-update-runtime.sh")).mode & 0o111).not.toBe(0);
