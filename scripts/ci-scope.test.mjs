@@ -134,14 +134,18 @@ test('a pull request is compared with its base as a whole, or not at all', () =>
     assert.equal(skippable(files).runtime, false);
 
     assert.throws(() => changedFiles({ cwd, mergeSha, headSha: mergeSha }), /not the merge/);
-    // A failed comparison leaves nothing out.
-    const output = join(dir, 'output');
-    execFileSync('node', [join(root, 'scripts', 'ci-scope.mjs')], {
-      cwd,
-      env: { ...process.env, GITHUB_SHA: 'f'.repeat(40), HEAD_SHA: headSha, GITHUB_OUTPUT: output },
-      stdio: 'ignore',
-    });
-    assert.equal(readFileSync(output, 'utf8'), 'skip_runtime=false\nskip_tests=false\n');
+    // What the workflow step itself answers.
+    const answer = (sha) => {
+      const output = join(dir, `output-${sha}`);
+      execFileSync('node', [join(root, 'scripts', 'ci-scope.mjs')], {
+        cwd,
+        env: { ...process.env, GITHUB_SHA: sha, HEAD_SHA: headSha, GITHUB_OUTPUT: output },
+        stdio: 'ignore',
+      });
+      return readFileSync(output, 'utf8');
+    };
+    assert.equal(answer(mergeSha), 'skip_runtime=false\nskip_tests=false\n', 'a plugin moved');
+    assert.equal(answer('f'.repeat(40)), 'skip_runtime=false\nskip_tests=false\n', 'the comparison failed');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
