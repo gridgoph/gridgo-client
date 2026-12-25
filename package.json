@@ -92,6 +92,8 @@
     "preset": "jest-expo",
     "resolver": "<rootDir>/jest.resolver.js",
     "forceExit": true,
+    "maxWorkers": 2,
+    "workerIdleMemoryLimit": "768MB",
     "setupFilesAfterEnv": [
       "<rootDir>/jest.setup.js"
     ],

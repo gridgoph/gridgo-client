@@ -102,8 +102,10 @@ jobs:
       # Reanimated loops and a leftover fetch keep the event loop alive after
       # the suite has reported. Without --forceExit the job sits until
       # timeout-minutes and GitHub records a cancellation, not the real result.
+      # package.json limits Jest for shared laptops. This runner has four cores
+      # to itself: three workers, and 100% means none is ever restarted for memory.
       - name: Unit tests
-        run: npm test -- --ci --forceExit
+        run: npm test -- --ci --forceExit --maxWorkers=3 --workerIdleMemoryLimit=100%
 
       # Every pending note reaches clients' phones in the update prompt, so a
       # malformed one fails the pull request, not the release step after a
