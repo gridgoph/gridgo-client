@@ -15,7 +15,7 @@
 // (a library rewriting its own AndroidManifest.xml, Kotlin session markers),
 // so a hash taken mid-build matches no clean checkout.
 // scripts/check-update-runtime.sh proves the Android half on every pull
-// request.
+// request that could change it (scripts/ci-scope.mjs).
 //
 // The two jobs still differ in things that say nothing about native
 // compatibility, and each of them would otherwise make every update miss

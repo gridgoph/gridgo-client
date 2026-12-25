@@ -73,6 +73,17 @@ jobs:
           node-version: 24
           cache: npm
 
+      # A pull request into dev leaves out the slow checks its files cannot
+      # affect; the step's log says which and why. Every other run skips this
+      # step, and a condition below that finds no answer runs its check.
+      - name: Choose the checks this pull request needs
+        id: scope
+        if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+        continue-on-error: true
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-scope.mjs
+
       - run: npm ci
 
       - name: Check release announcement delivery
@@ -87,6 +98,9 @@ jobs:
       - name: Check the over-the-air update rules
         run: node --test scripts/ota-update.test.mjs
 
+      - name: Check the rule for leaving checks out
+        run: node --test scripts/ci-scope.test.mjs
+
       # The only check that resolves every config plugin out of node_modules.
       # Metro never reads expo.plugins and neither does jest, which is how a
       # stale plugin entry once shipped a launch crash past a green suite.
@@ -94,6 +108,7 @@ jobs:
         run: npx expo config --type public > /dev/null
 
       - name: Typecheck
+        if: steps.scope.outputs.skip_tests != 'true'
         run: npx tsc --noEmit
 
       - name: Check the client icon library
@@ -105,6 +120,7 @@ jobs:
       # package.json limits Jest for shared laptops. This runner has four cores
       # to itself: three workers, and 100% means none is ever restarted for memory.
       - name: Unit tests
+        if: steps.scope.outputs.skip_tests != 'true'
         run: npm test -- --ci --forceExit --maxWorkers=3 --workerIdleMemoryLimit=100%
 
       # Every pending note reaches clients' phones in the update prompt, so a
@@ -120,13 +136,21 @@ jobs:
       # fails if it is not the commit's. Without it the mismatch surfaced only
       # at the end of a 25-minute release build, as it did for 1.0.757.
       # Placeholders only: no secret is referenced on this path.
-      - uses: actions/setup-java@v4
+      - if: steps.scope.outputs.skip_runtime != 'true'
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Check the Android builds carry this commit's update runtime
+        if: steps.scope.outputs.skip_runtime != 'true'
         run: scripts/check-update-runtime.sh
+
+      # That Gradle task also bundles the JavaScript, which nothing else on a
+      # pull request does, so this runs whenever it does not.
+      - name: Check the JavaScript bundles for Android
+        if: steps.scope.outputs.skip_runtime == 'true'
+        run: scripts/check-android-bundle.sh
 
   apk:
     name: ${{ github.event.inputs.play_bundle == 'true' && 'Signed Play bundle (AAB)' || 'Signed release APK' }}
