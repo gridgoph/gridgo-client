@@ -1,71 +1,73 @@
-/** Walk through one print, then save the priorities used to match a shop.
- * Alerts follow tracking. Only jobs that need delivery ask for an address.
+/** One print from idea to door, then the priorities used to match a shop.
+ * The first page asks what to print; the pages after it carry that answer.
+ * Only jobs that need delivery ask for an address, so nothing here does.
  */
-export type OnboardingFeatureStep = {
-  kind: "feature";
-  id: "tracking" | "escrow" | "quality" | "scheduling";
-  title: string;
-  body: string;
-};
+type Copy = { title: string; body: string };
+
+/** The one question. Its answer stays on the phone and can be skipped. */
+export type OnboardingPickStep = Copy & { kind: "pick"; id: "pick" };
+
+export type OnboardingFeatureStep = Copy & { kind: "feature"; id: "check" | "pay" | "ride" };
 
 /** The one permission onboarding asks for, and only from a tap. */
-export type OnboardingNotificationsStep = {
-  kind: "notifications";
-  id: "notifications";
-  title: string;
-  body: string;
-};
+export type OnboardingNotificationsStep = Copy & { kind: "notifications"; id: "notifications" };
 
 /** The client's usual order of quality, speed, cost and distance. */
-export type OnboardingRankingStep = {
-  kind: "ranking";
-  id: "ranking";
-  title: string;
-  body: string;
-};
+export type OnboardingRankingStep = Copy & { kind: "ranking"; id: "ranking" };
+
+/** What both answers add up to, and the way into the first print. Opens once a ranking is saved. */
+export type OnboardingResultStep = Copy & { kind: "result"; id: "result" };
 
 export type OnboardingStep =
+  | OnboardingPickStep
   | OnboardingFeatureStep
   | OnboardingNotificationsStep
-  | OnboardingRankingStep;
+  | OnboardingRankingStep
+  | OnboardingResultStep;
 
 export type OnboardingStepId = OnboardingStep["id"];
 
 export const onboardingSteps: readonly OnboardingStep[] = [
   {
-    kind: "feature",
-    id: "scheduling",
-    title: "Your first print",
-    body: "On Home, tap + then “Start a new print”. Print documents now or schedule for later.",
+    kind: "pick",
+    id: "pick",
+    title: "What do you want to print first?",
+    body: "",
   },
   {
     kind: "feature",
-    id: "quality",
-    title: "Check your artwork",
-    body: "Upload your file. If the shop sends a proof, approve it or ask for changes before printing.",
+    id: "check",
+    title: "Check it before it prints",
+    body: "Send your file. If the shop sends a proof, approve it or ask for changes.",
   },
   {
     kind: "feature",
-    id: "escrow",
+    id: "pay",
     title: "Pay through GRIDGO",
-    body: "Paying by QR? Upload your receipt for review. Check payment status and refund options in Orders.",
+    body: "Paying by QR? Upload your receipt and follow its review in Orders.",
   },
   {
     kind: "feature",
-    id: "tracking",
-    title: "Follow your prints",
-    body: "Track your job in Orders. Follow your rider without sharing your location.",
+    id: "ride",
+    title: "Follow your print",
+    body: "Watch your rider on the map without sharing your location.",
   },
   {
     kind: "notifications",
     id: "notifications",
     title: "Get order updates",
-    body: "Get alerts for proofs, payments and delivery. Private details stay in the app.",
+    body: "Hear about proofs, payments and delivery. Private details stay in the app.",
   },
   {
     kind: "ranking",
     id: "ranking",
     title: "What matters most?",
     body: "Tap your top choice first, then the rest. We’ll use this order to find your printer.",
+  },
+  {
+    kind: "result",
+    id: "result",
+    title: "Your first print",
+    body: "Change this order any time in Account.",
   },
 ] as const;

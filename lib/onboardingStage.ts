@@ -23,3 +23,22 @@ export function estimatePagerHeight(
     ),
   );
 }
+
+/**
+ * The page a released swipe settles on. A flick counts as much as a long drag,
+ * and one swipe turns one page.
+ */
+export function settlePage(index: number, dx: number, velocityX: number, width: number, furthest: number): number {
+  "worklet";
+  const travelled = -(dx + velocityX * 0.12) / Math.max(width, 1);
+  const turn = travelled > 0.3 ? 1 : travelled < -0.3 ? -1 : 0;
+  return Math.max(0, Math.min(furthest, index + turn));
+}
+
+/**
+ * The scene takes every point its words leave. When very large text needs most
+ * of the page the scene keeps a third and the page scrolls.
+ */
+export function sceneHeight(pagerHeight: number, textHeight: number, width: number): number {
+  return Math.round(Math.max(120, pagerHeight * 0.34, Math.min(pagerHeight - textHeight, width * 1.4)));
+}

@@ -4,7 +4,7 @@
  */
 import type { ComponentProps, ComponentType } from "react";
 
-import { StoryArt } from "@/components/onboarding/StoryArt";
+import { Bell, CheckBadge, FrontDoor, Loupe, MailerFront, PrintArt, QrSlip, Scooter } from "@/components/onboarding/art";
 import { EmptyCheckoutArt } from "@/components/EmptyCheckoutArt";
 import { GridgoMark } from "@/components/GridgoLogo";
 import { HomeCategoryIcon } from "@/components/HomeCategoryIcon";
@@ -58,6 +58,10 @@ const plans = {
   whiteprint: "Whiteprint", blue_ink: "Blue ink", blue_paper: "Blue paper",
 } satisfies Record<ComponentProps<typeof PlanGlyph>["type"], string>;
 
+const prints = {
+  sticker: "Sticker", tarp: "Tarpaulin", document: "Documents", shirt: "Shirt", award: "Award", box: "Box",
+} satisfies Record<ComponentProps<typeof PrintArt>["kind"], string>;
+
 const timing = { soon: "As soon as possible", regular: "Plan for later" } satisfies Record<ComponentProps<typeof PrintTimingIcon>["answer"], string>;
 const appearance = { light: "Day", dark: "Night", system: "System" } satisfies Record<ComponentProps<typeof AppearancePreview>["theme"], string>;
 
@@ -69,6 +73,7 @@ function family<P extends object>(source: string, Component: ComponentType<P>) {
   return (title: string, props: P, state = "") => ({ title, state, source, Component, props });
 }
 
+const print = family("onboarding/art", PrintArt);
 const tab = family("TabSticker", TabSticker);
 const paper = family("TabSticker", FoldedPaperButton);
 const action = family("QuickActionIcon", QuickActionIcon);
@@ -107,8 +112,9 @@ export const iconLibrary = {
   ],
   Appearance: entries(appearance).map(([theme, label]) => preview(label, { theme })),
   "Print story": [
-    ...(["tracking", "notifications", "escrow", "quality", "scheduling"] as const).map((scene) =>
-      family("onboarding/StoryArt", StoryArt)(scene, { scene })),
+    ...entries(prints).map(([kind, label]) => print(label, { kind })),
+    ...Object.entries({ Bell, CheckBadge, FrontDoor, Loupe, MailerFront, QrSlip, Scooter }).map(([name, Component]) =>
+      family("onboarding/art", Component)(name, {})),
   ],
   Feedback: [
     reviewStar("Review star", { filled: false }, "Empty"),

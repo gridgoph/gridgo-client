@@ -29,6 +29,7 @@ export type OnboardingSkip =
 /**
  * The header's Skip.
  *
+ * - The result page has its own way out, so it has none.
  * - On the ranking itself there is nothing to skip to, and on a first run
  *   nothing to skip past either, so the header stays empty.
  * - Before it, an unranked client skips the features and lands on the ranking.
@@ -40,7 +41,7 @@ export function onboardingSkip(
   ranked: boolean,
 ): OnboardingSkip {
   const step = steps[index];
-  if (!step || step.kind === "ranking") return null;
+  if (!step || step.kind === "ranking" || step.kind === "result") return null;
   if (ranked) return { type: "leave", label: "Skip onboarding" };
   const ranking = rankingIndex(steps);
   if (ranking < 0) return { type: "leave", label: "Skip onboarding" };

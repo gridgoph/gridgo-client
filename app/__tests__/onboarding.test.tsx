@@ -1,17 +1,22 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import type { ReactElement } from "react";
+import { BackHandler } from "react-native";
+import { State } from "react-native-gesture-handler";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import OnboardingScreen from "@/app/onboarding";
 import * as api from "@/lib/api";
 import { onboardingSteps } from "@/data/onboarding";
+import { useFirstPrint } from "@/store/firstPrint";
 import { usePriorities } from "@/store/priorities";
 
 const mockReplace = jest.fn();
 const mockDismissTo = jest.fn();
 const mockBack = jest.fn();
+const mockPush = jest.fn();
 const mockCanGoBack = jest.fn(() => false);
 let mockParams: { returnTo?: string | string[] } = {};
 
@@ -20,8 +25,10 @@ jest.mock("expo-router", () => ({
     replace: (...args: unknown[]) => mockReplace(...args),
     dismissTo: (...args: unknown[]) => mockDismissTo(...args),
     back: (...args: unknown[]) => mockBack(...args),
+    push: (...args: unknown[]) => mockPush(...args),
     canGoBack: () => mockCanGoBack(),
   },
+  useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -50,6 +57,9 @@ describe("OnboardingScreen", () => {
     mockReplace.mockClear();
     mockDismissTo.mockClear();
     mockBack.mockClear();
+    mockPush.mockClear();
+    jest.mocked(api.savePreferences).mockReset();
+    useFirstPrint.setState({ owner: null, category: null });
     mockCanGoBack.mockReturnValue(false);
     mockParams = {};
     usePriorities.setState({ ranking: null, loaded: true, saving: false, saveError: null });
@@ -58,27 +68,86 @@ describe("OnboardingScreen", () => {
     jest.mocked(Notifications.requestPermissionsAsync).mockClear();
   });
 
-  it("walks through a print before asking for the ranking", async () => {
+  const step = () => screen.getByRole("progressbar").props.accessibilityValue.text;
+  const press = (name: string | RegExp) => fireEvent.press(screen.getByRole("button", { name }));
+  const swipe = (translationX: number) => act(async () => {
+    fireGestureHandler(getByGestureTestId("onboarding-swipe"), [
+      { state: State.BEGAN, translationX: 0 },
+      { state: State.ACTIVE, translationX: translationX / 2 },
+      { state: State.ACTIVE, translationX },
+      { state: State.END, translationX },
+    ]);
+  });
+
+  it("asks what to print, tells the story, then asks for the ranking", async () => {
     await renderInSafeArea(<OnboardingScreen />);
 
     const headings = screen
       .getAllByRole("header", { includeHiddenElements: true })
       .map((node) => node.props.children);
-    expect(headings).toEqual(onboardingSteps.map((step) => step.title));
-    expect(headings[0]).toBe("Your first print");
-    expect(screen.getByText(/Upload your receipt for review/, { includeHiddenElements: true })).toBeTruthy();
-    expect(screen.queryByText(/hold your QR payment/, { includeHiddenElements: true })).toBeNull();
-    expect(headings[4]).toBe("Get order updates");
-    expect(headings[headings.length - 1]).toBe("What matters most?");
+    expect(headings).toEqual(onboardingSteps.map((page) => page.title));
+    expect(headings[0]).toBe("What do you want to print first?");
+    expect(screen.getByText(/Upload your receipt and follow its review/, { includeHiddenElements: true })).toBeTruthy();
+    expect(headings.slice(4, 6)).toEqual(["Get order updates", "What matters most?"]);
   });
 
-  it("opens on the print preview with Next and accessible progress", async () => {
+  it("opens on the question, which can wait, with accessible progress", async () => {
     await renderInSafeArea(<OnboardingScreen />);
 
-    expect(screen.getByRole("progressbar").props.accessibilityValue.text).toBe("Step 1 of 6");
-    expect(screen.queryByLabelText(/Slide 1 of/)).toBeNull();
-    expect(screen.getByText("Next")).toBeTruthy();
+    expect(step()).toBe("Step 1 of 7");
+    expect(screen.getAllByRole("radio").length).toBeGreaterThan(1);
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
     expect(screen.getByLabelText("Skip to your ranking")).toBeTruthy();
+    await press("Not sure yet");
+    expect(step()).toBe("Step 2 of 7");
+  });
+
+  it("remembers the answer when the app is closed in the middle, for that account only", async () => {
+    const first = await renderInSafeArea(<OnboardingScreen />);
+    await fireEvent.press(screen.getByRole("radio", { name: /Merch/ }));
+    await press("Next");
+    expect(screen.getByText("Follow your merch", { includeHiddenElements: true })).toBeTruthy();
+    await first.unmount();
+
+    const again = await renderInSafeArea(<OnboardingScreen />);
+    expect(step()).toBe("Step 1 of 7");
+    expect(screen.getByRole("radio", { checked: true }).props.accessibilityLabel ?? "Merch").toMatch(/Merch/);
+    expect(screen.getByRole("button", { name: "Next" })).toBeTruthy();
+    await again.unmount();
+
+    useFirstPrint.setState({ owner: "another-client" });
+    await renderInSafeArea(<OnboardingScreen />);
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+  });
+
+  it("turns one page per swipe, both ways, and stops at an unsaved ranking", async () => {
+    await renderInSafeArea(<OnboardingScreen />);
+    await swipe(-300);
+    expect(step()).toBe("Step 2 of 7");
+    await swipe(300);
+    expect(step()).toBe("Step 1 of 7");
+    await swipe(-20);
+    expect(step()).toBe("Step 1 of 7");
+    for (let i = 0; i < 8; i++) await swipe(-300);
+    expect(step()).toBe("Step 6 of 7");
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it("turns the page back on Android back, and leaves only from the first page", async () => {
+    const add = jest.spyOn(BackHandler, "addEventListener");
+    await renderInSafeArea(<OnboardingScreen />);
+    const onBack = add.mock.calls.at(-1)![1] as () => boolean;
+    await press("Not sure yet");
+    await press("Next");
+    expect(step()).toBe("Step 3 of 7");
+    let handled = false;
+    await act(async () => { handled = onBack(); });
+    expect(handled).toBe(true);
+    expect(step()).toBe("Step 2 of 7");
+    await act(async () => { onBack(); });
+    await act(async () => { handled = onBack(); });
+    expect(handled).toBe(false);
+    add.mockRestore();
   });
 
   it("asks for no location and raises no notification dialog on its own", async () => {
@@ -90,7 +159,7 @@ describe("OnboardingScreen", () => {
     expect(screen.queryByPlaceholderText(/address|street|location/i)).toBeNull();
   });
 
-  it("draws the ranking board on the last page, with nothing pre-ranked", async () => {
+  it("draws the ranking board with nothing pre-ranked", async () => {
     await renderInSafeArea(<OnboardingScreen />);
 
     for (const label of ["Quality", "Speed", "Cost", "Distance"]) {
@@ -102,7 +171,7 @@ describe("OnboardingScreen", () => {
   it("does not let an unranked client skip out — Skip goes to the ranking", async () => {
     await renderInSafeArea(<OnboardingScreen />);
     await fireEvent.press(screen.getByLabelText("Skip to your ranking"));
-    expect(screen.getByRole("progressbar").props.accessibilityValue.text).toBe("Step 6 of 6");
+    expect(screen.getByRole("progressbar").props.accessibilityValue.text).toBe("Step 6 of 7");
     expect(screen.getByRole("button", { name: "Save and continue" })).toBeDisabled();
     expect(screen.getByLabelText("Quality")).toBeOnTheScreen();
 
@@ -127,12 +196,14 @@ describe("OnboardingScreen", () => {
     mockParams = { returnTo: "settings" };
     mockCanGoBack.mockReturnValue(true);
     await renderInSafeArea(<OnboardingScreen />);
-    for (let i = 0; i < 4; i++) {
-      await fireEvent.press(screen.getByRole("button", { name: "Next" }));
-    }
+    await press("Not sure yet");
+    for (let i = 0; i < 3; i++) await press("Next");
     await fireEvent.press(screen.getByRole("button", { name: /^(Not now|Next)$/ }));
     expect(screen.getByLabelText("Speed").props.accessibilityValue.text).toBe("Ranked 1");
-    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+    await press("Done");
+    expect(step()).toBe("Step 7 of 7");
+    expect(mockDismissTo).not.toHaveBeenCalled();
+    await press("Back to Settings");
     expect(mockDismissTo).toHaveBeenCalledWith("/settings");
     expect(mockReplace).not.toHaveBeenCalled();
     expect(api.savePreferences).not.toHaveBeenCalled();
@@ -149,7 +220,7 @@ describe("OnboardingScreen", () => {
     expect(mockBack).not.toHaveBeenCalled();
   });
 
-  it("keeps the chosen order through a failed first save and opens Home only on success", async () => {
+  it("keeps the chosen order through a failed first save and shows the result only on success", async () => {
     mockParams = { returnTo: "home" };
     const save = jest.mocked(api.savePreferences)
       .mockRejectedValueOnce(new Error("Offline"))
@@ -164,10 +235,15 @@ describe("OnboardingScreen", () => {
     expect(screen.getByText("4 of 4 ranked")).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Save and continue" }));
     expect(await screen.findByText(/Not saved/)).toBeTruthy();
-    expect(mockReplace).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(step()).toBe("Step 6 of 7");
+    await press("Try again");
     const ranking = ["cost", "quality", "speed", "distance"];
     expect(save.mock.calls).toEqual([[ranking], [ranking]]);
+    expect(step()).toBe("Step 7 of 7");
+    expect(screen.getByRole("header").props.children).toBe("Your first print,\nlowest cost first");
+    expect(mockReplace).not.toHaveBeenCalled();
+    await press("Go to Home");
     expect(mockReplace).toHaveBeenCalledWith("/(tabs)/home");
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });
