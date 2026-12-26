@@ -90,15 +90,16 @@ export function VoucherCodeField({
       </View>
 
       {locked ? (
-        <Notice ok={false} text={voucherRetryMessage(lockedUntil)} />
+        <VoucherNotice ok={false} text={voucherRetryMessage(lockedUntil)} />
       ) : notice ? (
-        <Notice ok={notice.ok} text={notice.text} />
+        <VoucherNotice ok={notice.ok} text={notice.text} />
       ) : null}
     </View>
   );
 }
 
-function Notice({ ok, text }: { ok: boolean; text: string }) {
+/** How a voucher answer is said, wherever it stands. */
+export function VoucherNotice({ ok, text }: { ok: boolean; text: string }) {
   const colors = useThemeColors();
   const Icon = ok ? CircleCheck : CircleAlert;
   return (
