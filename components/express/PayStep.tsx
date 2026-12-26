@@ -15,6 +15,7 @@ import { CheckboxRow } from "@/components/form/CheckboxRow";
 import { GuideTarget } from "@/components/GuideTarget";
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 import { QrPaySheet, paymentQrFromSettings } from "@/components/QrPaySheet";
+import { VoucherNotice } from "@/components/VoucherCodeField";
 import { useVouchers } from "@/store/vouchers";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
@@ -411,6 +412,7 @@ export function PayStep() {
                 const state = useExpress.getState();
                 return !state.leaving && !state.checkouts[draft.cartId] && state.draft.status === "ready" && state.draft.draft === draft;
               }}
+              onSending={(voucherId) => useExpress.getState().noteVoucherSent(draft.cartId, voucherId)}
               onChange={(next, voucherId) => {
                 useExpress.getState().adoptQuote(draft.cartId, next);
                 useExpress.getState().chooseVoucher(voucherId);
@@ -426,6 +428,24 @@ export function PayStep() {
             </Text>
           )}
         </ExpressRow>
+        {/* The client's voucher did not come along to this price: said here, open or not. */}
+        {draft && draftState.status === "ready" && draftState.voucherNote ? (
+          <View className="px-4 pb-4">
+            <VoucherNotice ok={false} text={draftState.voucherNote.text} />
+            {draftState.voucherNote.retry ? (
+              <Pressable
+                onPress={() => void useExpress.getState().retryVoucher()}
+                disabled={paying}
+                accessibilityRole="button"
+                accessibilityLabel="Try again, voucher"
+                accessibilityState={{ disabled: paying }}
+                className="gg-touch justify-center self-start"
+              >
+                <Text className="text-button text-text-primary underline">Try again</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
         {/* A member sees their perk before they pay, without opening the total. */}
         {quote && !totalOpen && memberPerkOf(quote) > 0 ? (
           <View className="gap-1 px-4 pb-4" testID="express-perk">
@@ -641,9 +661,7 @@ export function PayFooter() {
     useExpress.getState().beginExpressCheckout(cartId, startedAt);
     let sent = false;
     const sentProof = noCash || payLater || cashSelected ? null : proof.fileId;
-    const letGo = () => {
-      if (current()) useExpress.getState().settleExpressCheckout(cartId, earlier ? "unknown" : "settled");
-    };
+    const letGo = () => useExpress.getState().settleExpressCheckout(cartId, earlier ? "unknown" : "settled");
     // The order screen, once GRIDGO has the order however the phone heard of it.
     const openOrder = (orderId: string) => {
       // The client has left this Express attempt: the order is in Orders, the screen stays where they are.
@@ -704,7 +722,7 @@ export function PayFooter() {
         approved: approvedAmounts(draft.quote, { cash: cashSelected, later: payLater }),
       });
       settleCheckoutKey(cartId);
-      useExpress.getState().settleExpressCheckout(cartId, "settled");
+      useExpress.getState().settleExpressCheckout(cartId, "placed");
       openOrder(order.id);
     } catch (failure) {
       if (isUncertainCheckout(failure)) {
@@ -715,7 +733,7 @@ export function PayFooter() {
         if (!sameAccount()) return;
         if (outcome.placed) {
           settleCheckoutKey(cartId);
-          useExpress.getState().settleExpressCheckout(cartId, "settled");
+          useExpress.getState().settleExpressCheckout(cartId, "placed");
           setPlacedNote(CHECKOUT_PLACED_LATE);
           setTimeout(() => { if (sameAccount()) openOrder(outcome.orderId); }, PLACED_NOTE_MS);
           return;

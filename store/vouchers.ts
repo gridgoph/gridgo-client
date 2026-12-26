@@ -34,6 +34,8 @@ type CartVoucherChange = {
   choice: CartVoucherChoice;
   /** The same checkout is still showing this order. */
   current: () => boolean;
+  /** Told just before the change goes to GRIDGO: it may land even if its answer never does. */
+  sending?: (voucherId: string | null) => void;
   /** Only called with the server's updated price for this exact cart. */
   adopt: (cart: api.Cart, voucherId: string | null) => void;
 };
@@ -134,7 +136,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
     }
   },
 
-  changeCartVoucher: async ({ cartId, choice, current, adopt }) => {
+  changeCartVoucher: async ({ cartId, choice, current, sending, adopt }) => {
     if (!cartId || !current() || get().changingCartId || get().codeBusy) return false;
     const mine = generation;
     const live = () => mine === generation && current();
@@ -155,6 +157,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
       let result: api.CartVoucherResult;
       try {
         sent = true;
+        sending?.(voucherId);
         result = voucherId
           ? await api.applyCartVoucher(cartId, { voucherId })
           : await api.removeCartVoucher(cartId);

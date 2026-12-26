@@ -44,9 +44,12 @@ import {
   specKey,
 } from "@/lib/expressPreview";
 import { clearThumbCache } from "@/lib/expressPageThumbs";
+import { VOUCHER_ON_ANYWAY, voucherNotKeptLine } from "@/lib/vouchers";
 import { SAMPLE_FILE, SAMPLE_PLACE, SAMPLE_SHOP, sampleDraft } from "@/lib/expressGuide";
 import { useExpressGuide } from "@/store/expressGuide";
 import { useExpressShops } from "@/store/expressShops";
+import { useNewTotals } from "@/store/newTotals";
+import { useVouchers } from "@/store/vouchers";
 import type { ReorderPrint } from "@/store/reorderJob";
 import {
   apiErrorCode,
@@ -117,10 +120,13 @@ export type ExpressUpload = {
 /** `measured`: read from the phone, so the map may draw it as "you are here"; a saved or pinned place is a pin. */
 export type ExpressPlace = { lat: number; lng: number; label: string; addressId: string | null; measured?: boolean };
 
+/** The client's own voucher choice is not on this draft, and why. `retry`: GRIDGO never answered, so asking again may work. */
+type VoucherNote = { text: string; retry: boolean };
+
 type DraftState =
   | { status: "idle" }
   | { status: "loading"; key: string }
-  | { status: "ready"; key: string; draft: api.ExpressDraft }
+  | { status: "ready"; key: string; draft: api.ExpressDraft; voucherNote?: VoucherNote | null }
   | { status: "error"; key: string; message: string; code: string | null };
 
 type ExpressState = {
@@ -357,13 +363,17 @@ type ExpressState = {
   /** A checkout of this cart is going out now. */
   beginExpressCheckout: (cartId: string, at: number) => void;
   /**
-   * GRIDGO answered about this cart for sure, or nothing left the phone
-   * (`settled`); or the phone stopped waiting (`unknown`).
+   * It is an order now (`placed`); GRIDGO refused it for sure, or nothing left
+   * the phone (`settled`); or the phone stopped waiting (`unknown`).
    */
-  settleExpressCheckout: (cartId: string, outcome: "settled" | "unknown") => void;
+  settleExpressCheckout: (cartId: string, outcome: "settled" | "placed" | "unknown") => void;
   /** Documents or Plans, for every file in the order. */
   setProduct: (product: ExpressPrint["product"]) => void;
   chooseVoucher: (voucherId: string | null) => void;
+  /** A voucher change is going out for this draft, before its answer is known. */
+  noteVoucherSent: (cartId: string, voucherId: string | null) => void;
+  /** Prices these same choices again, with the voucher choice that did not reach GRIDGO. */
+  retryVoucher: () => Promise<void>;
   addLink: (link: api.ArtworkLink) => string | null;
   removeLink: (link: api.ArtworkLink) => void;
   setLinkOpen: (open: boolean) => void;
@@ -464,6 +474,84 @@ function discardLate(seq: number, cartId: string): boolean {
 }
 
 /**
+ * Drafts that hold a voucher the client added, or may (the request went out).
+ * GRIDGO refuses that voucher on every other draft until the one holding it is
+ * discarded or 30 minutes pass, so each is kept here, past a reset, until
+ * GRIDGO lets it go. `paying`: its checkout is out or unanswered, so it may be
+ * an order and is never discarded.
+ */
+const voucherHolds = new Map<string, { owner: number; paying: boolean }>();
+const releasing = new Map<string, Promise<void>>();
+/** One more try after a request that did not land; the next draft, or leaving, tries again. */
+const RELEASE_RETRY_MS = 1000;
+/** The next price waits for this. Cut short it may still land, and asking again is the same request. */
+const RELEASE_LIMIT_MS = 5000;
+/** The voucher change last sent from the Pay step: it may still be out when its draft is replaced. */
+let voucherSent: { cartId: string; voucherId: string | null } | null = null;
+
+function holdVoucher(cartId: string): void {
+  voucherHolds.set(cartId, { owner: liveGeneration(), paying: false });
+}
+
+/** GRIDGO answered no: asking again would meet the same answer. */
+function refusedForSure(error: unknown): boolean {
+  return error instanceof api.ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
+}
+
+async function releaseVoucherHold(cartId: string): Promise<void> {
+  for (const last of [false, true]) {
+    const hold = voucherHolds.get(cartId);
+    if (!hold || hold.paying) return;
+    // Another account signed in: this draft is not theirs to discard.
+    if (hold.owner !== liveGeneration()) break;
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), RELEASE_LIMIT_MS);
+    try {
+      await api.discardExpressDraft(cartId, limit.signal);
+      break;
+    } catch (error) {
+      if (refusedForSure(error)) break;
+      if (last) return;
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((resolve) => setTimeout(resolve, RELEASE_RETRY_MS));
+  }
+  voucherHolds.delete(cartId);
+}
+
+/**
+ * Discards the drafts that still hold the client's voucher, except one being
+ * paid for. All of them only when the draft on screen is being replaced or
+ * left; an answer about one cart (`only`) lets go of that cart alone.
+ */
+async function releaseVoucherHolds(only?: string): Promise<void> {
+  const free = [...voucherHolds]
+    .filter(([cartId, hold]) => !hold.paying && (only == null || cartId === only))
+    .map(([cartId]) => cartId);
+  await Promise.all(free.map((cartId) => {
+    const running = releasing.get(cartId) ?? releaseVoucherHold(cartId).finally(() => releasing.delete(cartId));
+    releasing.set(cartId, running);
+    return running;
+  }));
+}
+
+/**
+ * The client's voucher choice, asked for on this draft. One retry when the line
+ * dropped: asking twice is the same request. Not after a timeout: the price has
+ * waited long enough, and the step offers Try again.
+ */
+async function carryVoucher(cartId: string, voucherId: string | null): Promise<api.CartVoucherResult> {
+  const send = () => (voucherId ? api.applyCartVoucher(cartId, { voucherId }) : api.removeCartVoucher(cartId));
+  try {
+    return await send();
+  } catch (error) {
+    if (refusedForSure(error) || (error instanceof Error && error.name === "TimeoutError")) throw error;
+    return send();
+  }
+}
+
+/**
  * Leaving Express for the regular way (review of #564): the client's own
  * unplaced draft is discarded on GRIDGO, so a voucher it holds is released,
  * and a draft still being made is discarded when it lands. A group's cart, a
@@ -473,8 +561,10 @@ function discardLate(seq: number, cartId: string): boolean {
 export function abandonExpressDraft(): void {
   const state = useExpress.getState();
   if (state.group || state.sample || state.rerouteFor) return;
-  if (state.draft.status === "ready") void api.discardExpressDraft(state.draft.draft.cartId).catch(() => undefined);
-  else if (state.draft.status === "loading") abandonedDraftSeqs.add(draftSeq);
+  if (state.draft.status === "ready" && !voucherHolds.has(state.draft.draft.cartId)) {
+    void api.discardExpressDraft(state.draft.draft.cartId).catch(() => undefined);
+  } else if (state.draft.status === "loading") abandonedDraftSeqs.add(draftSeq);
+  void releaseVoucherHolds();
 }
 let printersSeq = 0;
 let printerRead: { key: string; controller: AbortController } | null = null;
@@ -1305,12 +1395,24 @@ export const useExpress = create<ExpressState>((set, get) => ({
   },
   beginExpressCheckout: (cartId, at) => {
     const kept = get().checkouts[cartId];
+    const hold = voucherHolds.get(cartId);
+    if (hold) hold.paying = true;
     set({ checkouts: { ...get().checkouts, [cartId]: { at: kept?.at ?? at, open: true } } });
   },
   settleExpressCheckout: (cartId, outcome) => {
     const { [cartId]: kept, ...rest } = get().checkouts;
-    if (!kept) return;
-    set({ checkouts: outcome === "settled" ? rest : { ...rest, [cartId]: { ...kept, open: false } } });
+    if (kept) set({ checkouts: outcome === "unknown" ? { ...rest, [cartId]: { ...kept, open: false } } : rest });
+    const hold = voucherHolds.get(cartId);
+    if (!hold || outcome === "unknown") return;
+    // Its voucher went with the order.
+    if (outcome === "placed") {
+      voucherHolds.delete(cartId);
+      return;
+    }
+    hold.paying = false;
+    // Replaced or left while it was being paid for: nobody is coming back to this draft.
+    const { draft } = get();
+    if (draft.status !== "ready" || draft.draft.cartId !== cartId) void releaseVoucherHolds(cartId);
   },
 
   startSample: () => {
@@ -1843,6 +1945,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (state.sample || state.group || state.rerouteFor || state.paperOriginal) return;
     const body = draftBody(state);
     if (!body) {
+      keepSentVoucher(state.draft);
       if (state.draft.status !== "idle") set({ draft: { status: "idle" } });
       return;
     }
@@ -1850,26 +1953,43 @@ export const useExpress = create<ExpressState>((set, get) => ({
     // A draft made before the printer read answered pays at checkout; once accept-first is known it is made again.
     const sameFlow = state.draft.status !== "ready" || Boolean(state.draft.draft.acceptFirst) === Boolean(body.acceptFirst);
     if (state.draft.status !== "idle" && state.draft.key === key && state.draft.status !== "error" && sameFlow) return;
+    keepSentVoucher(state.draft);
     const seq = ++draftSeq;
     set({ draft: { status: "loading", key } });
     try {
       let draft = await api.createExpressDraft(body);
       if (discardLate(seq, draft.cartId)) return;
       if (seq !== draftSeq) return;
+      // The replaced draft holds the client's voucher until it is discarded,
+      // and GRIDGO refuses it here until then. Nothing is sent when none does.
+      await releaseVoucherHolds();
+      if (discardLate(seq, draft.cartId)) return;
+      if (seq !== draftSeq) return;
       const { voucherId, voucherOff } = get();
+      let voucherNote: VoucherNote | null = null;
       if (voucherId || voucherOff) {
+        let failure: unknown = null;
+        if (voucherId) holdVoucher(draft.cartId);
         try {
-          const result = voucherId
-            ? await api.applyCartVoucher(draft.cartId, { voucherId })
-            : await api.removeCartVoucher(draft.cartId);
+          const result = await carryVoucher(draft.cartId, voucherId);
           if (result.cart.clientQuote) draft = { ...draft, quote: result.cart.clientQuote };
-        } catch {
-          // A voucher that no longer applies leaves GRIDGO's own pick on the draft.
+        } catch (error) {
+          failure = error;
+          if (refusedForSure(error)) voucherHolds.delete(draft.cartId);
         }
         if (discardLate(seq, draft.cartId)) return;
         if (seq !== draftSeq) return;
+        // GRIDGO's own pick may be on the draft instead. Never let that, or no voucher, through unsaid.
+        const on = draft.quote?.voucher?.id ?? null;
+        if (on !== voucherId) {
+          // Refused only because an older draft could not be let go: that, too, may work next time.
+          const stuck = [...voucherHolds].some(([cartId, hold]) => cartId !== draft.cartId && !hold.paying);
+          const retry = stuck || (failure != null && !refusedForSure(failure));
+          voucherNote = { text: voucherId ? voucherNotKeptLine(retry ? null : failure) : VOUCHER_ON_ANYWAY, retry };
+          useNewTotals.getState().ask(draft.cartId);
+        }
       }
-      set({ draft: { status: "ready", key, draft } });
+      set({ draft: { status: "ready", key, draft, voucherNote } });
     } catch (error) {
       if (seq !== draftSeq) return;
       set({
@@ -1905,10 +2025,34 @@ export const useExpress = create<ExpressState>((set, get) => ({
   adoptQuote: (cartId, quote) => {
     const draft = get().draft;
     if (draft.status !== "ready" || draft.draft.cartId !== cartId) return;
-    set({ draft: { ...draft, draft: { ...draft.draft, quote } } });
+    const voucherNote = (quote.voucher?.id ?? null) === get().voucherId ? null : draft.voucherNote;
+    set({ draft: { ...draft, draft: { ...draft.draft, quote }, voucherNote } });
   },
 
-  chooseVoucher: (voucherId) => set({ voucherId, voucherOff: voucherId == null }),
+  chooseVoucher: (voucherId) => {
+    const { draft } = get();
+    // GRIDGO took it off this draft, so nothing is held there.
+    if (!voucherId && draft.status === "ready") voucherHolds.delete(draft.draft.cartId);
+    set({
+      voucherId,
+      voucherOff: voucherId == null,
+      ...(draft.status === "ready" ? { draft: { ...draft, voucherNote: null } } : {}),
+    });
+  },
+
+  noteVoucherSent: (cartId, voucherId) => {
+    voucherSent = { cartId, voucherId };
+    if (voucherId) holdVoucher(cartId);
+  },
+
+  retryVoucher: () => {
+    const { draft } = get();
+    if (draft.status !== "ready" || !draft.voucherNote?.retry || get().checkouts[draft.draft.cartId]) return Promise.resolve();
+    // It may have reached GRIDGO after all: let this draft go too.
+    holdVoucher(draft.draft.cartId);
+    set({ draft: { status: "idle" } });
+    return get().refreshDraft();
+  },
 
   setPreviewView: (previewView) => set({ previewView }),
 
@@ -2086,6 +2230,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     flowSeq++;
     pendingReadKey = null;
     set({ ...INITIAL, draftId: flowSeq });
+    void releaseVoucherHolds();
     // The next Express order starts with an empty link field.
     useDesignLink.setState((state) => ({
       drafts: { ...state.drafts, [EXPRESS_LINK_FIELD]: "" },
@@ -2094,6 +2239,16 @@ export const useExpress = create<ExpressState>((set, get) => ({
     }));
   },
 }));
+
+/**
+ * The draft is being replaced while a voucher change on it is still out: the
+ * change goes on to the next draft, since its answer will find this one gone.
+ */
+function keepSentVoucher(draft: DraftState): void {
+  if (draft.status !== "ready" || voucherSent?.cartId !== draft.draft.cartId) return;
+  if (useVouchers.getState().changingCartId !== voucherSent.cartId) return;
+  useExpress.setState({ voucherId: voucherSent.voucherId, voucherOff: voucherSent.voucherId == null });
+}
 
 /** Writes the place; who wrote it decides what may replace it later (lib/expressPlace.ts). */
 function applyPlace(place: ExpressPlace, source: "chosen" | "default"): void {

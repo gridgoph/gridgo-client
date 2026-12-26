@@ -8284,8 +8284,8 @@ export async function prepareExpressPreview(body: {
  * draft and release anything it holds (a voucher reservation). A checked-out
  * or group cart is refused by GRIDGO and left as it is.
  */
-export async function discardExpressDraft(cartId: string): Promise<void> {
-  await request(`/express/drafts/${encodeURIComponent(cartId)}`, { method: "DELETE" });
+export async function discardExpressDraft(cartId: string, signal?: AbortSignal): Promise<void> {
+  await request(`/express/drafts/${encodeURIComponent(cartId)}`, { method: "DELETE", signal });
 }
 
 /**
