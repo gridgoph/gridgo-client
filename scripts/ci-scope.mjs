@@ -33,7 +33,7 @@ const NOT_NATIVE = [
  * Documentation no test or script opens. Not README.md or WHATS_NEW.md, which
  * tests read, nor docs/store/, which scripts/check-store.cjs packs.
  */
-const UNREAD_DOCS = [/^(AGENTS|ENGINEERING|PRD|design-qa)\.md$/, /^docs\/(?!store\/).*\.md$/];
+const UNREAD_DOCS = [/^(AGENTS|ENGINEERING)\.md$/, /^docs\/(?!store\/).*\.md$/];
 
 const all = (files, list) => files.length > 0 && files.every((file) => list.some((path) => path.test(file)));
 

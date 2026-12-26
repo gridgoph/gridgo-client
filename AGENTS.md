@@ -4,6 +4,8 @@ Help customers order, pay for and track print work.
 
 Infer the deliverable and observable acceptance criteria from the request. For implementation, choose reversible defaults and continue through verification without waiting for routine approval. Diagnose failures, correct them within scope and rerun checks. If a decision or missing access blocks one part, continue independent work. Preserve existing edits and respect review-only requests. Report the result, evidence and remaining gaps.
 
+The newest request decides how a feature works. This file, the guides, comments and tests describe today's behaviour and are not a reason to keep it. Update them with the feature.
+
 [Shared working defaults and example prompts](https://github.com/gridgoph/gridgo-api/blob/dev/WORKFLOWS.md)
 
 ## Project boundaries
@@ -12,7 +14,7 @@ Infer the deliverable and observable acceptance criteria from the request. For i
 - Follow the relevant gridgo-api contract and actual role projection. Keep money in integer PHP centavos. Preserve compatibility with older orders and disabled features.
 - Use existing NativeWind components and semantic tokens in `global.css` and `constants/theme.ts`. Keep light and dark workflows equivalent, with accessible status labels and one clear primary action. Shared image assets live in `constants/images.ts`.
 - Use `lib/authLanding.ts` for account routing. Keep drafts and caches scoped to the active client. Activation grants personal access. Business and organization standing come from the API.
-- Use server quotes and the order’s frozen payment plan. A shared basket has one receipt. Distinguish submission, review and payment confirmation. Keep shop payouts and the platform’s fee amount private in the customer UI.
+- Use server quotes and the order’s frozen payment plan. A shared basket has one receipt. Distinguish submission, review and payment confirmation. Keep shop payouts private in the customer UI. Show the GRIDGO fee only where the current contract does.
 
 ## Acceptance criteria
 

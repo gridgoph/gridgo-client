@@ -38,7 +38,8 @@ This app's releases target `alpha` (closed testing). The successful upload's act
 `PLAY_TRACK` is saved as `playTrack` in the pending record, and the checker
 requires both publication and completed/unstaged rollout on that exact track.
 The workflow queues notices only when the upload targeted `alpha`; internal-only
-uploads queue no Play notice. The checker also rejects internal, unknown, and
+uploads queue no Play notice. On both stores, only a run from `main` queues one:
+an upload from another branch sends no notice. The checker also rejects internal, unknown, and
 older trackless records before any store or announcement request. Availability
 on the unused internal track is not required.
 
