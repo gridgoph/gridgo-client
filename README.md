@@ -123,14 +123,15 @@ Every decision the check makes is logged to Metro in a development build, one `[
 
 ## iPhone build and TestFlight
 
-The iPhone app builds on a GitHub-hosted Mac (`macos-26`, Xcode 26.6; Expo SDK 57 needs
-Xcode 26.4+), because the repository is public and those minutes are free and uncapped while
-the Expo plan's iOS builds run out. **Actions → iOS TestFlight → Run workflow** runs
-`eas build --local` with the `production` profile in `eas.json` (an App Store build; EAS
-still holds the signing certificate and profile and raises the build number by one each
-time) and then uploads the IPA to App Store Connect with `xcrun altool`. Untick
-**submit_to_testflight** to build only. The run summary names the version and build number.
-Nothing reaches the App Store listing or review from here.
+The iPhone app builds on a GitHub-hosted Mac (`xcode-27`, Xcode 27.2; from April 2027 App
+Store Connect takes only builds made with the iOS 27 SDK), because the repository is public
+and those minutes are free and uncapped while the Expo plan's iOS builds run out.
+**Actions → iOS TestFlight → Run workflow** runs `eas build --local` with the `production`
+profile in `eas.json` (an App Store build; EAS still holds the signing certificate and
+profile and raises the build number by one each time) and then uploads the IPA to App Store
+Connect with `xcrun altool`. Untick **submit_to_testflight** to build only. The run summary
+names the version, the build number and the iOS SDK. Nothing reaches the App Store listing
+or review from here.
 
 What the iPhone build has that Android does not:
 
@@ -145,6 +146,9 @@ What the iPhone build has that Android does not:
 - **App Store settings** in `app.json` and `plugins/withIosStoreBuild.js`: iPhone only (no
   iPad), a GRIDGO sentence for every permission, no background audio mode, the
   export-compliance answer, and dynamic frameworks for Firebase.
+- **UIKit scenes** in `plugins/withIosSceneSupport.js`: built with Xcode 27, the app does not
+  open on iOS 27 without them. It counts for the iPhone's update runtime only
+  (`fingerprint.config.js`).
 
 The workflow needs, once:
 

@@ -40,7 +40,34 @@
 // gives a new runtime version, and the update workflow then refuses to
 // publish and asks for a full build.
 
+// One plugin counts for the iPhone only: plugins/withIosSceneSupport.js. It
+// changes nothing in the Android project, so counting it there would cut every
+// installed Android build off from updates for no reason. It is taken out of
+// what both platforms hash and added to a source only the iPhone hash has.
+
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+
+const SCENE_PLUGIN = "./plugins/withIosSceneSupport";
+
+function fileHookTransform(source, chunk) {
+  if (source.type !== "contents") return chunk;
+  if (source.id === "expoConfig") {
+    const config = JSON.parse(chunk);
+    config.plugins = config.plugins.filter((plugin) => plugin !== SCENE_PLUGIN);
+    return JSON.stringify(config);
+  }
+  if (source.id === "expoAutolinkingConfig:ios") {
+    const plugin = readFileSync(join(__dirname, `${SCENE_PLUGIN}.js`), "utf8");
+    const { version } = require("expo-build-properties/package.json");
+    return `${chunk}\n${plugin}\nexpo-build-properties ${version}`;
+  }
+  return chunk;
+}
+
 /** @type {import("expo/fingerprint").Config} */
 module.exports = {
   sourceSkips: ["ExpoConfigVersions", "ExpoConfigExtraSection", "PackageJsonScriptsAll"],
+  ignorePaths: ["plugins/withIosSceneSupport.js", "node_modules/expo-build-properties/**/*"],
+  fileHookTransform,
 };

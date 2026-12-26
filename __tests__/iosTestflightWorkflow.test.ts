@@ -40,12 +40,12 @@ describe("ios-testflight.yml", () => {
     expect(on).not.toMatch(/\bpush:|pull_request|schedule:/);
   });
 
-  it("builds on a GitHub Mac with an Xcode that Expo SDK 57 accepts", () => {
-    expect(workflow).toMatch(/runs-on: macos-26\n/);
-    const xcode = /XCODE_APP: \/Applications\/Xcode_(\d+)\.(\d+)(?:\.\d+)?\.app/.exec(workflow);
+  it("builds on a GitHub Mac with a released Xcode 27, whose iOS 27 SDK Apple requires", () => {
+    expect(workflow).toMatch(/runs-on: xcode-27\n/);
+    const xcode = /XCODE_APP: \/Applications\/Xcode_(\d+)(?:\.\d+)*\.app\n/.exec(workflow);
     expect(xcode).not.toBeNull();
-    // docs.expo.dev/versions/v57.0.0: SDK 57 needs Xcode 26.4+.
-    expect(Number(xcode![1]) * 100 + Number(xcode![2])).toBeGreaterThanOrEqual(2604);
+    // App Store Connect, ITMS-90725: the iOS 27 SDK or later from April 2027.
+    expect(Number(xcode![1])).toBeGreaterThanOrEqual(27);
     expect(step("Select Xcode")).toContain('sudo xcode-select --switch "$XCODE_APP/Contents/Developer"');
     expect(workflow.indexOf("- name: Select Xcode")).toBeLessThan(
       workflow.indexOf("- name: Build the iPhone app on this Mac"),
@@ -92,6 +92,7 @@ describe("ios-testflight.yml", () => {
         "    CFBundleShortVersionString) echo 1.0.0 ;;",
         "    CFBundleVersion) echo 5 ;;",
         "    CFBundleIdentifier) echo ph.gridgo.client ;;",
+        "    DTSDKName) echo iphoneos27.2 ;;",
         "    *) return 1 ;;",
         "  esac",
         "}",
@@ -118,6 +119,7 @@ describe("ios-testflight.yml", () => {
       expect(summary).toContain("| Version | `1.0.0` |");
       expect(summary).toContain("| Build number | `5` |");
       expect(summary).toContain("| Bundle | `ph.gridgo.client` |");
+      expect(summary).toContain("| iOS SDK | `iphoneos27.2` |");
       expect(summary).toContain("| IPA | 3.0 MB |");
       expect(summary).toContain("| Commit | `test-commit-sha` |");
     } finally {

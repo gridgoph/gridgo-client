@@ -50,8 +50,9 @@ permissions:
 jobs:
   testflight:
     name: iPhone build and TestFlight upload
-    # Expo SDK 57 needs Xcode 26.4 or later; macos-26 carries 26.4.1 to 26.6.
-    runs-on: macos-26
+    # App Store Connect takes only iOS 27 SDK builds from April 2027
+    # (ITMS-90725), and that SDK comes with Xcode 27.
+    runs-on: xcode-27
     outputs:
       channel: ${{ steps.runtime.outputs.channel }}
       runtime: ${{ steps.runtime.outputs.runtime }}
@@ -63,8 +64,9 @@ jobs:
       # what this job builds.
       EAS_CLI: eas-cli@24.12.1
       # Chosen explicitly so an image update cannot change the compiler under
-      # a release. Any installed 26.4+ satisfies SDK 57.
-      XCODE_APP: /Applications/Xcode_26.6.app
+      # a release. A released Xcode, never a release candidate. Xcode 27 also
+      # needs plugins/withIosSceneSupport.js, or the app does not open on iOS 27.
+      XCODE_APP: /Applications/Xcode_27.2.app
       EXPO_APPLE_TEAM_ID: G8SXSQ49F8
       EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
     steps:
@@ -197,11 +199,13 @@ jobs:
           APP_VERSION="$(plutil -extract CFBundleShortVersionString raw -o - "$info")"
           BUILD_NUMBER="$(plutil -extract CFBundleVersion raw -o - "$info")"
           BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw -o - "$info")"
+          IOS_SDK="$(plutil -extract DTSDKName raw -o - "$info")"
+          echo "Built with $IOS_SDK"
           IPA_BYTES="$(wc -c < "$IPA" | tr -d ' ')"
-          export APP_VERSION BUILD_NUMBER BUNDLE_ID IPA_BYTES
+          export APP_VERSION BUILD_NUMBER BUNDLE_ID IOS_SDK IPA_BYTES
           node <<'NODE'
             const fs = require("fs");
-            const { APP_VERSION: version, BUILD_NUMBER: number, BUNDLE_ID: bundleId, IPA_BYTES: bytes } = process.env;
+            const { APP_VERSION: version, BUILD_NUMBER: number, BUNDLE_ID: bundleId, IOS_SDK: sdk, IPA_BYTES: bytes } = process.env;
             // Every iPhone build is app.json's version and only the build
             // number rises, so the release notice is MAJOR.MINOR.<build number>,
             // the way the Android builds count. Announcing app.json's version
@@ -223,6 +227,7 @@ jobs:
               `| Version | \`${version || "?"}\` |`,
               `| Build number | \`${number || "?"}\` |`,
               `| Bundle | \`${bundleId || "?"}\` |`,
+              `| iOS SDK | \`${sdk || "?"}\` |`,
               `| IPA | ${(Number(bytes) / 1024 / 1024).toFixed(1)} MB |`,
               `| Built on | GitHub-hosted Mac (\`eas build --local\`) |`,
               `| Commit | \`${process.env.GITHUB_SHA}\` |`,
