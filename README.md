@@ -16,7 +16,7 @@ The catalog covers app-owned interface icons, sign-in marks, Lucide imports and 
 
 ## Store artwork
 
-[Review the iPhone and Play screenshot sets](docs/store/README.md), [compare the six scenes](docs/store/preview.png) or open [the Firstmate beta handoff](docs/store/FIRSTMATE.md). The offline artwork tools are separate from the installed app.
+[Review the iPhone and Play screenshot sets](docs/store/README.md) or [compare the six scenes](docs/store/preview.png). The offline artwork tools are separate from the installed app.
 
 ## Where this sits
 
@@ -95,7 +95,7 @@ Light and Dark are the same product with different presentation: identical label
 
 All amounts are PHP minor units — centavos, as integers. Nothing holds a peso float.
 
-Payment uses QR Ph: a 75% downpayment and a 25% balance before delivery, checked by Operations. Cash on Delivery and Pilot Credits are unavailable.
+New orders are paid in full by QR transfer, checked by Operations. The server sets the share due up front, and an order keeps the plan it was placed with, so an older one can still have a balance. Cash is offered when the `cash` setting and the order's rules allow it (`lib/cash.ts`), and the server checks again. Pilot Credits are not a way to pay.
 
 At checkout, add the QR transfer screenshot. GRIDGO reads its payment reference automatically; wait for reading to finish, then check or enter the reference yourself if it could not be read. You can view, replace or remove the screenshot. The receipt and reference survive a trip to the address screen within the same app session. The pinned footer shows the total; tapping **Place order** points out missing fields. A submitted receipt awaits Operations' confirmation.
 

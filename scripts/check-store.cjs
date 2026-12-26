@@ -110,7 +110,7 @@ function pack(assets) {
   const archive = "GRIDGO-store-kit.zip";
   try {
     const zip = path.join(temp, archive);
-    const docs = ["README.md", "FIRSTMATE.md", "release-checks.md", ...Object.keys(limits), ...testing];
+    const docs = ["README.md", "release-checks.md", ...Object.keys(limits), ...testing];
     execFileSync("zip", ["-q", "-X", zip, ...docs, ...assets], { cwd: kit });
     execFileSync("unzip", ["-tq", zip]);
     fs.renameSync(zip, path.join(dist, archive));
