@@ -67,7 +67,7 @@ it("a voucher that cannot be kept is said by the total, and the higher total agr
   server.wallet.clear();
   await changeCopies(3);
   expect(screen.getByText(/The voucher you added is not on this order\. It may have expired/)).toBeTruthy();
-  expect(screen.queryByLabelText("Try the voucher again")).toBeNull();
+  expect(screen.queryByLabelText("Try again, voucher")).toBeNull();
   expect(screen.getByRole("button", { name: "Send order · ₱69.00" })).toBeDisabled();
   await fireEvent.press(screen.getByText("I agree to the new total of ₱69.00"));
   expect(screen.getByRole("button", { name: "Send order · ₱69.00" })).toBeEnabled();
@@ -80,7 +80,7 @@ it("Try again puts the voucher back when GRIDGO did not answer", async () => {
   jest.mocked(api.applyCartVoucher).mockRejectedValueOnce(offline).mockRejectedValueOnce(offline);
   await changeCopies(4);
   expect(screen.getByRole("button", { name: "Send order · ₱69.00" })).toBeDisabled();
-  await fireEvent.press(screen.getByLabelText("Try the voucher again"));
+  await fireEvent.press(screen.getByLabelText("Try again, voucher"));
   await waitFor(() => expect(screen.getByRole("button", { name: "Send order · ₱54.00" })).toBeEnabled());
   expect(screen.queryByText(/The voucher you added/)).toBeNull();
 });

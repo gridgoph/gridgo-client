@@ -2,7 +2,7 @@ import * as api from "@/lib/api";
 import { abandonExpressDraft, useExpress } from "@/store/express";
 import { useNewTotals } from "@/store/newTotals";
 import { useVouchers } from "@/store/vouchers";
-import { ADDED, expressVoucherServer, forgetVoucherHolds, openPricedExpress, setCopies, shownDraft } from "@/test/expressVoucherServer";
+import { ADDED, expressVoucherServer, forgetVoucherHolds, openPricedExpress, SECOND, setCopies, shownDraft } from "@/test/expressVoucherServer";
 import { printerCard } from "@/test/whoPrintsFixtures";
 
 jest.mock("@/lib/api", () => ({
@@ -272,6 +272,36 @@ describe("a draft being paid for", () => {
     expect(server.calls).toEqual(["discard cart_1"]);
   });
 
+  it.each([
+    ["changed the order", async () => { setCopies(2); await useExpress.getState().refreshDraft(); }],
+    ["started a new one", async () => { useExpress.getState().reset(); await openPricedExpress(); }],
+  ])("refused after the client %s: the draft on screen keeps its own voucher", async (_what, moveOn) => {
+    await moveOn();
+    server.wallet.add(SECOND.id);
+    await change({ voucherId: SECOND.id });
+    server.calls.length = 0;
+    useExpress.getState().settleExpressCheckout("cart_1", "settled");
+    await settle();
+    expect(server.calls).toEqual(["discard cart_1"]);
+    expect(server.carts.cart_2.state).toBe("draft");
+    expect(server.heldBy.get(SECOND.id)).toBe("cart_2");
+    expect(shownDraft()).toEqual({ cartId: "cart_2", totalMinor: 5400, voucherId: SECOND.id });
+  });
+
+  it("refused while the next draft's voucher request is out: that draft stays, with the voucher", async () => {
+    const go = hold(api.applyCartVoucher);
+    setCopies(2);
+    const pending = useExpress.getState().refreshDraft();
+    await settle();
+    useExpress.getState().settleExpressCheckout("cart_1", "settled");
+    await settle();
+    go();
+    await pending;
+    expect(server.carts.cart_1.state).toBe("discarded");
+    expect(server.carts.cart_2.state).toBe("draft");
+    expect(shownDraft()).toEqual({ cartId: "cart_2", totalMinor: 5400, voucherId: ADDED.id });
+  });
+
   it("keeps its voucher when the checkout is refused and the client is still on it", async () => {
     useExpress.getState().settleExpressCheckout("cart_1", "settled");
     await settle();
@@ -287,4 +317,54 @@ describe("a draft being paid for", () => {
     await settle();
     expect(server.calls).toEqual([]);
   });
+});
+
+describe("a slow connection", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  /** No answer until the caller gives up, or for the 20 seconds every request has. */
+  const hang = (signal?: AbortSignal) => new Promise<never>((_, reject) => {
+    signal?.addEventListener("abort", () => reject(Object.assign(new Error("Request cancelled"), { name: "AbortError" })));
+    setTimeout(() => reject(Object.assign(new Error("Connection"), { name: "TimeoutError" })), 20_000);
+  });
+  async function priceWait() {
+    const from = Date.now();
+    setCopies(2);
+    let took = 0;
+    const done = useExpress.getState().refreshDraft().then(() => { took = Date.now() - from; });
+    await jest.advanceTimersByTimeAsync(100_000);
+    await done;
+    return took;
+  }
+
+  it("a discard with no answer holds the price for 11 seconds at most", async () => {
+    jest.mocked(api.discardExpressDraft).mockImplementation((_cartId, signal) => hang(signal));
+    expect(await priceWait()).toBe(11_000);
+    expect(lost()).toEqual({ note: { text: "The voucher you added is not on this order.", retry: true }, asked: true });
+  });
+
+  it("31 seconds when the voucher request has no answer either", async () => {
+    jest.mocked(api.discardExpressDraft).mockImplementation((_cartId, signal) => hang(signal));
+    jest.mocked(api.applyCartVoucher).mockImplementation(() => hang());
+    expect(await priceWait()).toBe(31_000);
+    expect(lost()).toMatchObject({ note: { retry: true }, asked: true });
+  });
+
+  it("a discard tried again after the client left does not touch the draft of the next order", async () => {
+    jest.mocked(api.discardExpressDraft).mockRejectedValueOnce(new TypeError("Network request failed"));
+    useExpress.getState().reset();
+    server.wallet.add(SECOND.id);
+    await openNextOrder();
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(server.carts.cart_1.state).toBe("discarded");
+    expect(server.carts.cart_2.state).toBe("draft");
+    expect(shownDraft()).toEqual({ cartId: "cart_2", totalMinor: 5400, voucherId: SECOND.id });
+  });
+
+  async function openNextOrder() {
+    const opened = openPricedExpress();
+    await jest.advanceTimersByTimeAsync(2000);
+    await opened;
+    await change({ voucherId: SECOND.id });
+  }
 });

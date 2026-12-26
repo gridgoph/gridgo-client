@@ -484,6 +484,8 @@ const voucherHolds = new Map<string, { owner: number; paying: boolean }>();
 const releasing = new Map<string, Promise<void>>();
 /** One more try after a request that did not land; the next draft, or leaving, tries again. */
 const RELEASE_RETRY_MS = 1000;
+/** The next price waits for this. Cut short it may still land, and asking again is the same request. */
+const RELEASE_LIMIT_MS = 5000;
 /** The voucher change last sent from the Pay step: it may still be out when its draft is replaced. */
 let voucherSent: { cartId: string; voucherId: string | null } | null = null;
 
@@ -502,21 +504,31 @@ async function releaseVoucherHold(cartId: string): Promise<void> {
     if (!hold || hold.paying) return;
     // Another account signed in: this draft is not theirs to discard.
     if (hold.owner !== liveGeneration()) break;
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), RELEASE_LIMIT_MS);
     try {
-      await api.discardExpressDraft(cartId);
+      await api.discardExpressDraft(cartId, limit.signal);
       break;
     } catch (error) {
       if (refusedForSure(error)) break;
       if (last) return;
-      await new Promise((resolve) => setTimeout(resolve, RELEASE_RETRY_MS));
+    } finally {
+      clearTimeout(timer);
     }
+    await new Promise((resolve) => setTimeout(resolve, RELEASE_RETRY_MS));
   }
   voucherHolds.delete(cartId);
 }
 
-/** Discards every draft that still holds the client's voucher, except one being paid for. */
-async function releaseVoucherHolds(): Promise<void> {
-  const free = [...voucherHolds].filter(([, hold]) => !hold.paying).map(([cartId]) => cartId);
+/**
+ * Discards the drafts that still hold the client's voucher, except one being
+ * paid for. All of them only when the draft on screen is being replaced or
+ * left; an answer about one cart (`only`) lets go of that cart alone.
+ */
+async function releaseVoucherHolds(only?: string): Promise<void> {
+  const free = [...voucherHolds]
+    .filter(([cartId, hold]) => !hold.paying && (only == null || cartId === only))
+    .map(([cartId]) => cartId);
   await Promise.all(free.map((cartId) => {
     const running = releasing.get(cartId) ?? releaseVoucherHold(cartId).finally(() => releasing.delete(cartId));
     releasing.set(cartId, running);
@@ -524,13 +536,17 @@ async function releaseVoucherHolds(): Promise<void> {
   }));
 }
 
-/** The client's voucher choice, asked for on this draft. One retry when no answer came: asking twice is the same request. */
+/**
+ * The client's voucher choice, asked for on this draft. One retry when the line
+ * dropped: asking twice is the same request. Not after a timeout: the price has
+ * waited long enough, and the step offers Try again.
+ */
 async function carryVoucher(cartId: string, voucherId: string | null): Promise<api.CartVoucherResult> {
   const send = () => (voucherId ? api.applyCartVoucher(cartId, { voucherId }) : api.removeCartVoucher(cartId));
   try {
     return await send();
   } catch (error) {
-    if (refusedForSure(error)) throw error;
+    if (refusedForSure(error) || (error instanceof Error && error.name === "TimeoutError")) throw error;
     return send();
   }
 }
@@ -1396,7 +1412,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     hold.paying = false;
     // Replaced or left while it was being paid for: nobody is coming back to this draft.
     const { draft } = get();
-    if (draft.status !== "ready" || draft.draft.cartId !== cartId) void releaseVoucherHolds();
+    if (draft.status !== "ready" || draft.draft.cartId !== cartId) void releaseVoucherHolds(cartId);
   },
 
   startSample: () => {

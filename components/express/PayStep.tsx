@@ -437,7 +437,7 @@ export function PayStep() {
                 onPress={() => void useExpress.getState().retryVoucher()}
                 disabled={paying}
                 accessibilityRole="button"
-                accessibilityLabel="Try the voucher again"
+                accessibilityLabel="Try again, voucher"
                 accessibilityState={{ disabled: paying }}
                 className="gg-touch justify-center self-start"
               >

@@ -10,6 +10,8 @@ import { seedWhoPrints, printerCard } from "@/test/whoPrintsFixtures";
  * is let go when its draft is discarded. A placed or paid cart is not a draft.
  */
 export const ADDED = voucher({ id: "vch_added", valueMinor: 1500 });
+/** Another voucher the client can add. */
+export const SECOND = voucher({ id: "vch_second", valueMinor: 1500 });
 const PRICE_MINOR = 6900;
 
 type FakeCart = { state: "draft" | "discarded" | "checked_out"; choice: string | null; removed: boolean };
