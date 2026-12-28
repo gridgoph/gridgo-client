@@ -21,6 +21,19 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1317 (Improvement)
+
+- Each order now has Status, Details and Help tabs, with what you need to do next shown first.
+- Drag or tap to rank cost, speed, quality and distance, for every order or just one job.
+- Choose your theme, browse illustrated print options and see what’s due on each order.
+- Longer texts on iPhone no longer lose their last line.
+- If GRIDGO starts without internet, it now returns to Home by itself when your connection is back.
+- Content now scrolls right up to the bottom navigation bar without a blank strip above it.
+- On Android, your payment receipt and reference stay in checkout if the phone closes GRIDGO while you pick the photo.
+- Adding a photo in Your details opens your photo library on iPhone again.
+- The Update completed message no longer turns invisible and blocks your next tap.
+- A link to an order, Settings or a group invite now opens that page, even when GRIDGO was closed.
+
 ## 1.0.1200 (Improvement)
 
 - Alerts now matches the tab name across the app, and cancelled jobs show Cancelled instead of pickup wording.
