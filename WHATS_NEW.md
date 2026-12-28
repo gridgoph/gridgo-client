@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1323 (Improvement)
+
+- Getting started now follows the print you pick, from file check to your door, with moving drawings.
+
 ## 1.0.1317 (Improvement)
 
 - Each order now has Status, Details and Help tabs, with what you need to do next shown first.
