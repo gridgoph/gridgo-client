@@ -1,10 +1,15 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 /**
  * plugins/withIosSceneSupport.js: an app built with Xcode 27 does not open on
  * iOS 27 without UIKit scenes. This runs the plugin's mods on the start-up
  * code Expo's SDK 57 template ships, with the line Firebase puts into it.
+ *
+ * It also keeps the running app when iOS gives it a new window
+ * (https://github.com/expo/expo/issues/55145). No test here can run the Swift;
+ * these pin that it reaches the build, and that a changed Expo stops the build.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -26,16 +31,16 @@ FirebaseApp.configure()
 #endif
 `;
 
-const plugged = () =>
-  withIosSceneSupport({ name: "GRIDGO", slug: "gridgo-client", sdkVersion: "57.0.0", _internal: { projectRoot: root } });
+const plugged = (projectRoot: string) =>
+  withIosSceneSupport({ name: "GRIDGO", slug: "gridgo-client", sdkVersion: "57.0.0", _internal: { projectRoot } });
 
 /** Runs one iOS mod on the given file contents. */
-async function run(mod: string, modResults: unknown) {
-  const config = plugged();
+async function run(mod: string, modResults: unknown, projectRoot = root) {
+  const config = plugged(projectRoot);
   const result = await config.mods.ios[mod]({
     ...config,
     modResults,
-    modRequest: { projectRoot: root, platform: "ios", nextMod: async (next: object) => next },
+    modRequest: { projectRoot, platform: "ios", nextMod: async (next: object) => next },
   });
   return result.modResults;
 }
@@ -49,14 +54,62 @@ describe("withIosSceneSupport", () => {
     expect(contents).not.toContain("UIWindow(");
   });
 
-  it("names Expo's scene delegate in Info.plist, one window only", async () => {
+  it("names the guarded scene delegate in Info.plist, one window only", async () => {
     expect(await run("infoPlist", {})).toMatchObject({
       UIApplicationSceneManifest: {
         UIApplicationSupportsMultipleScenes: false,
         UISceneConfigurations: {
-          UIWindowSceneSessionRoleApplication: [{ UISceneDelegateClassName: "EXExpoAppSceneDelegate" }],
+          UIWindowSceneSessionRoleApplication: [{ UISceneDelegateClassName: "AppSceneDelegate" }],
         },
       },
+    });
+  });
+
+  it("moves the running window to a new scene instead of starting React Native again", async () => {
+    const { contents } = (await run("appDelegate", { language: "swift", contents: appDelegate })) as { contents: string };
+    const guard = contents.slice(contents.indexOf("@objc(AppSceneDelegate)"));
+    expect(guard).toContain("class AppSceneDelegate: ExpoAppSceneDelegate {");
+    // Expo's own start runs only while there is no window, and nothing else starts it.
+    expect(guard.indexOf("?.window else {")).toBeLessThan(guard.indexOf("super.scene("));
+    expect(guard.split("super.scene(")).toHaveLength(2);
+    expect(guard).toContain("runningWindow.windowScene = windowScene");
+    // The link, web link or quick action that opened the app still arrives.
+    expect(guard).toContain("openURLContexts: connectionOptions.urlContexts");
+    expect(guard).toContain("connectionOptions.userActivities.forEach");
+    expect(guard).toContain("performActionFor: shortcutItem");
+  });
+
+  describe("stops the build", () => {
+    const expo = dirname(require.resolve("expo/package.json"));
+    const swift = "ios/AppDelegates/ExpoAppSceneDelegate.swift";
+    const projects: string[] = [];
+    afterAll(() => projects.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+    /** A project whose Expo has this scene delegate, or none. */
+    function projectWith(sceneDelegate?: string) {
+      const project = mkdtempSync(join(tmpdir(), "scene-guard-"));
+      projects.push(project);
+      const copy = join(project, "node_modules/expo");
+      mkdirSync(dirname(join(copy, swift)), { recursive: true });
+      writeFileSync(join(copy, "package.json"), readFileSync(join(expo, "package.json")));
+      if (sceneDelegate !== undefined) writeFileSync(join(copy, swift), sceneDelegate);
+      return project;
+    }
+    const start = (project: string) => run("appDelegate", { language: "swift", contents: appDelegate }, project);
+    const installed = readFileSync(join(expo, swift), "utf8");
+
+    it("when Expo's scene delegate changes or moves, and not before", async () => {
+      await expect(start(projectWith(installed))).resolves.toBeDefined();
+      await expect(start(projectWith(installed.replace("window = nil", "window?.windowScene = nil")))).rejects.toThrow(
+        /Expo changed ExpoAppSceneDelegate\.swift/,
+      );
+      await expect(start(projectWith())).rejects.toThrow(/not where SDK 57 has it/);
+    });
+
+    it("when AppDelegate.swift already has a scene delegate", async () => {
+      await expect(
+        run("appDelegate", { language: "swift", contents: `${appDelegate}class AppSceneDelegate {}` }),
+      ).rejects.toThrow(/already has a scene delegate/);
     });
   });
 
