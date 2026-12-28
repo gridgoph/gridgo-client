@@ -35,6 +35,8 @@ export type PickerResumeRecord = PickerResumeTarget & {
   userId: string;
   /** When the picker opened (ms). */
   at: number;
+  /** `linkMark` of the link that had started the app. Android only, and older versions neither save nor read it. */
+  openedBy?: number;
 };
 
 /**
@@ -58,7 +60,10 @@ export function parsePickerResume(raw: string | null): PickerResumeRecord | null
   try {
     const value = JSON.parse(raw) as Partial<PickerResumeRecord> | null;
     if (!value || typeof value.userId !== "string" || typeof value.at !== "number" || typeof value.attemptId !== "string" || !value.attemptId) return null;
-    const base = { attemptId: value.attemptId, userId: value.userId, at: value.at };
+    const base = {
+      attemptId: value.attemptId, userId: value.userId, at: value.at,
+      ...(typeof value.openedBy === "number" ? { openedBy: value.openedBy } : {}),
+    };
     if (value.kind === "express_receipt" && typeof value.orderId === "string" && value.orderId) {
       const { orderId, payBy, reference } = value;
       if (payBy != null && (typeof payBy !== "string" || !Number.isFinite(Date.parse(payBy)))) return null;
@@ -136,8 +141,9 @@ export function payLeftLabel(payBy: string | null, now: number, clockKnown: bool
 
 /** Fallback for a receipt attempt with no returned Android result, including older builds. */
 export const RECEIPT_RESUME_TITLE = "Finish paying for your Express order";
-export function receiptResumeLine(payLeft: string | null): string {
-  const lost = "The screenshot you chose did not come through. Add it again.";
+export function receiptResumeLine(payLeft: string | null, closed = false): string {
+  // Closed without choosing: say what a regular checkout says, not that a screenshot was lost.
+  const lost = closed ? CHECKOUT_RESUME_LINE : "The screenshot you chose did not come through. Add it again.";
   return payLeft ? `Pay within ${payLeft}. ${lost}` : lost;
 }
 
