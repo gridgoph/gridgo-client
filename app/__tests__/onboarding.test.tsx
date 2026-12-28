@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import type { ReactElement } from "react";
@@ -12,6 +13,7 @@ import * as api from "@/lib/api";
 import { onboardingSteps } from "@/data/onboarding";
 import { useFirstPrint } from "@/store/firstPrint";
 import { usePriorities } from "@/store/priorities";
+import { PRODUCT_CATEGORY_SEED } from "@/data/productCategories";
 
 const mockReplace = jest.fn();
 const mockDismissTo = jest.fn();
@@ -50,7 +52,15 @@ function renderInSafeArea(ui: ReactElement) {
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   savePreferences: jest.fn(),
+  getProductCategories: jest.fn(),
 }));
+
+/** The drawing that travels through the story, as the screen last asked for it. */
+let mockKind: string | null = null;
+jest.mock("@/components/onboarding/PrintJourney", () => {
+  const { PrintJourney } = jest.requireActual("@/components/onboarding/PrintJourney");
+  return { PrintJourney: (props: { kind: string }) => { mockKind = props.kind; return <PrintJourney {...props} />; } };
+});
 
 describe("OnboardingScreen", () => {
   beforeEach(() => {
@@ -59,6 +69,7 @@ describe("OnboardingScreen", () => {
     mockBack.mockClear();
     mockPush.mockClear();
     jest.mocked(api.savePreferences).mockReset();
+    jest.mocked(api.getProductCategories).mockReset().mockResolvedValue(PRODUCT_CATEGORY_SEED);
     useFirstPrint.setState({ owner: null, category: null });
     mockCanGoBack.mockReturnValue(false);
     mockParams = {};
@@ -70,14 +81,19 @@ describe("OnboardingScreen", () => {
 
   const step = () => screen.getByRole("progressbar").props.accessibilityValue.text;
   const press = (name: string | RegExp) => fireEvent.press(screen.getByRole("button", { name }));
-  const swipe = (translationX: number) => act(async () => {
+  const swipe = (translationX: number, end: State = State.END) => act(async () => {
     fireGestureHandler(getByGestureTestId("onboarding-swipe"), [
       { state: State.BEGAN, translationX: 0 },
       { state: State.ACTIVE, translationX: translationX / 2 },
       { state: State.ACTIVE, translationX },
-      { state: State.END, translationX },
+      { state: end, translationX },
     ]);
   });
+  /** How far across the first page sits, in points. 0 is at rest. */
+  const firstPageX = () => {
+    const { value } = screen.getByTestId("onboarding-page-0", { includeHiddenElements: true }).props.jestAnimatedStyle;
+    return (value.transform as { translateX: number }[])[0].translateX;
+  };
 
   it("asks what to print, tells the story, then asks for the ranking", async () => {
     await renderInSafeArea(<OnboardingScreen />);
@@ -107,11 +123,14 @@ describe("OnboardingScreen", () => {
     await fireEvent.press(screen.getByRole("radio", { name: /Merch/ }));
     await press("Next");
     expect(screen.getByText("Follow your merch", { includeHiddenElements: true })).toBeTruthy();
+    expect(mockKind).toBe("shirt");
+    const kept = JSON.parse((await AsyncStorage.getItem("gridgo.client.firstPrint.v1"))!);
+    expect(kept.state).toEqual({ owner: null, category: "corporate_event_merch" });
     await first.unmount();
 
     const again = await renderInSafeArea(<OnboardingScreen />);
     expect(step()).toBe("Step 1 of 7");
-    expect(screen.getByRole("radio", { checked: true }).props.accessibilityLabel ?? "Merch").toMatch(/Merch/);
+    expect(screen.getByRole("radio", { checked: true, name: /Merch/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Next" })).toBeTruthy();
     await again.unmount();
 
@@ -131,6 +150,29 @@ describe("OnboardingScreen", () => {
     for (let i = 0; i < 8; i++) await swipe(-300);
     expect(step()).toBe("Step 6 of 7");
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it("puts the page back when a call or another app interrupts the swipe", async () => {
+    await renderInSafeArea(<OnboardingScreen />);
+    await swipe(-300, State.CANCELLED);
+    expect(firstPageX()).toBeLessThan(-50);
+    await waitFor(() => expect(firstPageX()).toBeCloseTo(0));
+    expect(step()).toBe("Step 1 of 7");
+  });
+
+  it("asks GRIDGO for the categories, so an added or removed one shows to a new customer", async () => {
+    const [removed, ...rest] = PRODUCT_CATEGORY_SEED;
+    const added = { ...removed, code: "large_banners", name: "Large banners" };
+    jest.mocked(api.getProductCategories).mockResolvedValue([...rest, added]);
+    await renderInSafeArea(<OnboardingScreen />);
+    expect(await screen.findByRole("radio", { name: /Large banners/ })).toBeTruthy();
+    expect(screen.getAllByRole("radio")).toHaveLength(rest.length + 1);
+  });
+
+  it("keeps the built-in categories when GRIDGO cannot be reached", async () => {
+    jest.mocked(api.getProductCategories).mockRejectedValue(new Error("Offline"));
+    await renderInSafeArea(<OnboardingScreen />);
+    expect(screen.getAllByRole("radio")).toHaveLength(PRODUCT_CATEGORY_SEED.length);
   });
 
   it("turns the page back on Android back, and leaves only from the first page", async () => {

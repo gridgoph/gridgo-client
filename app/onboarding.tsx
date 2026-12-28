@@ -38,7 +38,7 @@ import { resolveOnboardingDismissTarget } from "@/lib/onboardingExit";
 import { estimatePagerHeight, sceneHeight, settlePage } from "@/lib/onboardingStage";
 import { usePriorityDraft } from "@/hooks/usePriorityDraft";
 import { isCompleteRanking } from "@/lib/priorities";
-import { productCategoriesNow } from "@/lib/api";
+import { getProductCategories, productCategoriesNow } from "@/lib/api";
 import { homeCategoryHref } from "@/lib/docsPage";
 import { firstPrintChoices, printPlanAction, printPlanTitle, type FirstPrintChoice } from "@/lib/firstPrint";
 import { oneOrderOn } from "@/lib/oneOrder";
@@ -102,10 +102,12 @@ export default function OnboardingScreen() {
   // The first print. Kept on this phone, for this account.
   const owner = useSession((s) => s.user?.id) ?? null;
   const answer = useFirstPrint((s) => (s.owner === owner ? s.category : null));
-  const choices = firstPrintChoices(productCategoriesNow());
+  const [categories, setCategories] = useState(productCategoriesNow);
+  const choices = firstPrintChoices(categories);
   const choice = choices.find((entry) => entry.code === answer) ?? null;
   const pager = useRef<View>(null);
-  const [scrolled, setScrolled] = useState(0);
+  /** Counts every time the tiles may have moved under the picked print. */
+  const [moved, setMoved] = useState(0);
   const servicesOn = usePlatformSettings((s) => orderFlowOn(s.settings) || oneOrderOn(s.settings));
 
   // Ranking: the order on screen, against the one GRIDGO holds.
@@ -123,8 +125,18 @@ export default function OnboardingScreen() {
   useEffect(() => {
     void usePush.getState().syncPermission();
     void usePlatformSettings.getState().load().catch(() => null);
+    let open = true;
+    // This is a new customer's first screen, so nothing has read the list yet.
+    getProductCategories().then((tree) => {
+      if (!open || !tree.length) return;
+      setCategories(tree);
+      setMoved((count) => count + 1);
+    }).catch(() => null);
     // Leaving drops an old save failure, so a replay is not greeted by it.
-    return () => usePriorities.getState().clearSaveError();
+    return () => {
+      open = false;
+      usePriorities.getState().clearSaveError();
+    };
   }, []);
 
   // The notification page is the explainer, so reaching it starts the
@@ -182,9 +194,9 @@ export default function OnboardingScreen() {
       // A little give past the ends.
       position.set(next < 0 ? next * 0.2 : next > furthest ? furthest + (next - furthest) * 0.2 : next);
     })
-    .onFinalize(({ translationX, velocityX }, success) => {
-      if (!success) return;
-      runOnJS(settle)(settlePage(index, translationX, velocityX, width, furthest));
+    .onEnd(({ translationX, velocityX }, success) => {
+      // A call or another app can take the finger away: the page goes back to where it was.
+      runOnJS(settle)(success ? settlePage(index, translationX, velocityX, width, furthest) : index);
     });
 
   function dismiss() {
@@ -299,7 +311,8 @@ export default function OnboardingScreen() {
 
   // Two big columns where the page has the height for three rows of them.
   const roomy = pagerHeight >= 560 && fontScale < 1.3;
-  const columns = roomy ? 2 : 3;
+  // Larger text needs the wide columns too, or the names break in the middle.
+  const columns = roomy || fontScale > 1.05 ? 2 : 3;
   const tile = roomy
     ? Math.min(width * 0.36, (pagerHeight - 96) / 3 - 60)
     : Math.min(width * 0.27, 128);
@@ -312,7 +325,7 @@ export default function OnboardingScreen() {
           <Text className="text-h1 text-text-primary" accessibilityRole="header">{page.title}</Text>
           <View className="grow justify-center">
             <PrintPicker choices={choices} selected={choice?.code ?? null} columns={columns} size={tile}
-              position={position} disabled={locked} moved={scrolled} onChoose={choose} onPlace={placeOrigin} />
+              position={position} disabled={locked} moved={moved} onChoose={choose} onPlace={placeOrigin} />
           </View>
         </View>
       );
@@ -414,8 +427,8 @@ export default function OnboardingScreen() {
                 nestedScrollEnabled
                 overScrollMode="never"
                 contentContainerStyle={{ flexGrow: 1 }}
-                onScrollEndDrag={page.kind === "pick" ? () => setScrolled((count) => count + 1) : undefined}
-                onMomentumScrollEnd={page.kind === "pick" ? () => setScrolled((count) => count + 1) : undefined}
+                onScrollEndDrag={page.kind === "pick" ? () => setMoved((count) => count + 1) : undefined}
+                onMomentumScrollEnd={page.kind === "pick" ? () => setMoved((count) => count + 1) : undefined}
                 showsVerticalScrollIndicator={false}
               >
                 {pageBody(page)}
@@ -471,6 +484,7 @@ function Page({ active, index, position, width, children }: PageProps) {
 
   return (
     <Animated.View
+      testID={`onboarding-page-${index}`}
       aria-hidden={!active}
       pointerEvents={active ? "auto" : "none"}
       style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }, style]}

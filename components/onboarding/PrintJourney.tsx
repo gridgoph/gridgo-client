@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { View } from "react-native";
 import Animated, {
   cancelAnimation, Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue,
-  withRepeat, withTiming, type SharedValue,
+  withRepeat, withSequence, withTiming, type SharedValue,
 } from "react-native-reanimated";
 
 import {
@@ -58,7 +58,15 @@ export function PrintJourney({ position, origin, width, height, resultHeight, ac
 
   useEffect(() => {
     if (!alive) return;
-    idle.set(withRepeat(withTiming(1, { duration: LOOP_MS, easing: Easing.linear }), LOOPS, false));
+    // A page turn can catch the loop part way. That round finishes first, because a
+    // repeat starts every round from where it began and the wheels would snap back.
+    if (idle.get() >= 1) idle.set(0);
+    const linear = Easing.linear;
+    idle.set(withSequence(
+      withTiming(1, { duration: LOOP_MS * (1 - idle.get()), easing: linear }),
+      withTiming(0, { duration: 0 }),
+      withRepeat(withTiming(1, { duration: LOOP_MS, easing: linear }), LOOPS - 1, false),
+    ));
     return () => {
       cancelAnimation(idle);
       // Ease back to rest from wherever the loop was, rather than jumping there.
@@ -221,7 +229,7 @@ export function PrintJourney({ position, origin, width, height, resultHeight, ac
         <Piece unit={unit} width={230} height={180} style={scooter}>
           <Scooter />
           {[43, 164].map((left) => (
-            <Animated.View key={left} style={[{ position: "absolute", left: left * unit, top: 132 * unit, width: 46 * unit, height: 46 * unit }, spin]}>
+            <Animated.View key={left} testID="journey-wheel" style={[{ position: "absolute", left: left * unit, top: 132 * unit, width: 46 * unit, height: 46 * unit }, spin]}>
               <Wheel />
             </Animated.View>
           ))}
@@ -237,9 +245,14 @@ export function PrintJourney({ position, origin, width, height, resultHeight, ac
 
         <Piece unit={unit} width={132} height={132} style={loupe}><Loupe /></Piece>
         <Piece unit={unit} width={60} height={60} style={approved}><CheckBadge /></Piece>
-        <Piece unit={unit} width={170} height={36} style={tagCheck}><Tag>Your OK first</Tag></Piece>
-        <Piece unit={unit} width={170} height={36} style={tagPay}><Tag>Receipt sent</Tag></Piece>
-        <Piece unit={unit} width={170} height={36} style={tagRide}><Tag>On the way</Tag></Piece>
+        {/* Large text on a small phone leaves the scene no room for them. */}
+        {unit > 0.75 ? (
+          <>
+            <Piece unit={unit} width={170} height={36} style={tagCheck}><Tag>Your OK first</Tag></Piece>
+            <Piece unit={unit} width={170} height={36} style={tagPay}><Tag>Receipt sent</Tag></Piece>
+            <Piece unit={unit} width={170} height={36} style={tagRide}><Tag>On the way</Tag></Piece>
+          </>
+        ) : null}
 
         {BURST.map((piece, i) => <Burst key={i} index={i} unit={unit} position={position} {...piece} />)}
       </Animated.View>

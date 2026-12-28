@@ -19,7 +19,7 @@ type Props = {
   /** The pager: 0 on this page. The picked print leaves with the scene, the rest stay behind. */
   position: SharedValue<number>;
   disabled: boolean;
-  /** Changes when the page has scrolled under the tiles. */
+  /** Changes when the tiles may have moved: a scroll, or a new list. */
   moved: number;
   onChoose: (choice: FirstPrintChoice) => void;
   /** The picked dot's place on screen, whenever it may have moved. */
@@ -111,7 +111,8 @@ function Tile({ choice, index, selected, size, position, disabled, moved, onChoo
         </View>
       </Animated.View>
       <View className="items-center">
-        <Text className="text-center text-body-lg font-bold text-text-primary">{choice.name}</Text>
+        {/* The longest name still fits half of the smallest phone at this size. */}
+        <Text maxFontSizeMultiplier={1.6} className="text-center text-body-lg font-bold text-text-primary">{choice.name}</Text>
         {choice.examples ? <Text className="text-center text-caption text-text-secondary">{choice.examples}</Text> : null}
       </View>
     </Pressable>
