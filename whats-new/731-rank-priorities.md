@@ -1,1 +1,0 @@
-- Drag or tap to rank cost, speed, quality and distance, for every order or just one job.

@@ -27,6 +27,10 @@ describe("onboardingSkip", () => {
     });
   });
 
+  it("offers nothing on the result, which has its own way out", () => {
+    expect(onboardingSkip(onboardingSteps, onboardingSteps.length - 1, true)).toBeNull();
+  });
+
   it("offers nothing on the ranking page itself", () => {
     expect(onboardingSkip(onboardingSteps, ranking, false)).toBeNull();
     expect(onboardingSkip(onboardingSteps, ranking, true)).toBeNull();
