@@ -41,6 +41,7 @@ export function WelcomePrints() {
   const turn = useSharedValue(0);
   const idle = useSharedValue(0);
   const unit = Math.min(box.width / 268, box.height / 252, 2);
+  const tagged = tagFits(unit, fontScale);
 
   useEffect(() => {
     if (reduced || !focused) return;
@@ -82,9 +83,9 @@ export function WelcomePrints() {
           </Piece>
           {PRINTS.map((print, index) => (
             <Card key={print.kind} index={index} turn={turn} unit={unit} kind={print.kind} name={print.name}
-              zIndex={COUNT - ((index - front) % COUNT + COUNT) % COUNT} />
+              named={tagged} zIndex={COUNT - ((index - front) % COUNT + COUNT) % COUNT} />
           ))}
-          {tagFits(unit, fontScale) ? (
+          {tagged ? (
             <>
               <Piece unit={unit} width={180} height={36} style={[{ zIndex: COUNT + 1 }, shops]}>
                 <Tag onWidth={(shops) => setTags((current) => ({ ...current, shops }))} icon={<PrintSticker name="building" size={20} />}>Local shops</Tag>
@@ -100,8 +101,8 @@ export function WelcomePrints() {
   );
 }
 
-function Card({ index, turn, unit, kind, name, zIndex }: {
-  index: number; turn: SharedValue<number>; unit: number; kind: PrintKind; name: string; zIndex: number;
+function Card({ index, turn, unit, kind, name, named, zIndex }: {
+  index: number; turn: SharedValue<number>; unit: number; kind: PrintKind; name: string; named: boolean; zIndex: number;
 }) {
   const style = useAnimatedStyle(() => {
     const slot = (((index - turn.get()) % COUNT) + COUNT) % COUNT;
@@ -127,7 +128,7 @@ function Card({ index, turn, unit, kind, name, zIndex }: {
   return (
     <Piece unit={unit} width={176} height={176} style={[{ zIndex }, style]}>
       <PrintArt kind={kind} />
-      <Piece unit={unit} width={150} height={36} style={tag}><Tag tone="ink">{name}</Tag></Piece>
+      {named ? <Piece unit={unit} width={150} height={36} style={tag}><Tag tone="ink">{name}</Tag></Piece> : null}
     </Piece>
   );
 }
