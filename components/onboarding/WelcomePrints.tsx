@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import {
   cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue,
 } from "react-native-reanimated";
 
 import { gold, PrintArt } from "./art";
-import { Piece, Tag, useTrack } from "./motion";
+import { Piece, Tag, tagFits, useTrack } from "./motion";
 import { PrintSticker } from "@/components/PrintSticker";
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import type { PrintKind } from "@/lib/firstPrint";
@@ -32,6 +32,7 @@ const SLOTS = {
 export function WelcomePrints() {
   const reduced = useReducedMotion();
   const focused = useScreenFocused();
+  const { fontScale } = useWindowDimensions();
   const [box, setBox] = useState({ width: 0, height: 0 });
   /** How many have been dealt. The stacking order follows it halfway through a deal. */
   const [dealt, setDealt] = useState(0);
@@ -83,7 +84,7 @@ export function WelcomePrints() {
             <Card key={print.kind} index={index} turn={turn} unit={unit} kind={print.kind} name={print.name}
               zIndex={COUNT - ((index - front) % COUNT + COUNT) % COUNT} />
           ))}
-          {unit > 0.75 ? (
+          {tagFits(unit, fontScale) ? (
             <>
               <Piece unit={unit} width={180} height={36} style={[{ zIndex: COUNT + 1 }, shops]}>
                 <Tag onWidth={(shops) => setTags((current) => ({ ...current, shops }))} icon={<PrintSticker name="building" size={20} />}>Local shops</Tag>

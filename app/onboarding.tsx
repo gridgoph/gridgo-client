@@ -122,13 +122,18 @@ export default function OnboardingScreen() {
   const pushBusy = usePush((s) => s.busy);
   const pushMode = onboardingPushMode({ supported: pushSupported, permission });
 
+  // A list that comes after this page was left would move the picked print's
+  // tile unseen, and the print would return to the wrong one.
+  const choosing = useRef(true);
+  useEffect(() => { choosing.current = index === 0; }, [index]);
+
   useEffect(() => {
     void usePush.getState().syncPermission();
     void usePlatformSettings.getState().load().catch(() => null);
     let open = true;
     // This is a new customer's first screen, so nothing has read the list yet.
     getProductCategories().then((tree) => {
-      if (!open || !tree.length) return;
+      if (!open || !choosing.current || !tree.length) return;
       setCategories(tree);
       setMoved((count) => count + 1);
     }).catch(() => null);

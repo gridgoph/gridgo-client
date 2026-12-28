@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation, Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue,
   withRepeat, withSequence, withTiming, type SharedValue,
@@ -9,7 +9,7 @@ import {
   Bell, CheckBadge, coral, CropMarks, FrontDoor, gold, Hills, Loupe, MailerBack, MailerFront, mint, paper,
   PrintArt, QrSlip, RingLines, Scooter, Spark, Wheel,
 } from "./art";
-import { Piece, Tag, useTrack, type Track } from "./motion";
+import { Piece, Tag, tagFits, useTrack, type Track } from "./motion";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { PrintKind } from "@/lib/firstPrint";
 
@@ -48,6 +48,7 @@ type Props = {
 export function PrintJourney({ position, origin, width, height, resultHeight, active, kind }: Props) {
   const reduced = useReducedMotion();
   const theme = useThemeColors();
+  const { fontScale } = useWindowDimensions();
   // The scene is drawn to fill a 250 by 256 field, edge to edge on a phone.
   const unit = Math.min(width / 250, height / 256, 2.2);
   const resultUnit = Math.min(width / 268, resultHeight / 270, 2.2);
@@ -245,8 +246,8 @@ export function PrintJourney({ position, origin, width, height, resultHeight, ac
 
         <Piece unit={unit} width={132} height={132} style={loupe}><Loupe /></Piece>
         <Piece unit={unit} width={60} height={60} style={approved}><CheckBadge /></Piece>
-        {/* Large text on a small phone leaves the scene no room for them. */}
-        {unit > 0.75 ? (
+        {/* A small phone leaves the scene no room for them, sooner with larger text. */}
+        {tagFits(unit, fontScale) ? (
           <>
             <Piece unit={unit} width={170} height={36} style={tagCheck}><Tag>Your OK first</Tag></Piece>
             <Piece unit={unit} width={170} height={36} style={tagPay}><Tag>Receipt sent</Tag></Piece>

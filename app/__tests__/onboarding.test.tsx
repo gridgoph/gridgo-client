@@ -169,6 +169,20 @@ describe("OnboardingScreen", () => {
     expect(screen.getAllByRole("radio")).toHaveLength(rest.length + 1);
   });
 
+  it("leaves the tiles alone when the categories arrive after the page was left", async () => {
+    let arrive: (tree: typeof PRODUCT_CATEGORY_SEED) => void = () => undefined;
+    jest.mocked(api.getProductCategories).mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
+    await renderInSafeArea(<OnboardingScreen />);
+    const names = () => screen.getAllByRole("radio").map((tile) => tile.props.accessibilityLabel);
+    const before = names();
+    await fireEvent.press(screen.getByRole("radio", { name: /Awards/ }));
+    await press("Next");
+    await act(async () => { arrive([...PRODUCT_CATEGORY_SEED].reverse()); });
+    await fireEvent.press(screen.getByLabelText("Previous step"));
+    expect(names()).toEqual(before);
+    expect(screen.getByRole("radio", { checked: true, name: /Awards/ })).toBeTruthy();
+  });
+
   it("keeps the built-in categories when GRIDGO cannot be reached", async () => {
     jest.mocked(api.getProductCategories).mockRejectedValue(new Error("Offline"));
     await renderInSafeArea(<OnboardingScreen />);

@@ -38,9 +38,9 @@ it("keeps the wheels rolling forward when a page turn catches the loop part way"
   expect(furthest).toBeLessThan(40);
 });
 
-it("drops the floating tags when large text leaves the scene too small for them", async () => {
+it("drops the floating tags when the scene is too small to hold a whole one", async () => {
   const view = await render(scene(RIDE));
   expect(screen.getByText("On the way", { includeHiddenElements: true })).toBeTruthy();
-  await view.rerender(scene(RIDE, 170));
+  await view.rerender(scene(RIDE, 230));
   expect(screen.queryByText("On the way", { includeHiddenElements: true })).toBeNull();
 });

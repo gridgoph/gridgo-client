@@ -60,6 +60,13 @@ export function Piece({ unit, width, height, style, children }: {
   return <Animated.View style={[box, style]}>{children}</Animated.View>;
 }
 
+const TAG_TEXT_SCALE = 1.2;
+
+/** Whether a tag's 36-unit box holds its line of text, padding and border. A smaller one cuts the letters. */
+export function tagFits(unit: number, fontScale: number): boolean {
+  return 36 * unit >= 16 + 20 * Math.min(fontScale, TAG_TEXT_SCALE);
+}
+
 /** A small floating tag. The words repeat what the page says, so it is decoration. */
 export function Tag({ children, tone = "paper", icon, onWidth }: {
   children: string;
@@ -79,7 +86,7 @@ export function Tag({ children, tone = "paper", icon, onWidth }: {
       }}
     >
       {icon}
-      <Text className="text-body font-bold" maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ color: dark ? paper : ink }}>
+      <Text className="text-body font-bold" maxFontSizeMultiplier={TAG_TEXT_SCALE} numberOfLines={1} style={{ color: dark ? paper : ink }}>
         {children}
       </Text>
     </View>
