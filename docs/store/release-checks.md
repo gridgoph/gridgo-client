@@ -1,6 +1,6 @@
 # GRIDGO Client · release checks, 22 December 2026
 
-**Public submission is pending manual verification.** The PR prepares the product and English artwork. No signed store build, listing change, approval or public availability is implied. Use the [Firstmate handoff](FIRSTMATE.md) to coordinate beta releases.
+**Public submission is pending manual verification.** The PR prepares the product and English artwork. No signed store build, listing change, approval or public availability is implied.
 
 ## Evidence and manual gates
 

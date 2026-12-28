@@ -1,6 +1,6 @@
 # GRIDGO store artwork
 
-[Open the large preview](preview.png) · [Firstmate handoff](FIRSTMATE.md) · [Release checks](release-checks.md) · [Image descriptions](alt-text.txt)
+[Open the large preview](preview.png) · [Release checks](release-checks.md) · [Image descriptions](alt-text.txt)
 
 ![Six iPhone layouts above the corresponding six Android layouts](preview.png)
 
@@ -47,7 +47,7 @@ node scripts/store.cjs
 node scripts/check-store.cjs --pack
 ```
 
-The last step uses zip and unzip to produce `dist/GRIDGO-store-kit.zip` with the selected public-safe files and handoff documents. It checks dimensions, the header logo, yellow and black backgrounds, PNG color channels, opacity, private metadata, image sequence, duplicates, descriptions and [checksums](SHA256SUMS). The ZIP carries the committed series. Review the visual diff when fonts, OS or Chrome change. To check the pictures without installing packages, run `shasum -a 256 -c SHA256SUMS` from the kit directory.
+The last step uses zip and unzip to produce `dist/GRIDGO-store-kit.zip` with the selected public-safe files, this guide and the release checks. It checks dimensions, the header logo, yellow and black backgrounds, PNG color channels, opacity, private metadata, image sequence, duplicates, descriptions and [checksums](SHA256SUMS). The ZIP carries the committed series. Review the visual diff when fonts, OS or Chrome change. To check the pictures without installing packages, run `shasum -a 256 -c SHA256SUMS` from the kit directory.
 
 ## Substitute native captures
 

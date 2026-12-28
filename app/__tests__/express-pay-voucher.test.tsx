@@ -25,6 +25,7 @@ jest.mock("@/lib/api", () => ({
   getCartVoucher: jest.fn(),
   applyCartVoucher: jest.fn(),
   removeCartVoucher: jest.fn(),
+  discardExpressDraft: jest.fn(async () => undefined),
   addVoucherCode: jest.fn(),
   listVouchers: jest.fn(),
   checkoutExpress: jest.fn(),

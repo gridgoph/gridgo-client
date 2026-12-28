@@ -47,13 +47,21 @@ export type OrderPlace =
   /** `big` is a big order with Operations, which opens on the older request route. */
   | { request: string; big?: boolean; category?: string };
 
-type Saved = { owner: string | null; place: OrderPlace | null };
+type Saved = {
+  owner: string | null;
+  place: OrderPlace | null;
+  /** `linkMark` of the link that had started the app when this order was on screen. Android only. */
+  openedBy?: number | null;
+};
 type OrderResumeState = Saved & {
   hydrated: boolean;
   /** The order screen that owns the record now. Null when none is open. */
   screen: object | null;
   /** A request link that opened the app before anyone was signed in. */
   link: RequestLink | null;
+  /** `linkMark` of the link that started this run of the app (`store/heldLink.ts`), and whether another was tapped since. */
+  opener: number | null;
+  tapped: boolean;
   remember: (screen: object, owner: string, place: OrderPlace | null) => void;
   /** The order screen closed. `keep` when the session ended rather than the visit. */
   leave: (screen: object, keep?: boolean) => void;
@@ -72,24 +80,29 @@ export const useOrderResume = create<OrderResumeState>()(
       hydrated: false,
       screen: null,
       link: null,
-      remember: (screen, owner, place) => set({ screen, owner, place }),
+      opener: null,
+      tapped: false,
+      remember: (screen, owner, place) => set({ screen, owner, place, openedBy: get().opener }),
       leave: (screen, keep = false) => {
         if (get().screen !== screen) return;
-        set(keep ? { screen: null } : { screen: null, owner: null, place: null });
+        set(keep ? { screen: null } : { screen: null, owner: null, place: null, openedBy: null });
       },
-      prepare: (owner, draft) => set({ owner, place: { draft } }),
+      prepare: (owner, draft) => set({ owner, place: { draft }, openedBy: get().opener }),
       hold: (link) => set({ link }),
       takeLink: () => {
         const { link } = get();
         if (link) set({ link: null });
         return link;
       },
-      reset: () => set({ owner: null, place: null, screen: null, link: null }),
+      // `opener` stays: it is about this run of the app, not about the account.
+      reset: () => set({ owner: null, place: null, screen: null, link: null, openedBy: null }),
     }),
     {
       name: "gridgo.client.orderResume.v1",
       storage: createPersistStorage<Saved>(),
-      partialize: ({ owner, place }) => ({ owner, place }),
+      partialize: ({ owner, place, openedBy }) => ({ owner, place, openedBy }),
+      // The saved copy is read after launch: an order already on screen is newer.
+      merge: (saved, current) => (current.owner ? current : { ...current, ...(saved as Saved | undefined) }),
       onRehydrateStorage: () => () => {
         useOrderResume.setState({ hydrated: true });
       },
@@ -101,6 +114,23 @@ export const useOrderResume = create<OrderResumeState>()(
 export function placeFor(owner: string | null | undefined): OrderPlace | null {
   const saved = useOrderResume.getState();
   return owner && saved.owner === owner ? saved.place : null;
+}
+
+/** Enough to tell a link from another. The link itself may hold an invite's token, so it is never saved. */
+export function linkMark(link: string): number {
+  let mark = 5381;
+  for (let i = 0; i < link.length; i++) mark = (Math.imul(mark, 33) ^ link.charCodeAt(i)) >>> 0;
+  return mark;
+}
+
+/** Whether the link that is said to have started the app now is the one `mark` was made from, with no other tapped since. */
+export function linkRepeats(mark: number | null | undefined, now: Pick<OrderResumeState, "opener" | "tapped"> = useOrderResume.getState()): boolean {
+  return !now.tapped && now.opener !== null && mark === now.opener;
+}
+
+/** Whether this account's order was started after the very link that is said to have started the app now. */
+export function orderIsBack(saved: OrderResumeState, owner: string | null): boolean {
+  return !!owner && saved.owner === owner && !!saved.place && linkRepeats(saved.openedBy, saved);
 }
 
 export function draftFor(owner: string | null | undefined): OrderDraft | undefined {

@@ -2,8 +2,16 @@
 
 ## Release boundary
 
-Leave this flow off until the API, Supplier app and Dashboard support it together.
-Only a live `GET /settings` with `newOrderFlow.enabled === true` opts in.
+The [four-step flow](https://github.com/gridgoph/gridgo-client/issues/661) takes the
+place of this one since 16 December 2026. Keep `newOrderFlow` off. What follows
+describes the older flow and is not work to do.
+
+One part is still used: with `oneOrderFlow` and `bigOrders` on, large orders sent
+to Admin go through the request routes below. See
+[Admin intake switches](https://github.com/gridgoph/gridgo-api/blob/dev/docs/ONE_ORDER_FLOW_API.md#admin-intake-switches).
+Remove the older flow's code only once those orders no longer need it.
+
+Only a live `GET /settings` with `newOrderFlow.enabled === true` opens the whole flow.
 The client leaves this field out of its settings cache. Without it, Home keeps
 its category destinations and a direct link to Services redirects to the same
 destination. Search, featured prints, the Express tile and existing orders
