@@ -147,7 +147,10 @@ What the iPhone build has that Android does not:
   iPad), a GRIDGO sentence for every permission, no background audio mode, the
   export-compliance answer, and dynamic frameworks for Firebase.
 - **UIKit scenes** in `plugins/withIosSceneSupport.js`: built with Xcode 27, the app does not
-  open on iOS 27 without them. It counts for the iPhone's update runtime only
+  open on iOS 27 without them. The same file keeps the running app when iOS drops its window
+  in the background and gives it a new one; Expo alone would start React Native a second time
+  (https://github.com/expo/expo/issues/55145). The build stops when Expo changes that code, and
+  the file says what to do then. It counts for the iPhone's update runtime only
   (`fingerprint.config.js`).
 
 The workflow needs, once:
