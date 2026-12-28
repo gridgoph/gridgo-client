@@ -30,7 +30,7 @@ const { dirname, join } = require("node:path");
 const withBuildProperties = require("expo-build-properties").default;
 const { withAppDelegate, withInfoPlist } = require("expo/config-plugins");
 
-/** expo/ios/AppDelegates/ExpoAppSceneDelegate.swift, the same in 57.0.24 to 57.0.34. */
+/** expo/ios/AppDelegates/ExpoAppSceneDelegate.swift, the same in 57.0.23 to 57.0.34. */
 const EXPO_SCENE_DELEGATE_SHA256 = "eb614d63c4d2c571da2a34af2666c861c99ff938bd6c93dee82e3e73a03b29bf";
 
 const APP_DELEGATE = "class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {";

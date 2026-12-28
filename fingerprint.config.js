@@ -46,7 +46,6 @@
 // what both platforms hash and added to a source only the iPhone hash has.
 
 const { readFileSync } = require("node:fs");
-const { join } = require("node:path");
 
 const SCENE_PLUGIN = "./plugins/withIosSceneSupport";
 
@@ -58,7 +57,7 @@ function fileHookTransform(source, chunk) {
     return JSON.stringify(config);
   }
   if (source.id === "expoAutolinkingConfig:ios") {
-    const plugin = readFileSync(join(__dirname, `${SCENE_PLUGIN}.js`), "utf8");
+    const plugin = readFileSync(require.resolve(`${SCENE_PLUGIN}.js`), "utf8");
     const { version } = require("expo-build-properties/package.json");
     return `${chunk}\n${plugin}\nexpo-build-properties ${version}`;
   }

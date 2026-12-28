@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -29,6 +30,34 @@ FirebaseApp.configure()
       in: window,
       launchOptions: launchOptions)
 #endif
+`;
+
+/** The whole guard, so no line of it can change unnoticed. */
+const guard = `@objc(AppSceneDelegate)
+class AppSceneDelegate: ExpoAppSceneDelegate {
+  override func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    // The app delegate has no window until Expo starts React Native, and keeps it from then on.
+    guard let windowScene = scene as? UIWindowScene,
+      let runningWindow = (UIApplication.shared.delegate as? AppDelegate)?.window else {
+      super.scene(scene, willConnectTo: session, options: connectionOptions)
+      return
+    }
+    window = runningWindow
+    runningWindow.windowScene = windowScene
+    runningWindow.makeKeyAndVisible()
+
+    // What opened the app goes to the running JavaScript, as if its window had never been away.
+    self.scene(scene, openURLContexts: connectionOptions.urlContexts)
+    connectionOptions.userActivities.forEach { self.scene(scene, continue: $0) }
+    if let shortcutItem = connectionOptions.shortcutItem {
+      self.windowScene(windowScene, performActionFor: shortcutItem) { _ in }
+    }
+  }
+}
 `;
 
 const plugged = (projectRoot: string) =>
@@ -67,16 +96,8 @@ describe("withIosSceneSupport", () => {
 
   it("moves the running window to a new scene instead of starting React Native again", async () => {
     const { contents } = (await run("appDelegate", { language: "swift", contents: appDelegate })) as { contents: string };
-    const guard = contents.slice(contents.indexOf("@objc(AppSceneDelegate)"));
-    expect(guard).toContain("class AppSceneDelegate: ExpoAppSceneDelegate {");
-    // Expo's own start runs only while there is no window, and nothing else starts it.
-    expect(guard.indexOf("?.window else {")).toBeLessThan(guard.indexOf("super.scene("));
-    expect(guard.split("super.scene(")).toHaveLength(2);
-    expect(guard).toContain("runningWindow.windowScene = windowScene");
-    // The link, web link or quick action that opened the app still arrives.
-    expect(guard).toContain("openURLContexts: connectionOptions.urlContexts");
-    expect(guard).toContain("connectionOptions.userActivities.forEach");
-    expect(guard).toContain("performActionFor: shortcutItem");
+    // Changed it on purpose? Prove the reconnect on an iOS simulator again first: Jest cannot run it.
+    expect(contents.slice(contents.indexOf("@objc(AppSceneDelegate)"))).toBe(guard);
   });
 
   describe("stops the build", () => {
@@ -111,6 +132,16 @@ describe("withIosSceneSupport", () => {
         run("appDelegate", { language: "swift", contents: `${appDelegate}class AppSceneDelegate {}` }),
       ).rejects.toThrow(/already has a scene delegate/);
     });
+  });
+
+  it("leaves Android's update runtime alone", () => {
+    // The fingerprint hashes every module a plugin leaves loaded, on both platforms.
+    // Asked in plain Node, because Jest keeps its own list of loaded modules.
+    const script = `
+      require("./plugins/withIosSceneSupport")({ name: "GRIDGO", slug: "gridgo-client", sdkVersion: "57.0.0", _internal: { projectRoot: process.cwd() } });
+      console.log(require.resolve("expo/package.json") in require.cache);
+    `;
+    expect(execFileSync(process.execPath, ["-e", script], { cwd: root, encoding: "utf8" }).trim()).toBe("false");
   });
 
   it("is part of the app config", () => {
