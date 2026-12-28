@@ -42,6 +42,8 @@ export type AuthLanding =
   | { kind: "home" }
   /** Durable ranking read has not answered yet. Show nothing; do not guess. */
   | { kind: "pending" }
+  /** GRIDGO could not be reached to join this session. Not a sign-out. */
+  | { kind: "unreachable"; message: string }
   | { kind: "signing_in" }
   | { kind: "signing_out" }
   | { kind: "signed_out" };
@@ -77,6 +79,8 @@ export type AuthLandingState = {
   sessionWait?: "in" | "out" | null;
   /** Wrong-role / refused identity — show the form, do not keep waiting. */
   error?: string | null;
+  /** Why the last join got no answer. It stays up while the app tries again. */
+  unreachable?: string | null;
   /**
    * Clerk already has a session. That alone is not Signing you in — a rider
    * Gmail on this app must reach the form, not "Taking your seat."
@@ -97,6 +101,7 @@ export function authLanding(state: AuthLandingState): AuthLanding {
     if (!state.hasRanked) return { kind: "onboarding" };
     return { kind: "home" };
   }
+  if (state.unreachable) return { kind: "unreachable", message: state.unreachable };
   // Google join after the Gmail is actually in. A leftover Clerk session
   // (rider, shop, or the tap that only opened the picker) is not this wait.
   if (

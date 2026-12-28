@@ -40,6 +40,7 @@ import { clearRecentOrders } from "@/lib/recentOrders";
 import { useInviteClaim } from "@/store/inviteClaim";
 import { useOrderLinks } from "@/store/oneOrderLinks";
 import { useOrderResume } from "@/store/orderResume";
+import { usePendingPage } from "@/store/pendingPage";
 import { usePickerResume } from "@/store/pickerResume";
 import { markSignupPending } from "@/store/signupFlow";
 import { usePriorities } from "@/store/priorities";
@@ -57,6 +58,7 @@ import * as api from "@/lib/api";
 import { accountHoldFromForbidden } from "@/lib/accountHold";
 import { CLERK_SIGNOUT_TIMEOUT_MS, withTimeout } from "@/lib/clerkSignIn";
 import { clientEmailUnavailableMessage, userFacingError } from "@/lib/copy";
+import { markSessionHeld } from "@/lib/heldSession";
 import { sessionWaitHold } from "@/lib/sessionWait";
 import { signupInput, type SignupFields } from "@/lib/signup";
 import { usePush, serializeDeviceMutation } from "@/store/push";
@@ -72,6 +74,20 @@ type SessionState = {
   source: "legacy" | "clerk" | null;
   loading: boolean;
   error: string | null;
+  /**
+   * What to say when GRIDGO or Clerk gave no answer to the last join. Kept
+   * apart from `error`, which is a refusal and stops later joins.
+   */
+  unreachable: string | null;
+  /** The launch bridge is trying that join again. */
+  reconnecting: boolean;
+  /**
+   * Clerk could not load, and either this phone does not yet know whether
+   * somebody was signed in or a form is open. A note on Welcome, not a screen.
+   */
+  signInServiceDown: boolean;
+  /** The client left the unreachable screen to sign in as someone else. */
+  otherAccount: boolean;
   /** Clerk is signed in but GRIDGO still needs account type (Google / unmapped). */
   pendingClerkProfile: boolean;
   /** True after activate created this session's client. Landing is Home; Settings still offers onboarding. */
@@ -131,6 +147,10 @@ type SessionState = {
    */
   endClerkSync: () => void;
   failClerkSync: (message: string) => void;
+  /** No answer from GRIDGO or Clerk. The session, basket and drafts stay. */
+  loseConnection: (message: string) => void;
+  /** Show the sign-in choices. Nothing is signed out until a new sign-in starts. */
+  chooseAnotherAccount: () => void;
   needClerkProfile: () => void;
   requestClerkSync: () => void;
   clearJustProvisioned: () => void;
@@ -157,6 +177,10 @@ export const useSession = create<SessionState>((set) => ({
   source: null,
   loading: false,
   error: null,
+  unreachable: null,
+  reconnecting: false,
+  signInServiceDown: false,
+  otherAccount: false,
   pendingClerkProfile: false,
   justProvisioned: false,
   signingOut: false,
@@ -177,6 +201,8 @@ export const useSession = create<SessionState>((set) => ({
         user: null,
         source: null,
         loading: false,
+        unreachable: null,
+        otherAccount: false,
         pendingClerkProfile: false,
         justProvisioned: false,
         signingOut: false,
@@ -189,6 +215,8 @@ export const useSession = create<SessionState>((set) => ({
       user: null,
       source: null,
       loading: false,
+      unreachable: null,
+      otherAccount: false,
       pendingClerkProfile: false,
       justProvisioned: false,
       ssoInFlight: false,
@@ -204,6 +232,8 @@ export const useSession = create<SessionState>((set) => ({
             source: "clerk",
             loading: false,
             error: null,
+            unreachable: null,
+            otherAccount: false,
             pendingClerkProfile: false,
             justProvisioned: Boolean(options?.provisioned),
             signingOut: false,
@@ -249,6 +279,7 @@ export const useSession = create<SessionState>((set) => ({
         : {
             loading: true,
             error: null,
+            otherAccount: false,
             sessionWait: "in",
             ...(options?.google ? { ssoInFlight: true } : {}),
           },
@@ -260,8 +291,25 @@ export const useSession = create<SessionState>((set) => ({
       source: null,
       loading: false,
       error: message,
+      unreachable: null,
       pendingClerkProfile: false,
       signingOut: false,
+      ssoInFlight: false,
+      sessionWait: null,
+    }),
+  loseConnection: (message) =>
+    set((state) =>
+      state.signingOut || state.user || state.otherAccount
+        ? {}
+        : { loading: false, unreachable: message, ssoInFlight: false, sessionWait: null },
+    ),
+  // The retry this leaves behind is abandoned, so its wait goes with it.
+  chooseAnotherAccount: () =>
+    set({
+      unreachable: null,
+      otherAccount: true,
+      error: null,
+      loading: false,
       ssoInFlight: false,
       sessionWait: null,
     }),
@@ -273,6 +321,7 @@ export const useSession = create<SessionState>((set) => ({
             pendingClerkProfile: true,
             loading: false,
             error: null,
+            unreachable: null,
             ssoInFlight: false,
             sessionWait: null,
           },
@@ -347,6 +396,8 @@ export const useSession = create<SessionState>((set) => ({
       user: null,
       source: null,
       loading: false,
+      unreachable: null,
+      otherAccount: false,
       pendingClerkProfile: false,
       justProvisioned: false,
       signingOut: true,
@@ -504,6 +555,7 @@ useSession.subscribe((state, previous) => {
     useExpressGroup.getState().reset(!state.signingOut && !previous.user);
     useGroupCheckout.getState().reset();
   }
+  if (state.signingOut && !previous.signingOut) markSessionHeld(false);
   // The basket goes on a real sign-out, and when a different account signs in
   // (`claim`). An empty `user` alone is neither: every launch starts with one
   // while the session restores, and forgetting the basket then is #150.
@@ -515,6 +567,13 @@ useSession.subscribe((state, previous) => {
     forgetAppleRevocation();
   // So does the order a client was on: the next person never opens it.
   if (state.signingOut && !previous.signingOut) useOrderResume.getState().reset();
+  // And a page a link is still waiting to open, however that account left.
+  if (
+    (state.signingOut && !previous.signingOut) ||
+    (state.otherAccount && !previous.otherAccount) ||
+    (previous.user && state.user?.id !== previous.user.id)
+  )
+    usePendingPage.getState().clear();
   // And which request each finished order came from.
   if (state.signingOut && !previous.signingOut) useOrderLinks.getState().reset();
   // A step saved behind a picker belongs to the person who opened it (gridgo-client#548).
@@ -539,6 +598,7 @@ useSession.subscribe((state, previous) => {
   if (id && previous.user) usePriorities.getState().reset();
   if (id) {
     markSignupPending(false);
+    if (state.source === "clerk" && !state.signingOut) markSessionHeld(true);
     useQrShown.getState().forAccount(id);
     useCart.getState().claim(id);
     claimAppleRevocation(id);

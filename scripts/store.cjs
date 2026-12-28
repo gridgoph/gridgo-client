@@ -104,7 +104,7 @@ async function raster(browser, width, height, markup, target) {
 // Only pixels from the relevant control are lifted. Its center stays aligned
 // with the same feature in the screen. The phone and its content scale together.
 async function frame(browser, target, scene, file, native, logo) {
-  const { width, height, top, rim, curve } = layout[target];
+  const { width, height, top, rim } = layout[target];
   const device = devices[target];
   const ios = target === "iphone";
   const plain = target === "frameless";
@@ -112,6 +112,8 @@ async function frame(browser, target, scene, file, native, logo) {
   const raw = path.join(out, target + "-" + scene.id);
   const image = native || fs.readFileSync(raw + ".png");
   const screen = native && target === "android" ? 822 : layout[target].screen;
+  // Android puts the clock close to the corner. A tighter curve keeps it whole.
+  const curve = native && target === "android" ? 44 : layout[target].curve;
   const h = Math.round(screen * (native ? height / width : device.height / device.width));
   // The device already supplies the status bar. Keep the frameless capture pixel for pixel.
   if (native && plain) return fs.writeFileSync(file, image);

@@ -105,6 +105,8 @@ function AccountForm({ sessionUser }: { sessionUser: User | null }) {
   const [showProblems, setShowProblems] = useState(false);
   const [refusals, setRefusals] = useState<AccountProblems>({});
   const [photoBusy, setPhotoBusy] = useState(false);
+  /** The library is open or a picture is being saved: a second tap does nothing. */
+  const changingPhoto = useRef(false);
   const [photoProblem, setPhotoProblem] = useState<PortraitFailure | null>(null);
   const [loadProblem, setLoadProblem] = useState<{
     kind: "not_open_yet" | "failed";
@@ -192,16 +194,24 @@ function AccountForm({ sessionUser }: { sessionUser: User | null }) {
    * Try again sends the picture already chosen and cropped. The library only
    * reopens when nothing was chosen yet, because what failed was the save, not
    * the choice — or when that picture has gone from the phone.
+   *
+   * The library opens before the cover goes up: iPhone cannot show it over the
+   * cover, which then stayed for good.
    */
   async function changePhoto(retry?: PortraitFailure) {
-    if (!clerkUser || photoBusy) return;
-    setPhotoBusy(true);
+    if (!clerkUser || changingPhoto.current) return;
+    changingPhoto.current = true;
     setPhotoProblem(null);
-    const outcome = retry?.photo
-      ? await saveClientPhoto(clerkUser, retry.photo)
-      : await changeClientPhoto(clerkUser);
-    setPhotoBusy(false);
-    if (outcome.status === "failed") setPhotoProblem(outcome);
+    try {
+      if (retry?.photo) setPhotoBusy(true);
+      const outcome = retry?.photo
+        ? await saveClientPhoto(clerkUser, retry.photo)
+        : await changeClientPhoto(clerkUser, () => setPhotoBusy(true));
+      if (outcome.status === "failed") setPhotoProblem(outcome);
+    } finally {
+      changingPhoto.current = false;
+      setPhotoBusy(false);
+    }
   }
 
   async function save() {

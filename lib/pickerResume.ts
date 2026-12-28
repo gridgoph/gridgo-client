@@ -20,7 +20,13 @@ export type PickerResumeTarget =
   | { kind: "express_files"; draft: FilesDraft; pending?: ReturnType<typeof activeExpressUploads> }
   | { kind: "express_receipt"; orderId: string; payBy?: string | null; reference?: string }
   /** A regular order's artwork: the basket item, and the file a better export takes the place of. */
-  | { kind: "artwork"; lineId: string; replaces?: string };
+  | { kind: "artwork"; lineId: string; replaces?: string }
+  /**
+   * The receipt of a regular checkout: the basket exactly as it stood (its id
+   * and version), what the client typed, and the amount the file
+   * being picked is for. What the QR last showed has its own place (`store/basketQr`).
+   */
+  | { kind: "checkout_receipt"; cartId: string; cartVersion: number; reference: string; askedMinor: number | null };
 
 export type PickerResumeRecord = PickerResumeTarget & {
   /** The one picker attempt that wrote it: only that attempt's answer removes it. */
@@ -29,6 +35,8 @@ export type PickerResumeRecord = PickerResumeTarget & {
   userId: string;
   /** When the picker opened (ms). */
   at: number;
+  /** `linkMark` of the link that had started the app. Android only, and older versions neither save nor read it. */
+  openedBy?: number;
 };
 
 /**
@@ -52,7 +60,10 @@ export function parsePickerResume(raw: string | null): PickerResumeRecord | null
   try {
     const value = JSON.parse(raw) as Partial<PickerResumeRecord> | null;
     if (!value || typeof value.userId !== "string" || typeof value.at !== "number" || typeof value.attemptId !== "string" || !value.attemptId) return null;
-    const base = { attemptId: value.attemptId, userId: value.userId, at: value.at };
+    const base = {
+      attemptId: value.attemptId, userId: value.userId, at: value.at,
+      ...(typeof value.openedBy === "number" ? { openedBy: value.openedBy } : {}),
+    };
     if (value.kind === "express_receipt" && typeof value.orderId === "string" && value.orderId) {
       const { orderId, payBy, reference } = value;
       if (payBy != null && (typeof payBy !== "string" || !Number.isFinite(Date.parse(payBy)))) return null;
@@ -63,6 +74,12 @@ export function parsePickerResume(raw: string | null): PickerResumeRecord | null
       const { lineId, replaces } = value;
       if (replaces !== undefined && typeof replaces !== "string") return null;
       return { kind: "artwork", lineId, ...(replaces ? { replaces } : {}), ...base };
+    }
+    if (value.kind === "checkout_receipt" && typeof value.cartId === "string" && value.cartId) {
+      const { cartId, cartVersion, reference, askedMinor } = value;
+      if (typeof cartVersion !== "number" || typeof reference !== "string") return null;
+      if (askedMinor !== null && !Number.isSafeInteger(askedMinor)) return null;
+      return { kind: "checkout_receipt", cartId, cartVersion, reference, askedMinor: askedMinor as number | null, ...base };
     }
     if (value.kind === "express_files" && value.draft) {
       const { files, prints, links, planPreset, group, printVersion, fulfilment } = value.draft;
@@ -124,7 +141,14 @@ export function payLeftLabel(payBy: string | null, now: number, clockKnown: bool
 
 /** Fallback for a receipt attempt with no returned Android result, including older builds. */
 export const RECEIPT_RESUME_TITLE = "Finish paying for your Express order";
-export function receiptResumeLine(payLeft: string | null): string {
-  const lost = "The screenshot you chose did not come through. Add it again.";
+export function receiptResumeLine(payLeft: string | null, closed = false): string {
+  // Closed without choosing: say what a regular checkout says, not that a screenshot was lost.
+  const lost = closed ? CHECKOUT_RESUME_LINE : "The screenshot you chose did not come through. Add it again.";
   return payLeft ? `Pay within ${payLeft}. ${lost}` : lost;
 }
+
+/** The same for a regular checkout: nothing is counting down, and the basket itself is safe. */
+export const CHECKOUT_RESUME_TITLE = "Finish your order";
+export const CHECKOUT_RESUME_LINE = "Your payment receipt was not added. Add it again.";
+/** On checkout's own receipt box, when the client comes back without the file. */
+export const CHECKOUT_RECEIPT_LOST = "Your receipt was not added. Add it again.";

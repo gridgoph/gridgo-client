@@ -280,7 +280,7 @@ export default function CheckoutScreen() {
     };
   }, []);
 
-  const proof = usePaymentProof(cartId);
+  const proof = usePaymentProof(cartId, undefined, undefined, null, null, cart?.version ?? null);
   const setArtworkProblem = useDesignLink((state) => state.setProblem);
   const reference = useCheckoutPayment((state) => state.reference);
   const setReference = useCheckoutPayment((state) => state.setReference);
@@ -671,6 +671,16 @@ export default function CheckoutScreen() {
       scrollRef.current?.scrollTo?.({ y: Math.max(0, y - 12), animated: !reducedMotion });
     }, () => undefined);
   };
+
+  // Back from a receipt Android closed the app on: its box is what they were on.
+  const showReturned = proof.returned === true && lines.length > 0 && Boolean(settings || loadError);
+  useEffect(() => {
+    if (!showReturned) return;
+    const timer = setTimeout(() => scrollToField("proof"), 300);
+    return () => clearTimeout(timer);
+    // `scrollToField` is rebuilt every render; this runs once, when the form is first drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showReturned]);
 
   const commit = () => {
     if (ocrReading || placing || busy) return;

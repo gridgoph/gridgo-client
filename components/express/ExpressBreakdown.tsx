@@ -48,13 +48,14 @@ type Props = {
   payLater?: boolean;
   disabled: boolean;
   current: () => boolean;
+  onSending?: (voucherId: string | null) => void;
   onChange: (quote: api.ExpressQuote, voucherId: string | null) => void;
 };
 
 const money = (value: number | null | undefined) => value == null ? "—" : api.formatPhp(value);
 
 /** The same authoritative quote and voucher actions for one person or a group. */
-export function ExpressBreakdown({ cartId, quote, delivery, group, payLater, disabled, current, onChange }: Props) {
+export function ExpressBreakdown({ cartId, quote, delivery, group, payLater, disabled, current, onSending, onChange }: Props) {
   const pending = useVouchers((state) => state.changingCartId === cartId);
   const notice = useVouchers((state) => state.codeNotice?.cartId === cartId ? state.codeNotice : null);
   const locked = disabled || pending;
@@ -67,7 +68,7 @@ export function ExpressBreakdown({ cartId, quote, delivery, group, payLater, dis
   const change = async (code: string | null) => {
     if (locked) return false;
     return useVouchers.getState().changeCartVoucher({
-      cartId, current, choice: code == null ? null : { code },
+      cartId, current, sending: onSending, choice: code == null ? null : { code },
       adopt: (cart, voucherId) => {
         if (cart.clientQuote) onChange(cart.clientQuote, voucherId);
       },

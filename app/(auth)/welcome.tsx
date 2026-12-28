@@ -4,11 +4,13 @@ import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
 import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRedirect";
+import { ErrorState } from "@/components/ErrorState";
 import { Screen } from "@/components/Screen";
 import { GridgoLogo } from "@/components/GridgoLogo";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { staysOnAuthScreen } from "@/lib/authLanding";
+import { CONNECTION_ERROR_MESSAGE } from "@/lib/connectionError";
 import { useSession } from "@/store/session";
 import { signupInterrupted } from "@/store/signupFlow";
 
@@ -24,6 +26,8 @@ export default function WelcomeScreen() {
   const router = useRouter();
   const landing = useAuthLanding();
   const error = useSession((state) => state.error);
+  const serviceDown = useSession((state) => state.signInServiceDown);
+  const reconnecting = useSession((state) => state.reconnecting);
   const [interrupted, setInterrupted] = useState(false);
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -66,6 +70,15 @@ export default function WelcomeScreen() {
                 Send a file and find a printer that fits your deadline and budget.
               </Text>
             </View>
+
+            {serviceDown ? (
+              <ErrorState
+                label="Could not connect"
+                body={CONNECTION_ERROR_MESSAGE}
+                retryLabel={reconnecting ? "Trying again…" : "Try again"}
+                onRetry={() => useSession.getState().requestClerkSync()}
+              />
+            ) : null}
 
             <View className="gap-3">
               <PrimaryButton

@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { Redirect, type Href } from "expo-router";
 
 import { SessionWait } from "@/components/SessionWait";
+import { UnreachableScreen } from "@/components/UnreachableScreen";
 import { authLanding, type AuthLanding } from "@/lib/authLanding";
 import { legalGateFor, useLegalConsent } from "@/store/legalConsent";
 import { hasRanked, usePriorities } from "@/store/priorities";
@@ -28,6 +29,7 @@ export function useAuthLanding(): AuthLanding {
   const ssoInFlight = useSession((state) => state.ssoInFlight);
   const sessionWait = useSession((state) => state.sessionWait);
   const error = useSession((state) => state.error);
+  const unreachable = useSession((state) => state.unreachable);
   const { isSignedIn } = useAuth();
   const prioritiesReady = usePriorities((state) => state.loaded);
   const ranked = usePriorities(hasRanked);
@@ -44,6 +46,7 @@ export function useAuthLanding(): AuthLanding {
     ssoInFlight,
     sessionWait,
     error,
+    unreachable,
     clerkJoined: Boolean(isSignedIn) && !user && !error,
   });
 }
@@ -58,6 +61,7 @@ export function AuthLandingRedirect({
 }) {
   if (landing.kind === "complete_profile") return <Redirect href={COMPLETE_PROFILE} />;
   if (landing.kind === "legal_review") return <Redirect href={LEGAL_REVIEW} />;
+  if (landing.kind === "unreachable") return <UnreachableScreen message={landing.message} />;
   if (landing.kind === "signing_in" || landing.kind === "checking_agreement") return <SessionWait tone="in" role="client" />;
   if (landing.kind === "signing_out") return <SessionWait tone="out" role="client" />;
   // Ranking read: show nothing rather than identity copy.

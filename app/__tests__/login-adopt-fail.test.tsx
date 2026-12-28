@@ -127,7 +127,7 @@ describe("LoginScreen leftover Clerk session that GRIDGO cannot adopt", () => {
     });
   });
 
-  it("explains the API failure and lets them sign out of Clerk", async () => {
+  it("keeps the finished sign-in and offers to try again, not to sign out", async () => {
     await renderInSafeArea(<LoginScreen />);
     fireEvent.changeText(screen.getByLabelText("Email"), "client@gridgo.ph");
     fireEvent.changeText(screen.getByLabelText("Password"), "fixture-password");
@@ -137,28 +137,30 @@ describe("LoginScreen leftover Clerk session that GRIDGO cannot adopt", () => {
 
     fireEvent.press(screen.getByRole("button", { name: "Sign In" }));
 
-    await waitFor(() => expect(screen.getByText("Could not sign in")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy());
     expect(useSession.getState().user).toBeNull();
+    expect(useSession.getState().error).toBeNull();
     expect(screen.getByText(/cannot reach/i)).toBeTruthy();
-    expect(screen.queryByText("You're already signed in.")).toBeNull();
     expect(screen.queryByText(/currently logged in/i)).toBeNull();
+    expect(screen.queryByText(/sign out/i)).toBeNull();
+
+    const signOuts = mockSignOut.mock.calls.length;
+    await act(async () => {
+      fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    });
+    expect(useSession.getState().clerkSyncNonce).toBe(1);
+    expect(mockSignOut).toHaveBeenCalledTimes(signOuts);
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Sign out and try again" }));
+      fireEvent.press(screen.getByRole("button", { name: "Use another account" }));
     });
-    expect(mockSignOut).toHaveBeenCalled();
-    expect(useSession.getState().error).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign In" })).toBeTruthy();
+    expect(mockSignOut).toHaveBeenCalledTimes(signOuts);
 
+    // A leftover that will not sign out is still its own problem, with its own way out.
     mockSignOut.mockRejectedValue(new Error("Clerk is unavailable"));
     fireEvent.press(screen.getByRole("button", { name: "Sign In" }));
-    await waitFor(() => expect(screen.getByText("Could not sign in")).toBeTruthy());
-
-    await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Sign out and try again" }));
-    });
-
-    expect(screen.getByText(/could not sign you out\./i)).toBeTruthy();
-    expect(useSession.getState().loading).toBe(false);
+    await waitFor(() => expect(screen.getByText(/could not sign you out\./i)).toBeTruthy());
     expect(screen.getByRole("button", { name: "Sign out and try again" })).toBeTruthy();
   });
 });

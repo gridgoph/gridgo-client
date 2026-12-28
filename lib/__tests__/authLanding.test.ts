@@ -270,3 +270,14 @@ describe("terms waiting to be agreed", () => {
     });
   });
 });
+
+describe("GRIDGO could not be reached", () => {
+  const base = { user: null, pendingClerkProfile: false, justProvisioned: false, prioritiesReady: true, hasRanked: true };
+
+  it("is not a sign-out, and stays up while the app tries again", () => {
+    const unreachable = { kind: "unreachable", message: "No connection" };
+    expect(authLanding({ ...base, unreachable: "No connection" })).toEqual(unreachable);
+    expect(authLanding({ ...base, unreachable: "No connection", sessionWait: "in" })).toEqual(unreachable);
+    expect(authLanding({ ...base, unreachable: "No connection", signingOut: true })).toEqual({ kind: "signed_out" });
+  });
+});

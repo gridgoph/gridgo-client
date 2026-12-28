@@ -386,6 +386,25 @@ describe("GridgoTabBar", () => {
     expect(style.paddingTop).toBe(TAB_BAR_METRICS.itemPaddingTop);
   });
 
+  it("overlaps the scene only by the raised action and lets touches through beside it", async () => {
+    await renderInSafeArea(<GridgoTabBar {...tabBarProps(1)} />);
+
+    const bar = screen.getByTestId("gridgo-tab-bar");
+    const action = screen.getByRole("button", { name: "Quick actions" });
+    const column = action.parent!;
+    const row = column.parent!;
+    const { actionRise, columnHeight } = TAB_BAR_METRICS;
+    const barStyle = flatten(bar.props.style);
+    const columnStyle = flatten(column.props.style);
+    expect(barStyle.marginTop).toBe(-actionRise);
+    expect(barStyle.paddingTop ?? 0).toBe(0);
+    expect(columnStyle.minHeight).toBe(columnHeight + actionRise);
+    expect(columnStyle.marginTop ?? 0).toBe(0);
+    for (const layer of [bar, row, column]) {
+      expect(layer.props.pointerEvents).toBe("box-none");
+    }
+  });
+
   it("keeps every destination column on the painted row", async () => {
     await renderInSafeArea(<GridgoTabBar {...tabBarProps(0)} />);
 

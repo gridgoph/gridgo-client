@@ -69,31 +69,11 @@ import { useQuickActions } from "@/store/quickActions";
    `tabBarPaintedHeight` is that table as code, so the tests assert the totals
    rather than re-deriving them.
 
-   **The strip above the paint, and the gap it used to eat.** This app has a
-   raised action disc; gridgo-supplier does not. The disc overhangs the bar's
-   top hairline, so the surface is painted `actionRise` below the top of the
-   bar's own layout box and the disc breaks the hairline without drawing outside
-   its parent. gridgo-supplier paints edge to edge, because it has nothing to
-   overhang with.
-
-   That strip is why the captain reported the items sitting too close to the top
-   edge here and in gridgo-rider but not in gridgo-supplier. The item padding is
-   the same number in all three, but it was measured from the *layout* top while
-   the edge a person actually sees is the *painted* top, `actionRise` lower. The
-   same 12dp therefore bought 16dp less room here. On iOS it was worse than
-   tight: the 49pt stack filled its column exactly, so the icon sat 6pt *above*
-   the paint.
-
-   The fix is to hang the labelled columns off the painted edge and let only the
-   action column reach up into the strip — not to shrink `actionRise`, which is
-   the overhang itself. `tabBarTopGap` is the space above the icon measured from
-   the painted edge:
-
-     iOS     12pt   (itemPaddingTop 12, and the 57pt stack leaves no slack)
-     Android 20dp   (itemPaddingTop 12, plus the 8dp M3 leaves over the stack)
-
-   All three apps run this file. Android item padding is 12 above and 16 below
-   in every one of them; the 12pt iOS gap is this app's, from the report above.
+   The centre action is taller than the labelled columns. Align their bottoms
+   so the icons keep their spacing from the painted edge (12pt on iOS, 20dp on
+   Android). The bar overlaps the scene by the rise of the action. This keeps
+   the whole button inside its parents for Android hit testing while letting
+   content scroll right up to the painted edge on either side.
    --------------------------------------------------------------------------- */
 
 /**
@@ -231,15 +211,11 @@ export function tabBarTopGap(platformOS: string): number {
 }
 
 /**
- * Bottom padding on a main tab's scroll content.
- *
- * The scene already sits above the tab bar, and the plus floats over the
- * page rather than owning a well of empty canvas. A disc-sized pad here is
- * what made Account scroll when Sign out was already on screen, and what
- * opened the black gap under Home's last card. Keep a page gutter only.
+ * Only the raised action overlaps the scene. At the end of a scroll,
+ * leave its height above the painted edge clear for the last control.
  */
 export function tabScreenContentPadding(_insetBottom: number): number {
-  return 16;
+  return ACTION_RISE;
 }
 
 /**
@@ -316,13 +292,19 @@ export function GridgoTabBar({ state, navigation }: BottomTabBarProps) {
       <View
         testID="gridgo-tab-bar"
         className="relative"
-        style={{ paddingTop: TAB_BAR_METRICS.actionRise, paddingBottom: tabBarPaddingBottom(insets.bottom) }}
+        pointerEvents="box-none"
+        style={{
+          marginTop: -TAB_BAR_METRICS.actionRise,
+          paddingBottom: tabBarPaddingBottom(insets.bottom),
+        }}
       >
         <View
           className="absolute inset-x-0 bottom-0 border-t border-outline bg-surface"
           style={{ top: TAB_BAR_METRICS.actionRise }}
         />
-        <View className="flex-row items-end">{items}</View>
+        <View className="flex-row items-end" pointerEvents="box-none">
+          {items}
+        </View>
       </View>
     </>
   );
@@ -333,7 +315,8 @@ function ActionColumn({ onPress, expanded }: { onPress: () => void; expanded: bo
   return (
     <View
       className="flex-1 items-center"
-      style={{ marginTop: -TAB_BAR_METRICS.actionRise, minHeight: TAB_BAR_METRICS.columnHeight + TAB_BAR_METRICS.actionRise }}
+      pointerEvents="box-none"
+      style={{ minHeight: TAB_BAR_METRICS.columnHeight + TAB_BAR_METRICS.actionRise }}
     >
       <Pressable
         testID={expanded ? "quick-actions-close" : "quick-actions-open"}

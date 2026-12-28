@@ -5,7 +5,7 @@
     "expect": "Shop by category",
     "title": "Print in Davao",
     "caption": "From documents to custom shirts.",
-    "alt": "Home shows flyers, CAD prints and five print categories."
+    "alt": "Home shows five print categories, an order that is printing and the shortcut to print documents now."
   },
   {
     "id": "timing",
@@ -20,7 +20,7 @@
     "theme": "dark",
     "expect": "Speed",
     "title": "Set your priorities",
-    "caption": "Rank speed, quality, cost and distance.",
+    "caption": "Put what matters most at the top.",
     "alt": "Printer preferences in dark mode, with speed ranked first."
   },
   {
@@ -29,7 +29,7 @@
     "expect": "Mockup",
     "title": "Check the fit",
     "caption": "Compare your file with the mockup.",
-    "alt": "A yellow Market Day flyer fitted to A5 with a switch to the original artwork."
+    "alt": "A yellow Market Day flyer shown as a mockup, with a switch to the original artwork."
   },
   {
     "id": "tracking",
@@ -37,7 +37,7 @@
     "expect": "Message the shop",
     "title": "Follow your order",
     "caption": "See progress and the estimated finish.",
-    "alt": "A delivery order in production shows a progress bar and estimated ready time."
+    "alt": "A sticker order that is printing shows a progress bar and the estimated ready time."
   },
   {
     "id": "chat",

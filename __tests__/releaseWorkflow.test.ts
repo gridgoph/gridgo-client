@@ -304,6 +304,11 @@ describe("a pull request never produces a signed release build", () => {
     const check = jobBody("check");
     expect(check).toMatch(/npm test -- --ci --forceExit/);
   });
+
+  it("does not run on GitHub with the laptop's Jest limits", () => {
+    const check = jobBody("check");
+    expect(check).toMatch(/npm test -- .*--maxWorkers=3 --workerIdleMemoryLimit=100%/);
+  });
 });
 
 

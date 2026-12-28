@@ -386,6 +386,22 @@ export function voucherErrorMessage(error: unknown, fallback: string): string {
   }
 }
 
+const VOUCHER_NOT_KEPT = "The voucher you added is not on this order.";
+/** The client took the voucher off, and GRIDGO's own pick is on the new price again. */
+export const VOUCHER_ON_ANYWAY = "You chose no voucher, but one is on this order.";
+
+/** An Express order was priced again and the client's voucher did not come along: said by the total, with GRIDGO's reason. */
+export function voucherNotKeptLine(error: unknown): string {
+  switch (errorCode(error)) {
+    case "voucher_unavailable":
+      return `${VOUCHER_NOT_KEPT} It may have expired, or it is held for another order.`;
+    case "voucher_not_better_than_organization":
+      return `${VOUCHER_NOT_KEPT} It won’t lower this total.`;
+    default:
+      return VOUCHER_NOT_KEPT;
+  }
+}
+
 /* --------------------------------------------------------------------------
    Checkout
    -------------------------------------------------------------------------- */

@@ -21,7 +21,13 @@ export type ClerkBridgeResult =
   | { kind: "adopt"; user: User; provisioned: boolean }
   | { kind: "needs_profile" }
   | { kind: "wrong_role"; role: string }
-  | { kind: "error"; message: string; signOut: boolean };
+  | {
+      kind: "error";
+      message: string;
+      signOut: boolean;
+      /** GRIDGO gave no answer about this person, so the same join may be tried again. */
+      unreachable?: true;
+    };
 
 export type ClerkBridgeDeps = {
   me: () => Promise<User>;
@@ -106,10 +112,18 @@ export function clerkVerificationRejectedMessage(): string {
   return "GRIDGO could not verify your sign-in. Sign out and try again.";
 }
 
+/** No answer about the person: GRIDGO is down, overloaded or too slow. */
+function isUnavailable(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.status >= 500 || error.status === 408 || error.status === 429)
+  );
+}
+
 function mapFailure(error: unknown, stage: BridgeStage): ClerkBridgeResult {
   if (isNetworkFailure(error)) {
     noteForDevelopers(`bridge ${stage}`, error);
-    return { kind: "error", message: CONNECTION_ERROR_MESSAGE, signOut: false };
+    return { kind: "error", message: CONNECTION_ERROR_MESSAGE, signOut: false, unreachable: true };
   }
   // GRIDGO refused the agreement itself (a version changed, a box missing).
   // Enrollment did not commit, so ask for it again on Finish signing up.
@@ -132,6 +146,7 @@ function mapFailure(error: unknown, stage: BridgeStage): ClerkBridgeResult {
     kind: "error",
     message: userFacingError(error, PROFILE_UNAVAILABLE),
     signOut: false,
+    ...(isUnavailable(error) ? { unreachable: true as const } : {}),
   };
 }
 
