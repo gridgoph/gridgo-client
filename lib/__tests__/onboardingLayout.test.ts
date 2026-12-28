@@ -1,18 +1,21 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/**
- * The shared illustration follows the pager while the pager owns touches.
- */
+/** One drawing follows the page position, and the position belongs to the screen. */
 describe("onboarding layout contract", () => {
   const source = readFileSync(join(__dirname, "../../app/onboarding.tsx"), "utf8");
+  const journey = readFileSync(join(__dirname, "../../components/onboarding/PrintJourney.tsx"), "utf8");
 
-  it("keeps one shared illustration behind the full-height pager", () => {
-    expect(source).toMatch(/<PrintStory[^>]+scrollX=\{scrollX\}/);
-    expect(source).toMatch(/horizontal\s*\n\s*pagingEnabled/);
+  it("keeps one shared scene behind the full-height pages", () => {
+    expect(source.match(/<PrintJourney\b/g)).toHaveLength(1);
+    expect(source).toMatch(/<PrintJourney position=\{position\}/);
     expect(source).toContain("estimatePagerHeight");
     expect(source).not.toContain("StyleSheet.absoluteFillObject");
-    expect(source).not.toContain("translateX: -delta * width * 0.4");
+  });
+
+  it("stands still under reduced motion", () => {
+    expect(source).toContain("reducedMotion ? next : withTiming");
+    expect(journey).toContain("const alive = !reduced");
   });
 
   it("exits through the explicit returnTo map, not history alone", () => {
@@ -25,7 +28,8 @@ describe("onboarding layout contract", () => {
       source,
       readFileSync(join(__dirname, "../../data/onboarding.ts"), "utf8"),
       readFileSync(join(__dirname, "../onboardingFlow.ts"), "utf8"),
-      readFileSync(join(__dirname, "../../components/onboarding/PrintStory.tsx"), "utf8"),
+      readFileSync(join(__dirname, "../../components/onboarding/PrintPicker.tsx"), "utf8"),
+      journey,
     ];
     for (const text of sources) {
       expect(text).not.toMatch(/expo-location|deviceLocation|ForegroundPermissions/);

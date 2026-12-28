@@ -51,7 +51,7 @@ function render(Component, props, theme) {
     svg = '<svg viewBox="0 0 100 60">' + svg.replace("</svg><svg ", '</svg><svg x="50" ') + '</svg>';
   }
   svg = svg.replace(/<svg[^>]*>/, root => {
-    const [, w, h] = root.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/) ?? [];
+    const [, w, h] = root.match(/viewBox="-?[\d.]+ -?[\d.]+ ([\d.]+) ([\d.]+)"/) ?? [];
     if (!w || !h) throw new Error("Missing viewBox for " + Component.name);
     return root.replace(/ (width|height|xmlns)="[^"]*"/g, "")
       .replace("<svg", `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"`);
