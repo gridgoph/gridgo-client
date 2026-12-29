@@ -6,6 +6,8 @@ These are topic-specific implementation notes and historical compatibility detai
 
 For a manual iOS TestFlight run on `dev` with a profile that lacks Associated Domains, select `browser_shop_links`. The iPhone camera opens the shop page in Safari. Testers can still scan a sign, choose a photo or enter a code in the app. Only the iOS runner's copy of the shop domain changes, before Expo config and runtime checks. Leave the input off for a profile with Associated Domains and build again to test universal links. The two builds can have different update runtimes.
 
+The browser option disables automatic Apple capability synchronization and freezes signing credentials. If the stored profile cannot sign the build, the run must fail. Renew the profile separately with approval.
+
 ## Session and API integration
 
 Clerk is the identity provider. Supabase, PayMongo, and other production SaaS remain outside this client.

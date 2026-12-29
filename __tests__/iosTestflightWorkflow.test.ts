@@ -77,6 +77,30 @@ describe("ios-testflight.yml", () => {
     }
   });
 
+  it.each(["true", "false"])("protects the profile when the browser override is %s", (value) => {
+    const stepText = step("Build the iPhone app on this Mac");
+    expect(stepText).toContain("BROWSER_SHOP_LINKS: ${{ inputs.browser_shop_links }}");
+    const body = stepText.split("run: |\n")[1];
+    expect(body).toBeDefined();
+    const check = spawnSync("bash", ["-c", [
+      'npx() { printf "%s\\n" "${EXPO_NO_CAPABILITY_SYNC:-unset}" "$@"; }',
+      body,
+    ].join("\n")], {
+      encoding: "utf8",
+      env: {
+        NODE_ENV: "test", EAS_CLI: "eas", BROWSER_SHOP_LINKS: value,
+        RUNNER_TEMP: "/tmp/build root", GITHUB_ENV: "/dev/null",
+      },
+    });
+    expect(check.status).toBe(0);
+    expect(check.stdout.trim().split("\n")).toEqual([
+      value === "true" ? "1" : "unset",
+      "--yes", "eas", "build", "--platform", "ios", "--profile", "production",
+      "--local", "--non-interactive", "--output", "/tmp/build root/gridgo-client.ipa",
+      ...(value === "true" ? ["--freeze-credentials"] : []),
+    ]);
+  });
+
   it("runs only when started by hand", () => {
     const on = workflow.slice(workflow.indexOf("\non:"), workflow.indexOf("\nconcurrency:"));
     expect(on).toMatch(/workflow_dispatch:/);

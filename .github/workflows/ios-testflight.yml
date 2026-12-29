@@ -183,6 +183,7 @@ jobs:
 
       - name: Build the iPhone app on this Mac
         env:
+          BROWSER_SHOP_LINKS: ${{ inputs.browser_shop_links }}
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -190,8 +191,13 @@ jobs:
         run: |
           set -euo pipefail
           ipa="$RUNNER_TEMP/gridgo-client.ipa"
+          set --
+          if [ "$BROWSER_SHOP_LINKS" = true ]; then
+            export EXPO_NO_CAPABILITY_SYNC=1
+            set -- --freeze-credentials
+          fi
           npx --yes "$EAS_CLI" build --platform ios --profile production \
-            --local --non-interactive --output "$ipa"
+            --local --non-interactive --output "$ipa" "$@"
           echo "IPA=$ipa" >> "$GITHUB_ENV"
 
       # Read from the IPA itself, so the summary and the release notice name
