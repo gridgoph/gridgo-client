@@ -37,6 +37,10 @@ on:
         description: Upload the finished build to TestFlight. Off builds only.
         type: boolean
         default: true
+      browser_shop_links:
+        description: Use Safari for shop sign links on dev while the signing profile lacks Associated Domains.
+        type: boolean
+        default: false
 
 # One iPhone build at a time; a second run waits rather than cancelling one
 # that already holds a build number.
@@ -117,6 +121,10 @@ jobs:
             *) echo "::error::EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not a live Clerk key"; exit 1 ;;
           esac
 
+      - name: Use browser shop links for this dev build
+        if: inputs.browser_shop_links
+        run: node scripts/testflight-shop-links.mjs
+
       - name: Check the app configuration
         run: npx expo config --type public > /dev/null
 
@@ -175,6 +183,7 @@ jobs:
 
       - name: Build the iPhone app on this Mac
         env:
+          BROWSER_SHOP_LINKS: ${{ inputs.browser_shop_links }}
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -182,8 +191,13 @@ jobs:
         run: |
           set -euo pipefail
           ipa="$RUNNER_TEMP/gridgo-client.ipa"
+          set --
+          if [ "$BROWSER_SHOP_LINKS" = true ]; then
+            export EXPO_NO_CAPABILITY_SYNC=1
+            set -- --freeze-credentials
+          fi
           npx --yes "$EAS_CLI" build --platform ios --profile production \
-            --local --non-interactive --output "$ipa"
+            --local --non-interactive --output "$ipa" "$@"
           echo "IPA=$ipa" >> "$GITHUB_ENV"
 
       # Read from the IPA itself, so the summary and the release notice name
