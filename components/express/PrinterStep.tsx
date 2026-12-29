@@ -285,7 +285,7 @@ export function cancelPrinterLocate(): void {
   locateEpoch++;
 }
 
-export function PrinterStep({ locations, focused = true }: { locations?: ExpressPrinterLocation[]; focused?: boolean }) {
+export function PrinterStep({ locations, focused = true, scannedShop }: { scannedShop?: string; locations?: ExpressPrinterLocation[]; focused?: boolean }) {
   const colors = useThemeColors();
   const router = useRouter();
   const spot = useExpressSpot((state) => state.spot);
@@ -459,11 +459,20 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const setFilters = useExpress.getState().setPrinterFilters;
   // A new place, Pick up or Deliver, sort or print closes the open card: it was the old answer's.
   const [cardFor, setCardFor] = useState(requestKey);
+  const [shownScan, setShownScan] = useState(false);
   if (cardFor !== requestKey) {
     setCardFor(requestKey);
     setSelectedId(null);
     setRatingsOpen(false);
     setLocateNote(null);
+  } else if (scannedShop && !shownScan && settled && live) {
+    // A sign is only a preference. Open a live card once, leaving the
+    // quote and confirmation to the same controls as a tap on the map.
+    setShownScan(true);
+    if (!selectedId) {
+      if (mapCards.some(card => card.supplierId === scannedShop)) setSelectedId(scannedShop);
+      else setLocateNote("The scanned shop isn’t available for this order. Check the other shops.");
+    }
   }
   // Picking up measures shops from the client, so the arrow asks the phone
   // where that is (on this tap only). It used to re-frame the saved place,

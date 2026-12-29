@@ -1,3 +1,4 @@
+import { ShopScanIcon } from "@/components/ShopScanIcon";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 
 import { colors } from "@/constants/theme";
@@ -8,6 +9,7 @@ const ink = colors.light.actionYellowOn;
 const paper = colors.light.surface;
 
 export function QuickActionIcon({ name, disabled, size }: { name: QuickActionKey; disabled: boolean; size?: number }) {
+  if (name === "scan") return <ShopScanIcon size={size ?? 38} />;
   const edge = size ?? (name === "start" ? 46 : name === "report" || name === "missions" ? 30 : 38);
   const yellow = disabled ? colors.light.outline : colors.light.actionYellow;
 

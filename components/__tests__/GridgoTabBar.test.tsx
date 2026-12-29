@@ -1,5 +1,5 @@
 import type { BottomTabBarProps } from "expo-router/js-tabs";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { Dimensions } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -17,6 +17,7 @@ import {
 } from "@/components/GridgoTabBar";
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { isBarTab, TABS } from "@/constants/tabs";
+import { useDesignPreview } from "@/store/designPreview";
 import { useLegalConsent } from "@/store/legalConsent";
 import { useNotifications } from "@/store/notifications";
 import { useOrganization } from "@/store/organization";
@@ -249,6 +250,16 @@ describe("GridgoTabBar", () => {
     useNotifications.setState({ items: [], readIds: [] });
     useSession.setState({ user: null });
     useOrganization.getState().reset();
+  });
+
+  it("switches Alerts to Scan only while the preview is active", async () => {
+    await renderInSafeArea(<GridgoTabBar {...tabBarProps(0)} />);
+    expect(screen.queryByRole("tab", { name: "Scan" })).toBeNull();
+    await act(async () => useDesignPreview.setState({ enabled: true }));
+    expect(screen.getByRole("tab", { name: "Scan" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Alerts" })).toBeNull();
+    await act(async () => useDesignPreview.setState({ enabled: false }));
+    expect(screen.getByRole("tab", { name: "Alerts" })).toBeTruthy();
   });
 
   it("labels every destination, so none is an icon alone", async () => {

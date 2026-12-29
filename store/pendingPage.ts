@@ -40,7 +40,7 @@ export const LINKED_PAGES = [
   ...TABS, "account-details", "approval", "business-apply", "change-email", "change-password", "chat", "checkout",
   "delete-account", "docs", "express", "founding-tester", "inbox", "invite", "join", "legal", "mission", "my-files",
   "my-orgs", "officer-handover", "order", "organization", "play-optin", "priorities", "privacy", "quotes",
-  "report-problem", "request", "samples", "saved-place", "saved-places", "services", "settings", "statement-period",
+  "report-problem", "request", "samples", "scan", "saved-place", "saved-places", "services", "settings", "statement-period",
   "vouchers", "whats-new",
 ];
 

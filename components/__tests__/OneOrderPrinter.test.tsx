@@ -95,3 +95,26 @@ it("keeps Send outside the part of the card that scrolls", async () => {
   expect(inScroll(shop.name)).toBe(true);
   expect(inScroll("Send order to " + shop.name)).toBe(false);
 });
+
+it("shows the scanned printer's live offer ahead of the default and warns if it disappears", async () => {
+  const send = jest.fn();
+  const props: MapProps = {
+    job, scannedShop: "from-sign", timing: { mode: "dated", date: "2099-01-01" },
+    filters: { place: { lat: 7, lng: 125, label: "Home", addressId: null }, verifiedOnly: false },
+    destination: "pickup", update: jest.fn(), prefer: jest.fn(), send, admin: jest.fn(), fallback: jest.fn(), clearError: jest.fn(),
+  };
+  const pick = { ...shop, selectionToken: "offer" };
+  const signed = { ...shop, name: "Counter", supplierId: "from-sign", selectionToken: "live" };
+  const quote = (shops: typeof pick[]) => jest.mocked(useOneQuote).mockReturnValue({
+    fresh: true, retry: jest.fn(), loading: false, admin: undefined, error: "",
+    data: { shops, pick: { supplierId: pick.supplierId, reason: "Nearest" } },
+  });
+  quote([pick, signed]);
+  const view = await renderScreen(<PrinterStep {...props} />);
+  expect(screen.getByText("Send order to Counter")).toBeTruthy();
+  quote([pick]);
+  await view.rerender(<PrinterStep {...props} />);
+  expect(screen.getByText(/scanned shop isn’t available/)).toBeTruthy();
+  expect(screen.queryByText("Send order to Counter")).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});

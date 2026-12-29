@@ -546,7 +546,8 @@ export function ShopProfilePanel({
   onLayout,
   height,
 }: {
-  card: ExpressShop;
+  card: Pick<ExpressShop, "name" | "printerType" | "unavailableReason" | "isOpenNow" | "openStatus" | "logo"> &
+    Partial<Pick<ExpressShop, "rating">> & { distanceMeters: number | null };
   entry: ShopProfileEntry | null;
   tab: ProfileTab;
   onTab: (tab: ProfileTab) => void;
@@ -565,7 +566,7 @@ export function ShopProfilePanel({
   const name = profile?.name ?? (home ? "Home printer" : card.name);
   const closed = profileClosed(profile?.hours ?? null, isClosedUnavailable(card));
   const rating = profile ? headerRating(profile) : card.rating ? `${card.rating.average.toFixed(1)} (${card.rating.count})` : null;
-  const distance = home ? homeDistanceWords(card.distanceMeters) : distanceLabel(card.distanceMeters);
+  const distance = card.distanceMeters == null ? null : home ? homeDistanceWords(card.distanceMeters) : distanceLabel(card.distanceMeters);
   const openTill = closed ? null : openTillWords(profile?.hours ?? null);
   const weekly = weeklyHoursLine(profile?.hours ?? null);
   // "☆ 4.9 (21) · 8.2 km · Open till 8 PM": stars only from GRIDGO's minimum up.

@@ -1,3 +1,4 @@
+import { useDesignPreview } from "@/store/designPreview";
 import { useRouter, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Keyboard, PanResponder, Platform, ScrollView, Text, useWindowDimensions, View } from "react-native";
@@ -78,7 +79,9 @@ export function QuickActionsSheet({ bottom }: { bottom: number }) {
         ? { done: 5, total: 5 }
         : null;
   const previous = history && history.owner === owner ? history.previous : null;
+  const scan = useDesignPreview(s => s.enabled);
   const actions = quickActions({
+    scan,
     startHref: startPrintHref(),
     chatUnread,
     supportLine: supportHoursLine(schedule),

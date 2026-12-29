@@ -703,6 +703,9 @@ function AppNavigation() {
                   options={pushedScreenOptions("Report a problem")}
                 />
               </Stack.Protected>
+              <Stack.Protected guard={isSignedIn && legalClear && preview}>
+                <Stack.Screen name="scan" options={{ headerShown: false }} />
+              </Stack.Protected>
             </Stack>
             {/*
               Each overlay below sits outside every route's error boundary, so

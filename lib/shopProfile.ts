@@ -96,7 +96,7 @@ export function closedRowTitle(hours: ProfileHours | null, now: Date = new Date(
 }
 
 /** "Open till 8 PM" in Davao time, or null when GRIDGO sends no closing time. */
-export function openTillWords(hours: ProfileHours | null): string | null {
+export function openTillWords(hours: Pick<ProfileHours, "isOpenNow" | "closesAt"> | null): string | null {
   if (!hours?.isOpenNow || !hours.closesAt) return null;
   const at = Date.parse(hours.closesAt);
   if (!Number.isFinite(at)) return null;
@@ -123,7 +123,7 @@ export function acceptedWords(accepted: string[]): string | null {
 }
 
 /** A service row's price: "from ₱480" over "per pack of 100". */
-export function serviceFromWords(service: ProfileService): { price: string; unit: string | null } | null {
+export function serviceFromWords(service: Pick<ProfileService, "fromPriceMinor" | "unit" | "packageQty">): { price: string; unit: string | null } | null {
   if (service.fromPriceMinor == null) return null;
   const unit = service.unit
     ? service.packageQty && service.packageQty > 1

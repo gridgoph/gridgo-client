@@ -1,3 +1,5 @@
+import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
+import { useDesignPreview } from "@/store/designPreview";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 
@@ -14,10 +16,12 @@ import { cartLineCount, useCart } from "@/store/cart";
  */
 export function ClientHeaderActions() {
   const router = useRouter();
+  const preview = useDesignPreview(s => s.enabled);
   const count = useCart(cartLineCount);
 
   return (
     <View className="flex-row items-center gap-1">
+      {preview && <HeaderNotificationBell />}
       <CartButton count={count} onPress={() => router.push("/checkout")} />
       <HeaderThemeButton />
     </View>

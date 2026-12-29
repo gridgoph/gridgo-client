@@ -16,7 +16,7 @@ import { activeOrderHeadline } from "@/lib/homeSummary";
 import { clockLabel } from "@/lib/hubPickup";
 import { QUOTES_ROUTE } from "@/lib/quoteRequests";
 
-export type QuickActionKey = "start" | "chat" | "track" | "reorder" | "quote" | "report" | "missions";
+export type QuickActionKey = "scan" | "start" | "chat" | "track" | "reorder" | "quote" | "report" | "missions";
 
 export type QuickAction = {
   key: QuickActionKey;
@@ -34,6 +34,7 @@ export type QuickAction = {
 };
 
 export type QuickActionsInput = {
+  scan?: boolean;
   startHref: string;
   chatUnread: number;
   /** GRIDGO's hours, read through `supportHoursLine`. */
@@ -84,6 +85,9 @@ export function quickActions(input: QuickActionsInput): QuickAction[] {
       tag: input.bugReward ? `${input.bugReward} reward` : null,
     }),
   ];
+  if (input.scan) list.splice(1, 0, action({
+    key: "scan", title: "Scan shop QR", detail: "See prices and order from a shop.", href: "/scan",
+  }));
   if (input.missions) {
     list.push(
       action({

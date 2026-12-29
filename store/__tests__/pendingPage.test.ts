@@ -1,3 +1,4 @@
+import { useDesignPreview } from "@/store/designPreview";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -78,4 +79,18 @@ it("knows every page of the app", () => {
   const names = [app, join(app, "(tabs)")].flatMap((dir) => readdirSync(dir))
     .filter((name) => !/^[(+_]/.test(name)).map((name) => name.replace(/\.tsx$/, ""));
   expect([...new Set(names)].sort()).toEqual([...LINKED_PAGES, ...never].sort());
+});
+
+it("keeps a cold shop link for sign-in and refuses it on an ordinary signed-in client", () => {
+  const path = "https://gridgo.talasora.com/s/AB-1234";
+  expect(redirectSystemPath({ path, initial: true })).toBe("/");
+  expect(usePendingPage.getState().take()).toBe("/scan?code=AB-1234");
+  useSession.setState({ user: { id: "one", name: "", email: "", role: "client" } });
+  useDesignPreview.setState({ checking: false });
+  expect(redirectSystemPath({ path, initial: false })).toBeNull();
+  expect(usePendingPage.getState().path).toBeNull();
+  useDesignPreview.setState({ enabled: true });
+  expect(redirectSystemPath({ path, initial: false })).toBe("/scan?code=AB-1234");
+  useSession.setState({ user: null });
+  expect(useDesignPreview.getState().enabled).toBe(false);
 });

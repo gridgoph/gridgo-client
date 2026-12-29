@@ -30,7 +30,7 @@ const tabs = {
 } satisfies Record<ComponentProps<typeof TabSticker>["name"], string>;
 
 const actions = {
-  start: "New print", chat: "Chat", track: "Track order", reorder: "Reorder",
+  start: "New print", scan: "Scan shop QR", chat: "Chat", track: "Track order", reorder: "Reorder",
   quote: "Get a quote", report: "Report a problem", missions: "Founding User",
 } satisfies Record<ComponentProps<typeof QuickActionIcon>["name"], string>;
 
