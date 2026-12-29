@@ -21,6 +21,7 @@ import { Priorities } from "./Priorities";
 
 export type Destination = "pickup" | "delivery";
 export type MapProps = {
+  scannedShop?: string;
   job: Job; timing: Timing; filters: Filters; update: (filters: Filters) => void;
   destination: Destination; prefer: (value: Destination) => void;
   fallback: (date: string) => void; send: (shop: Printer, changed: () => void) => void; admin: (hit: BigOrderTrigger) => void;
@@ -36,10 +37,10 @@ function details(shop: Printer, mode: Timing["mode"]) {
   ].filter(Boolean).join(" · ");
 }
 
-export function PrinterStep({ job, timing, filters, update, destination, prefer, fallback, send, admin, busy, error, clearError }: MapProps) {
+export function PrinterStep({ scannedShop, job, timing, filters, update, destination, prefer, fallback, send, admin, busy, error, clearError }: MapProps) {
   const c = useThemeColors();
   const { height, fontScale } = useWindowDimensions();
-  const [selected, select] = useState("");
+  const [selected, select] = useState(scannedShop ?? "");
   const [previous, remember] = useState<Printer>();
   const [panel, show] = useState<"priority" | "list" | "method" | null>(null);
   const [sort, order] = useState<MapSort>("nearest");
@@ -121,6 +122,8 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
           onLayout={e => measure(e.nativeEvent.layout.height)} style={{ maxHeight: Math.max(height * 0.52, room - 16) }}>
           <View className="h-1 w-11 self-center rounded-pill bg-outline" />
           <ErrorLine text={quote.error || error || ""} retry={() => { clearError(); quote.retry(); }} />
+          {quote.fresh && !!scannedShop && selected === scannedShop && shop?.supplierId !== scannedShop &&
+            <Text accessibilityRole="alert" className="text-body font-bold text-text-primary">The scanned shop isn’t available for this order. Check the other shops.</Text>}
           {!!notice && <Text accessibilityRole="alert" className="text-body font-bold text-text-primary">{notice}</Text>}
           {hit ? <Action title="Review big order" onPress={() => admin(hit)} /> :
             shop ? (

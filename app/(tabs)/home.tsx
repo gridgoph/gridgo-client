@@ -1,3 +1,4 @@
+import { ShopScanIcon } from "@/components/ShopScanIcon";
 import { useDesignPreview } from "@/store/designPreview";
 import { useThemeColors } from "@/hooks/useTheme";
 import { ChevronRight } from "lucide-react-native";
@@ -493,15 +494,25 @@ export default function HomeScreen() {
           </ScreenHeader>
 
           <TourTarget step="home.search">
-            <HomeSearch
-              categories={categories}
-              placeholder={firstName ? `Hello ${firstName}, what are we printing?` : "What are we printing?"}
-              onPick={(category, subcategory) => startJob(category.code, subcategory.code)}
-              onOpenPicker={(query) =>
-                router.push(query ? { pathname: "/request/category", params: { q: query } } : "/request/category")
-              }
-              onResultsChange={setSearchOpen}
-            />
+            <View className="flex-row items-start gap-2">
+              <View className="min-w-0 flex-1">
+                <HomeSearch
+                  categories={categories}
+                  placeholder={firstName ? `Hello ${firstName}, what are we printing?` : "What are we printing?"}
+                  onPick={(category, subcategory) => startJob(category.code, subcategory.code)}
+                  onOpenPicker={(query) =>
+                    router.push(query ? { pathname: "/request/category", params: { q: query } } : "/request/category")
+                  }
+                  onResultsChange={setSearchOpen}
+                />
+              </View>
+              {preview && !searchOpen && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Scan a shop’s QR" className="h-12 w-12 items-center justify-center rounded-field bg-surface"
+                  onPress={() => router.push("/scan")}>
+                  <ShopScanIcon />
+                </Pressable>
+              )}
+            </View>
           </TourTarget>
 
           {searchOpen ? null : (

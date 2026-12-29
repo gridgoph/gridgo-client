@@ -30,7 +30,7 @@ import { PrinterStep, type Destination } from "./Printer";
 import { PLAIN_HEADER, QUESTION_HEADER } from "./header";
 import { hasList, type Start } from "./Services";
 
-export function Order({ settings, start, requestId, repeat, saved }: { settings: PlatformSettings; start: Start; requestId?: string; repeat?: string; saved?: OrderDraft }) {
+export function Order({ settings, start, requestId, repeat, saved, scannedShop }: { scannedShop?: string; settings: PlatformSettings; start: Start; requestId?: string; repeat?: string; saved?: OrderDraft }) {
   const flow = useServiceOrder(start.category, settings, undefined, true);
   const { job, step, deal } = flow;
   const [choice, choose] = useState<Timing>();
@@ -173,7 +173,7 @@ export function Order({ settings, start, requestId, repeat, saved }: { settings:
       {compact && <View className="items-end bg-canvas px-4 pt-1">
         {timing.mode === "now" ? <ExpressPill /> : <ServicePill title={dateWords(timing.date)} />}
       </View>}
-      <PrinterStep clearError={() => flow.setError("")} job={job} timing={timing} filters={filters} update={update} destination={destination} prefer={prefer}
+      <PrinterStep scannedShop={scannedShop} clearError={() => flow.setError("")} job={job} timing={timing} filters={filters} update={update} destination={destination} prefer={prefer}
         send={send} busy={busy} error={flow.error}
         admin={hit => {
           if (bigOrdersOn(settings)) flow.setTrigger(hit);

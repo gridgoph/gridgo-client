@@ -1,3 +1,4 @@
+import { useDesignPreview } from "@/store/designPreview";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PrimaryButton } from "@/components/PrimaryButton";
@@ -58,8 +59,14 @@ const DRAFT_SETTLE_MS = 450;
 export default function ExpressScreen() {
   const enabled = usePlatformSettings(s => oneOrderOn(s.settings));
   const special = useExpress(s => !!(s.group || s.sample || s.rerouteFor || s.files.length || s.paperOriginal));
-  const { plan, scanCopy } = useLocalSearchParams<{ plan?: string; scanCopy?: string }>();
-  if (enabled && !special && scanCopy !== "1") return <Redirect href={planTypeParam(plan) ? oneStartHref("", null, true) : documentsHref()} />;
+  const preview = useDesignPreview(s => s.enabled);
+  const { plan, scanCopy, scannedShop } = useLocalSearchParams<{ plan?: string; scanCopy?: string; scannedShop?: string }>();
+  if (enabled && !special && scanCopy !== "1") {
+    const target = planTypeParam(plan) ? oneStartHref("", null, true) : documentsHref();
+    return <Redirect href={preview && typeof scannedShop === "string"
+      ? { ...target, params: { ...target.params, scannedShop } }
+      : target} />;
+  }
   return <ExpressDraft />;
 }
 
@@ -107,7 +114,8 @@ function ExpressDraft() {
   const savedFileCount = useExpressGroup((state) => group ? state.byId[group.id]?.me.fileCount ?? 0 : 0);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const router = useRouter();
-  const routeParams = useLocalSearchParams<{ plan?: string; category?: string; subcategory?: string; from?: string; scheduledDate?: string; scanCopy?: string }>();
+  const preview = useDesignPreview(s => s.enabled);
+  const routeParams = useLocalSearchParams<{ scannedShop?: string; plan?: string; category?: string; subcategory?: string; from?: string; scheduledDate?: string; scanCopy?: string }>();
   // Opened by "How soon do you need it?": that question is this attempt's parent on the stack.
   const openedFrom = routeParams.from === "how-soon" ? "how-soon" : null;
   const planPreset = planTypeParam(routeParams.plan);
@@ -314,7 +322,8 @@ function ExpressDraft() {
       <View className="flex-1 bg-surface">
         <Stack.Screen options={{ title: TITLES.printer, gestureEnabled: !sample }} />
         {stepBar}
-        <PrinterStep locations={locations} focused={focused} />
+        <PrinterStep locations={locations} focused={focused}
+          scannedShop={preview && !group && !sample && !rerouteFor && typeof routeParams.scannedShop === "string" ? routeParams.scannedShop : undefined} />
       </View>
     );
   }

@@ -8916,3 +8916,9 @@ export async function respondScanCopyCorrection(
     body: JSON.stringify(body),
   });
 }
+
+/** One counted scan. Rechecking the result never increments the counter. */
+export function resolveShopCode(code: string, scan: boolean) {
+  const path = "/shop-codes/" + encodeURIComponent(code);
+  return request<import("./shopCode").ShopResolution>(scan ? path + "/scan" : path, scan ? { method: "POST" } : {});
+}

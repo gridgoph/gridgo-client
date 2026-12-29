@@ -1,3 +1,6 @@
+import { useRouter } from "expo-router";
+import { ShopScanIcon } from "@/components/ShopScanIcon";
+import { useDesignPreview } from "@/store/designPreview";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -244,6 +247,8 @@ export function tabScreenContentPadding(_insetBottom: number): number {
 export function GridgoTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const unreadCount = useUnreadCount();
+  const preview = useDesignPreview(s => s.enabled);
+  const router = useRouter();
   const openSheet = useQuickActions((s) => s.open);
   const showActions = useQuickActions((s) => s.show);
   const hideActions = useQuickActions((s) => s.hide);
@@ -254,6 +259,12 @@ export function GridgoTabBar({ state, navigation }: BottomTabBarProps) {
   const items = state.routes.flatMap((route, index) => {
     const tab = TABS.find((entry) => entry.name === route.name);
     if (!tab || !isBarTab(tab.name)) return [];
+    if (preview && tab.name === "notifications") {
+      return [<TabItem key="scan" name="scan" label="Scan" focused={false} onPress={() => {
+        if (openSheet) hideActions();
+        router.push("/scan");
+      }} />];
+    }
     const open = state.index === index;
     const focused = tab.name === lit;
     const onPress = () => {
@@ -338,7 +349,7 @@ function ActionColumn({ onPress, expanded }: { onPress: () => void; expanded: bo
 }
 
 type TabItemProps = {
-  name: BarTabName;
+  name: BarTabName | "scan";
   label: string;
   focused: boolean;
   onPress: () => void;
@@ -350,7 +361,7 @@ const BADGE_MAX_SCALE = 1.4;
 function TabItem({ name, label, focused, onPress, badge = 0 }: TabItemProps) {
   const colors = useThemeColors();
   const badgeScale = Math.min(BADGE_MAX_SCALE, Math.max(1, useFontScale()));
-  const glyph = <TabSticker name={name} focused={focused} />;
+  const glyph = name === "scan" ? <ShopScanIcon size={27} /> : <TabSticker name={name} focused={focused} />;
 
   return (
     <Pressable

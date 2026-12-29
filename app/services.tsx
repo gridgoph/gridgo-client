@@ -1,3 +1,4 @@
+import { useDesignPreview } from "@/store/designPreview";
 import { Order } from "@/components/oneOrder/Order";
 import { OneRequestGate } from "@/components/oneOrder/RequestGate";
 import { agreedRequestsOn, oneOrderOn } from "@/lib/oneOrder";
@@ -22,7 +23,8 @@ import { ShopMap } from "@/components/orderFlow/ShopMap";
 import { Payment } from "@/components/orderFlow/Payment";
 
 export default function ServiceRoute() {
-  const { category, requestId, q, product, box, one, repeat, resume } = useLocalSearchParams<{ category?: string; requestId?: string; q?: string; product?: string; box?: string; one?: string; repeat?: string; resume?: string }>();
+  const preview = useDesignPreview(s => s.enabled);
+  const { scannedShop, category, requestId, q, product, box, one, repeat, resume } = useLocalSearchParams<{ scannedShop?: string; category?: string; requestId?: string; q?: string; product?: string; box?: string; one?: string; repeat?: string; resume?: string }>();
   const id = typeof requestId === "string" && /^[\w-]+$/.test(requestId) ? requestId : undefined;
   const settings = usePlatformSettings((s) => s.settings);
   const [unified] = useState(() => !id && oneOrderOn(settings));
@@ -36,6 +38,7 @@ export default function ServiceRoute() {
     if (!settings || !oneOrderOn(settings)) return <PausedRequest />;
     if (!category || typeof category !== "string" || !/^[a-z0-9_]+$/.test(category)) return <Redirect href="/request/category" />;
     return <Order key={category + ":" + product} settings={settings} saved={saved}
+      scannedShop={preview && !saved && typeof scannedShop === "string" ? scannedShop : undefined}
       start={saved ? { category, q: saved.q } : { category, q, product, box }} />;
   }
   const open = id ? agreedRequestsOn(settings) : orderFlowOn(settings);

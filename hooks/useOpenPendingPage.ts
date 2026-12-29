@@ -1,3 +1,6 @@
+import { useDesignPreview } from "@/store/designPreview";
+import { takeShopInstall } from "@/lib/shopInstall";
+import { linkIsHeld } from "@/store/heldLink";
 import { useRouter } from "expo-router";
 import { useEffect, type RefObject } from "react";
 
@@ -11,14 +14,27 @@ import { usePendingPage } from "@/store/pendingPage";
 export function useOpenPendingPage(userId: string | null, opened: RefObject<boolean>): void {
   const router = useRouter();
   const path = usePendingPage((s) => s.path);
+  const { checking, enabled, session } = useDesignPreview();
+  const scan = !!path && /^\/scan(?:[?#]|$)/.test(path);
   useEffect(() => {
+    if (!userId || checking) return;
+    void takeShopInstall().then(code => {
+      const gate = useDesignPreview.getState();
+      if (code && gate.enabled && gate.session === session && !opened.current && !linkIsHeld()) {
+        usePendingPage.getState().hold("/scan?code=" + code);
+      }
+    });
+  }, [userId, checking, session, opened]);
+  useEffect(() => {
+    if (scan && checking) return;
     if (!userId || !path) return;
     const frame = requestAnimationFrame(() => {
+      if (usePendingPage.getState().path !== path) return;
       const page = usePendingPage.getState().take();
-      if (!page) return;
+      if (!page || (scan && !useDesignPreview.getState().enabled)) return;
       opened.current = true;
       openFromNotification(router, page, null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [userId, path, router, opened]);
+  }, [userId, path, router, opened, scan, checking, enabled]);
 }
