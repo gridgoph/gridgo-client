@@ -18,6 +18,15 @@ import type { CodeShop, ShopResolution } from "@/lib/shopCode";
 import { openTillWords, serviceFromWords } from "@/lib/shopProfile";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useDesignPreview } from "@/store/designPreview";
+import { useExpress } from "@/store/express";
+
+// A sign can open above another order, including during upload. Two
+// Express routes would share one draft and Back would clear it for both.
+function busyDraft(s: ReturnType<typeof useExpress.getState>) {
+  return !!(s.step !== "files" || s.files.length || s.prints.length || s.links.length || s.uploads.length ||
+    s.group || s.sample || s.rerouteFor || s.paperOriginal || s.planPreset || s.scheduledDate ||
+    s.removed || s.supplierId || s.draft.status !== "idle" || s.leaving);
+}
 
 function ShopRow({ shop, open }: { shop: CodeShop; open?: () => void }) {
   const hours = openTillWords({ isOpenNow: true, closesAt: shop.closesAt });
@@ -46,15 +55,22 @@ function ShopDetails({ shop, back }: { shop: CodeShop; back: () => void }) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
-  const services = entry?.profile?.services ?? shop.services.map(service => ({ ...service, symbol: "print" }));
+  // A full profile can also advertise products that cannot be ordered
+  // through this sign. Keep the counter's filtered list when we have it.
+  const services = shop.services.length
+    ? shop.services.map(service => ({ ...service, symbol: entry?.profile?.services.find(s => s.serviceKey === service.serviceKey)?.symbol ?? "print" }))
+    : entry?.profile?.services ?? [];
+  const documents = services.some(s => ["document_printing", "documents", "docs"].includes(s.serviceKey));
+  const plans = !documents && services.some(s => ["blueprint_cad_plotting", "plans"].includes(s.serviceKey));
+  const one = usePlatformSettings(s => oneOrderOn(s.settings));
+  const draftOpen = useExpress(busyDraft);
+  const blocked = !one && draftOpen;
   const order = () => {
+    const single = oneOrderOn(usePlatformSettings.getState().settings);
+    if ((!documents && !plans) || (!single && busyDraft(useExpress.getState()))) return;
     const scannedShop = shop.supplierId;
-    // The counter response uses catalogue subcategory codes. Other products
-    // on a plan printer's profile do not imply it can print documents.
-    const plans = services.some(s => s.serviceKey === "blueprint_cad_plotting" || s.serviceKey === "plans")
-      && !services.some(s => s.serviceKey === "document_printing" || s.serviceKey === "documents");
     const href = plans ? oneStartHref("", null, true) : documentsHref();
-    router.push(oneOrderOn(usePlatformSettings.getState().settings)
+    router.push(single
       ? { ...href, params: { ...href.params, scannedShop } }
       : { pathname: "/express", params: { scannedShop, ...(plans ? { plan: "whiteprint" } : {}) } });
   };
@@ -91,8 +107,15 @@ function ShopDetails({ shop, back }: { shop: CodeShop; back: () => void }) {
         </Pressable>}
       </ScrollView>
       <View className="gap-2 border-t border-outline bg-surface p-4">
-        <PrimaryButton label="Upload your file" onPress={order} tall />
-        <Text className="text-center text-caption text-text-secondary">Check availability and the final price before you order.</Text>
+        {blocked || (!documents && !plans) ? <>
+          <Text className="text-center text-body text-text-secondary">{blocked
+            ? "Finish or close your current order before starting another."
+            : "File upload is only available for Documents and Plans."}</Text>
+          <PrimaryButton label="Go back" onPress={back} tall />
+        </> : <>
+          <PrimaryButton label="Upload your file" onPress={order} tall />
+          <Text className="text-center text-caption text-text-secondary">Check availability and the final price before you order.</Text>
+        </>}
       </View>
       <Sheet open={profile && !!tab} title="Shop profile" header="none" maxHeightRatio={0.94} onClose={() => showProfile(false)}>
         <ShopProfilePanel card={shop} entry={entry} tab={tab ?? "services"} onTab={open} onRetry={retry}

@@ -1,7 +1,8 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { ScannedShop } from "@/components/ScannedShop";
 import { renderScreen } from "@/test/renderScreen";
 import { usePlatformSettings } from "@/store/platformSettings";
+import { useExpress } from "@/store/express";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
@@ -20,13 +21,54 @@ it.each([false, true])("opens Plans for a scanned plan printer without documents
       ? { pathname: "/services", params: { scannedShop: "plan_shop", category: "specialized_prototyping", product: "ap_plans" } }
       : { pathname: "/express", params: { scannedShop: "plan_shop", plan: "whiteprint" } });
   } finally {
-    usePlatformSettings.setState({ settings: original });
+    await act(async () => { usePlatformSettings.setState({ settings: original }); });
+  }
+});
+
+it.each(["flyers", ""])("never starts a paper order for another or unknown service (%s)", async serviceKey => {
+  const back = jest.fn();
+  mockPush.mockClear();
+  await renderScreen(<ScannedShop result={{ code: "AB-1234", status: "open", shop: {
+    name: "Other services", supplierId: "other", closesAt: null, distanceMeters: null,
+    services: serviceKey ? [{ serviceKey, name: "Flyers", unit: "sheet", packageQty: 1, fromPriceMinor: 1200 }] : [],
+  } }} back={back} refresh={jest.fn()} />);
+  expect(screen.queryByText("Upload your file")).toBeNull();
+  await fireEvent.press(screen.getByText("Go back"));
+  expect(back).toHaveBeenCalled();
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
+it.each(["files", "pay"] as const)("keeps an existing Express draft at %s intact on a warm sign link", async step => {
+  const back = jest.fn();
+  mockPush.mockClear();
+  const original = useExpress.getState();
+  const settings = usePlatformSettings.getState().settings;
+  usePlatformSettings.setState({ settings: null });
+  useExpress.setState({ step, planPreset: step === "files" ? "whiteprint" : null });
+  const before = useExpress.getState();
+  try {
+    await renderScreen(<ScannedShop result={{ code: "AB-1234", status: "open", shop: {
+      name: "Paper printer", supplierId: "paper", closesAt: null, distanceMeters: null,
+      services: [{ serviceKey: "document_printing", name: "Documents", unit: "page", packageQty: 1, fromPriceMinor: 300 }],
+    } }} back={back} refresh={jest.fn()} />);
+    expect(screen.queryByText("Upload your file")).toBeNull();
+    expect(screen.getByText(/Finish or close/)).toBeTruthy();
+    await fireEvent.press(screen.getByText("Go back"));
+    expect(back).toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(useExpress.getState()).toBe(before);
+  } finally {
+    await act(async () => {
+      useExpress.setState(original, true);
+      usePlatformSettings.setState({ settings });
+    });
   }
 });
 
 it("opens the nearest shop while leaving an unavailable counter unnamed", async () => {
   await renderScreen(<ScannedShop result={{ code: "AB-1234", status: "unavailable", nearest: {
-    name: "Alternative printer", supplierId: "other", services: [], closesAt: null, distanceMeters: 1200,
+    name: "Alternative printer", supplierId: "other", closesAt: null, distanceMeters: 1200,
+    services: [{ serviceKey: "document_printing", name: "Documents", unit: "page", packageQty: 1, fromPriceMinor: 300 }],
   } }} back={jest.fn()} refresh={jest.fn()} />);
   expect(screen.getByText("Not taking orders right now")).toBeTruthy();
   expect(screen.getByText("1.2 km")).toBeTruthy();
