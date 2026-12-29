@@ -1667,7 +1667,7 @@ function canCoalesceGet(
   forceFreshToken: boolean,
 ): boolean {
   if (forceFreshToken) return false;
-  if (options.ignoreUnauthorized || options.deferUnauthorized || options.fresh) return false;
+  if (options.requireAuth || options.ignoreUnauthorized || options.deferUnauthorized || options.fresh) return false;
   if ((init.method ?? "GET").toUpperCase() !== "GET") return false;
   return init.body == null && init.signal == null && init.headers == null;
 }
@@ -1740,6 +1740,8 @@ export class ApiError extends Error {
 }
 
 export type RequestOptions = {
+  /** Do not fall through to an anonymous version of an authenticated route. */
+  requireAuth?: boolean;
   /**
    * Skip the mid-session 401 handler. Used to probe `/auth/me` before
    * `POST /auth/clerk/activate` — that first 401 means "unmapped", not "sign out".
@@ -1808,6 +1810,7 @@ async function runRequest<T>(
   const auth = await resolveToken(forceFreshToken);
   if (signal.aborted) throw new Error("Request cancelled");
   assertLiveGeneration(generation);
+  if (options.requireAuth && !auth.token) throw new ApiError(401, { error: "sign_in_required" });
   if (auth.token) {
     headers.Authorization = `Bearer ${auth.token}`;
     if (path !== "/auth/clerk/activate") headers["X-GRIDGO-Role"] = "client";
@@ -8922,5 +8925,7 @@ export async function respondScanCopyCorrection(
 /** One counted scan. Rechecking the result never increments the counter. */
 export function resolveShopCode(code: string, scan: boolean) {
   const path = "/shop-codes/" + encodeURIComponent(code);
-  return request<import("./shopCode").ShopResolution>(scan ? path + "/scan" : path, scan ? { method: "POST" } : {});
+  return request<import("./shopCode").ShopResolution>(
+    scan ? path + "/scan" : path, scan ? { method: "POST" } : {}, { requireAuth: true },
+  );
 }

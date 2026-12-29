@@ -498,7 +498,7 @@ export default function HomeScreen() {
               <View className="min-w-0 flex-1">
                 <HomeSearch
                   categories={categories}
-                  placeholder={firstName ? `Hello ${firstName}, what are we printing?` : "What are we printing?"}
+                  placeholder={!preview && firstName ? `Hello ${firstName}, what are we printing?` : "What are we printing?"}
                   onPick={(category, subcategory) => startJob(category.code, subcategory.code)}
                   onOpenPicker={(query) =>
                     router.push(query ? { pathname: "/request/category", params: { q: query } } : "/request/category")

@@ -1,4 +1,5 @@
 import { shopIntent } from "@/lib/shopCode";
+import { openPublicSign } from "@/lib/openShopSign";
 import { useDesignPreview } from "@/store/designPreview";
 import { holdLink } from "@/store/heldLink";
 import { useSession } from "@/store/session";
@@ -14,7 +15,11 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
     const shop = shopIntent(path);
     if (shop) {
       const gate = useDesignPreview.getState();
-      if (useSession.getState().user && !gate.checking) return gate.enabled ? shop : null;
+      if (useSession.getState().user && !gate.checking && !gate.required) {
+        if (gate.enabled) return shop;
+        void openPublicSign(shop);
+        return null;
+      }
       holdLink(shop, initial);
       return initial ? "/" : null;
     }
