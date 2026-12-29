@@ -141,6 +141,7 @@ function AppNavigation() {
 
   useClerkApiSession();
   useDesignPreviewCheck();
+  const preview = useDesignPreview(s => s.enabled);
   const minimum = useDesignPreview(s => s.required);
 
   // What this account asked GRIDGO to match on, read once a session exists.
