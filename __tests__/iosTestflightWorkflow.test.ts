@@ -34,6 +34,49 @@ function step(name: string): string {
 }
 
 describe("ios-testflight.yml", () => {
+  it("requires an explicit opt-in before Expo reads the dev build configuration", () => {
+    expect(workflow).toMatch(/browser_shop_links:\n\s+description: [^\n]+\n\s+type: boolean\n\s+default: false/);
+    const optIn = step("Use browser shop links for this dev build");
+    expect(optIn).toContain("if: inputs.browser_shop_links");
+    expect(optIn).toContain("run: node scripts/testflight-shop-links.mjs");
+    expect(workflow.indexOf(optIn)).toBeLessThan(workflow.indexOf(step("Check the app configuration")));
+  });
+
+  it("removes only the known shop entitlement in the dev runner's copy", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "testflight-shop-"));
+    const file = join(cwd, "app.json");
+    const config = JSON.parse(readFileSync(join(root, "app.json"), "utf8"));
+    const run = (ref = "refs/heads/dev", actions = "true") =>
+      spawnSync(process.execPath, [join(root, "scripts", "testflight-shop-links.mjs")], {
+        cwd,
+        env: { GITHUB_ACTIONS: actions, GITHUB_REF: ref },
+      }).status;
+    const read = () => JSON.parse(readFileSync(file, "utf8"));
+    try {
+      writeFileSync(file, JSON.stringify(config));
+      expect(run("refs/heads/main")).toBe(1);
+      expect(run("refs/heads/dev", "false")).toBe(1);
+      expect(read()).toEqual(config);
+      expect(run()).toBe(0);
+      const expected = JSON.parse(JSON.stringify(config));
+      delete expected.expo.ios.associatedDomains;
+      expect(read()).toEqual(expected);
+      expect(run()).toBe(1);
+      for (const override of [
+        { bundleIdentifier: "example.other" },
+        { associatedDomains: [...config.expo.ios.associatedDomains, "applinks:example.org"] },
+      ]) {
+        const changed = JSON.parse(JSON.stringify(config));
+        Object.assign(changed.expo.ios, override);
+        writeFileSync(file, JSON.stringify(changed));
+        expect(run()).toBe(1);
+        expect(read()).toEqual(changed);
+      }
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("runs only when started by hand", () => {
     const on = workflow.slice(workflow.indexOf("\non:"), workflow.indexOf("\nconcurrency:"));
     expect(on).toMatch(/workflow_dispatch:/);

@@ -37,6 +37,10 @@ on:
         description: Upload the finished build to TestFlight. Off builds only.
         type: boolean
         default: true
+      browser_shop_links:
+        description: Use Safari for shop sign links on dev while the signing profile lacks Associated Domains.
+        type: boolean
+        default: false
 
 # One iPhone build at a time; a second run waits rather than cancelling one
 # that already holds a build number.
@@ -116,6 +120,10 @@ jobs:
             pk_live_*) ;;
             *) echo "::error::EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not a live Clerk key"; exit 1 ;;
           esac
+
+      - name: Use browser shop links for this dev build
+        if: inputs.browser_shop_links
+        run: node scripts/testflight-shop-links.mjs
 
       - name: Check the app configuration
         run: npx expo config --type public > /dev/null

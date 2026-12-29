@@ -2,6 +2,10 @@
 
 These are topic-specific implementation notes and historical compatibility details. Search for the affected module as needed. Current code, API contracts, tests and release settings take precedence over historical examples.
 
+## Shop links in TestFlight
+
+For a manual iOS TestFlight run on `dev` with a profile that lacks Associated Domains, select `browser_shop_links`. The iPhone camera opens the shop page in Safari. Testers can still scan a sign, choose a photo or enter a code in the app. Only the iOS runner's copy of the shop domain changes, before Expo config and runtime checks. Leave the input off for a profile with Associated Domains and build again to test universal links. The two builds can have different update runtimes.
+
 ## Session and API integration
 
 Clerk is the identity provider. Supabase, PayMongo, and other production SaaS remain outside this client.
