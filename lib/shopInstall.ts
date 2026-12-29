@@ -12,9 +12,16 @@ export async function takeShopInstall(): Promise<string | null> {
   claimed = true;
   try {
     if (await AsyncStorage.getItem(key)) return null;
+    const referrer = await defaultHandoverReaders.installReferrer();
+    if (referrer == null) {
+      claimed = false;
+      return null;
+    }
     await AsyncStorage.setItem(key, "1");
-    return shopReferrer(await defaultHandoverReaders.installReferrer());
+    return shopReferrer(referrer);
   } catch {
+    // Play or local storage can be temporarily unavailable on first boot.
+    claimed = false;
     return null;
   }
 }

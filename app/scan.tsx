@@ -27,6 +27,7 @@ function Scan({ initial, invalid }: { initial: string | null; invalid: boolean }
   const [result, setResult] = useState<ShopResolution | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  const countScan = useRef(true);
   const pending = useRef<Promise<ShopResolution> | null>(null);
   const back = () => router.canGoBack() ? router.back() : router.replace("/(tabs)/home");
 
@@ -34,7 +35,7 @@ function Scan({ initial, invalid }: { initial: string | null; invalid: boolean }
     if (!code) return;
     let current = true;
     // Replaying a mount effect must not count a second scan.
-    const read = pending.current ??= resolveShopCode(code, retry === 0);
+    const read = pending.current ??= resolveShopCode(code, countScan.current && retry === 0);
     void read.then(answer => {
       if (current) setResult(answer);
     }).catch(error => {
@@ -69,8 +70,9 @@ function Scan({ initial, invalid }: { initial: string | null; invalid: boolean }
       <SecondaryButton label="Back" onPress={back} />
     </View>
   );
-  return <ShopScanner back={back} notice={notice} open={next => {
+  return <ShopScanner back={back} notice={notice} open={(next, source) => {
     pending.current = null;
+    countScan.current = source !== "typed";
     setRetry(0);
     setCode(next);
   }} />;

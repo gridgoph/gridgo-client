@@ -47,6 +47,18 @@ it("opens a deferred shop once the first account is confirmed", async () => {
   expect(at()).toBe("/scan?code=XY-0001");
 });
 
+it("keeps the install unclaimed through a failed access check", async () => {
+  const read = jest.spyOn(api, "me").mockRejectedValue(new Error("offline"));
+  const claim = jest.spyOn(install, "takeShopInstall").mockResolvedValueOnce("XY-0001");
+  await launch("/");
+  await signIn();
+  expect(claim).not.toHaveBeenCalled();
+  read.mockResolvedValue(tester);
+  await act(refreshDesignPreview);
+  await pass();
+  expect(at()).toBe("/scan?code=XY-0001");
+});
+
 it("never hands a delayed Android install result to another account", async () => {
   let complete!: (code: string) => void;
   const read = jest.spyOn(api, "me").mockResolvedValue(tester);

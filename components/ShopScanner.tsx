@@ -19,7 +19,7 @@ type CameraState = "ready" | "blocked" | "ask" | "missing";
 const noCode = "No shop QR found. Try again or enter the shop code.";
 
 export function ShopScanner({ back, open, notice }: {
-  back: () => void; open: (code: string) => void; notice: string;
+  back: () => void; open: (code: string, source?: "typed") => void; notice: string;
 }) {
   const camera = getCameraNative();
   const [state, setState] = useState<CameraState>(camera ? "ask" : "missing");
@@ -132,9 +132,9 @@ export function ShopScanner({ back, open, notice }: {
             <Text className="text-body font-bold text-text-primary">Shop code</Text>
             <TextInput accessibilityLabel="Shop code" placeholder="AB-1234" placeholderTextColor={colorsNow.textMuted}
               autoCorrect={false} autoCapitalize="characters" value={input} onChangeText={setInput}
-              className="gg-field px-4" returnKeyType="go" onSubmitEditing={() => { if (code) open(code); }} />
+              className="gg-field px-4" returnKeyType="go" onSubmitEditing={() => { if (code) open(code, "typed"); }} />
             {!!input && !code && <Text className="text-caption text-text-secondary">Enter two letters and four digits.</Text>}
-            <PrimaryButton label="Open the shop" disabled={!code} onPress={() => { if (code) open(code); }} />
+            <PrimaryButton label="Open the shop" disabled={!code} onPress={() => { if (code) open(code, "typed"); }} />
           </View>
         </KeyboardAwareScrollView>
       </Sheet>

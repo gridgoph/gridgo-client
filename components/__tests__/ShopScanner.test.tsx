@@ -42,5 +42,5 @@ it("recovers from an unknown code by entering a new one", async () => {
   await fireEvent.press(screen.getByText("Enter shop code"));
   await fireEvent.changeText(await screen.findByLabelText("Shop code"), "xy 0001");
   await fireEvent.press(screen.getByText("Open the shop"));
-  expect(open.mock.calls).toEqual([["XY-0001"]]);
+  expect(open.mock.calls).toEqual([["XY-0001", "typed"]]);
 });

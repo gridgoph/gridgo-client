@@ -1686,7 +1686,9 @@ async function reachApi(path: string, init: RequestInit): Promise<Response> {
 }
 
 function connectionFailure(path: string, init: RequestInit, error: unknown): ConnectionError {
-  noteForDevelopers(`${init.method ?? "GET"} ${path}`, error);
+  // Nearby searches and directions carry the device position in the query.
+  const route = path.split("?")[0];
+  noteForDevelopers(`${init.method ?? "GET"} ${route}`, path === route ? error : "Request failed");
   return new ConnectionError(error);
 }
 

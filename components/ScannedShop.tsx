@@ -111,7 +111,9 @@ export function ScannedShop({ result, back, refresh }: { result: ShopResolution;
     setBusy(true);
     try {
       const here = await requestCurrentLocation();
-      if (here.status !== "ok") return setMessage(here.message);
+      if (here.status !== "ok") return setMessage(here.status === "denied"
+        ? "Allow location for GRIDGO in your phone settings, then try again."
+        : "Couldn’t find your location. Try again or scan another shop code.");
       const gate = useDesignPreview.getState();
       if (!gate.enabled || gate.session !== session) return;
       const shops = await listExpressShops(here.point, "nearest", "pickup", { acceptFirst: true });

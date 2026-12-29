@@ -26,7 +26,12 @@ it("reads only permanent shop signs, never a lookalike, an invite or arbitrary U
 it("consumes a Play shop referrer once, separately from the friend code", async () => {
   expect(shopReferrer("code=AB-1234")).toBeNull();
   expect(shopReferrer("shop=AB%201234")).toBe("AB-1234");
+  jest.mocked(defaultHandoverReaders.installReferrer)
+    .mockRejectedValueOnce(new Error("Play is starting"))
+    .mockResolvedValueOnce(null);
+  expect(await takeShopInstall()).toBeNull();
+  expect(await takeShopInstall()).toBeNull();
   expect(await takeShopInstall()).toBe("AB-1234");
   expect(await takeShopInstall()).toBeNull();
-  expect(defaultHandoverReaders.installReferrer).toHaveBeenCalledTimes(1);
+  expect(defaultHandoverReaders.installReferrer).toHaveBeenCalledTimes(3);
 });
