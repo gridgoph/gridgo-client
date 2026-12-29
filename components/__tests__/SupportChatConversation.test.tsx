@@ -3,7 +3,7 @@ import { HeaderHeightContext } from "expo-router/react-navigation";
 import { ScrollView } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { SupportChatConversation } from "@/components/SupportChatConversation";
+import { SupportChatConversation, UpdateSupportConversation } from "@/components/SupportChatConversation";
 
 /**
  * gridgo-client#128: on an Android phone, opening the keyboard in the
@@ -67,7 +67,7 @@ jest.mock("@/lib/supportChatStream", () => ({
 
 const HEADER_HEIGHT = 104;
 
-async function renderUnderHeader() {
+async function renderUnderHeader(update = false) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -76,7 +76,7 @@ async function renderUnderHeader() {
       }}
     >
       <HeaderHeightContext.Provider value={HEADER_HEIGHT}>
-        <SupportChatConversation />
+        {update ? <UpdateSupportConversation /> : <SupportChatConversation />}
       </HeaderHeightContext.Provider>
     </SafeAreaProvider>,
   );
@@ -136,4 +136,12 @@ it("keeps the newest message in view when the keyboard shrinks the transcript", 
   await layout(380);
 
   expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
+});
+
+
+it("measures the update modal in the window without adding the navigation header twice", async () => {
+  await renderUnderHeader(true);
+  expect(mockAvoidingProps).toHaveBeenLastCalledWith(
+    expect.objectContaining({ automaticOffset: true, keyboardVerticalOffset: 0 }),
+  );
 });

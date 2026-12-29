@@ -24,10 +24,13 @@ const ALL_EDGES: readonly Edge[] = ["top", "right", "bottom", "left"];
  */
 export function Screen({
   edges = ALL_EDGES,
+  backgroundColor,
   children,
 }: {
   /** Which insets to apply. Omit for all four. */
   edges?: readonly Edge[];
+  /** Full-bleed screens carry the same color behind the system bars. */
+  backgroundColor?: string;
   children: ReactNode;
 }) {
   const colors = useThemeColors();
@@ -37,7 +40,7 @@ export function Screen({
     <View
       style={{
         flex: 1,
-        backgroundColor: colors.canvas,
+        backgroundColor: backgroundColor ?? colors.canvas,
         paddingTop: edges.includes("top") ? insets.top : 0,
         paddingRight: edges.includes("right") ? insets.right : 0,
         paddingBottom: edges.includes("bottom") ? insets.bottom : 0,
