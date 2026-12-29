@@ -7,6 +7,7 @@
  * Every figure, count and status here is GRIDGO's own; nothing is added up.
  */
 
+import { clientHeaders } from "@/lib/clientBuild";
 import { getApiBase, getAuthToken, request } from "@/lib/api";
 import type { PerkTerms } from "@/lib/membershipsApi";
 
@@ -280,7 +281,7 @@ export async function eventPackRequest(
   format: "pdf" | "csv",
 ): Promise<{ url: string; headers: Record<string, string> }> {
   const token = await getAuthToken();
-  const headers: Record<string, string> = { Accept: format === "pdf" ? "application/pdf" : "text/csv" };
+  const headers: Record<string, string> = { ...clientHeaders, Accept: format === "pdf" ? "application/pdf" : "text/csv" };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
     headers["X-GRIDGO-Role"] = "client";

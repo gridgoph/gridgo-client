@@ -1,3 +1,4 @@
+import { clientHeaders } from "@/lib/clientBuild";
 import * as api from "@/lib/api";
 import { parseSseChunk, reconnectDelayMs } from "@/lib/eventStream";
 
@@ -70,6 +71,7 @@ export function openSupportChatStream(handlers: {
     request = xhr;
     xhr.open("GET", `${api.getApiBase()}/support-chat/stream`);
     xhr.setRequestHeader("Accept", "text/event-stream");
+    if (clientHeaders["X-GRIDGO-App"]) xhr.setRequestHeader("X-GRIDGO-App", clientHeaders["X-GRIDGO-App"]);
     xhr.setRequestHeader("X-GRIDGO-Role", role);
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     if (cursor) xhr.setRequestHeader("Last-Event-ID", cursor);

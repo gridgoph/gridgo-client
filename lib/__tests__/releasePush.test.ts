@@ -5,6 +5,7 @@ import {
   installChannelFor,
   openReleaseDestination,
   releaseNoticeDestination,
+  requiredUpdateUrls,
   showsOnInstall,
 } from "../releasePush";
 
@@ -138,4 +139,10 @@ describe("which release notices an install's inbox shows", () => {
       }
     }
   });
+});
+
+it("keeps the required update on the installed channel", () => {
+  expect(requiredUpdateUrls("play")).toEqual(PLAY);
+  expect(requiredUpdateUrls("apk")).toEqual([APK]);
+  expect(requiredUpdateUrls("ios")).toEqual(TESTFLIGHT);
 });

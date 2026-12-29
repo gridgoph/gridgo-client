@@ -1,3 +1,4 @@
+import { clientHeaders } from "@/lib/clientBuild";
 import { ConnectionError, isConnectionFailure, noteForDevelopers } from "@/lib/connectionError";
 import { noteServerDate } from "@/lib/serverClock";
 import { withRequestDeadline } from "@/lib/requestDeadline";
@@ -56,6 +57,7 @@ export type ApprovalCaseSummary = {
 };
 
 export type User = {
+  designPreview?: { enabled: boolean; minimumBuilds: { android: number; ios: number } } | null;
   id: string;
   email: string;
   name: string;
@@ -1796,6 +1798,7 @@ async function runRequest<T>(
   const generation = liveGeneration();
   const headers: Record<string, string> = {
     Accept: "application/json",
+    ...clientHeaders,
     ...(init.headers as Record<string, string> | undefined),
   };
   if (init.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
@@ -1909,7 +1912,7 @@ export async function logout(
     if (!bearer || controller.signal.aborted) return;
     await fetch(`${getApiBase()}/auth/logout`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json", "X-GRIDGO-Role": "client" },
+      headers: { ...clientHeaders, Authorization: `Bearer ${bearer}`, "Content-Type": "application/json", "X-GRIDGO-Role": "client" },
       body: JSON.stringify(deviceToken ? { deviceToken } : {}),
       signal: controller.signal,
     });
@@ -1994,7 +1997,7 @@ export async function registerDeviceUnclaimed(
   const res = await reachApi("/devices", {
     method: "POST",
     signal,
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    headers: { ...clientHeaders, Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify(deviceBody(token, platform, tokenProvider, installChannel)),
   });
   if (!res.ok) {
@@ -2048,7 +2051,7 @@ function withBusinessApplication(
 export async function clientEmailAvailable(email: string): Promise<boolean> {
   const res = await reachApi("/auth/clerk/client-available", {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    headers: { ...clientHeaders, Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({ email: email.trim().toLowerCase() }),
   });
   const text = await res.text();
@@ -5429,7 +5432,7 @@ export async function approvalProofDownloadRequest(
   orderId: string,
 ): Promise<{ url: string; headers: Record<string, string> }> {
   const token = await getAuthToken();
-  const headers: Record<string, string> = { Accept: "application/pdf" };
+  const headers: Record<string, string> = { ...clientHeaders, Accept: "application/pdf" };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
     headers["X-GRIDGO-Role"] = "client";
@@ -5531,7 +5534,7 @@ export async function acknowledgementReceiptDownloadRequest(
   orderId: string,
 ): Promise<{ url: string; headers: Record<string, string> }> {
   const token = await getAuthToken();
-  const headers: Record<string, string> = { Accept: "application/pdf" };
+  const headers: Record<string, string> = { ...clientHeaders, Accept: "application/pdf" };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
     headers["X-GRIDGO-Role"] = "client";
@@ -5683,6 +5686,7 @@ export function uploadFile(
       request.responseType = "text";
       request.setRequestHeader("Accept", "application/json");
       if (auth.token) request.setRequestHeader("Authorization", `Bearer ${auth.token}`);
+      if (clientHeaders["X-GRIDGO-App"]) request.setRequestHeader("X-GRIDGO-App", clientHeaders["X-GRIDGO-App"]);
       request.setRequestHeader("X-GRIDGO-Role", "client");
       if (options.idempotencyKey) request.setRequestHeader("Idempotency-Key", options.idempotencyKey);
       // Content-Type is left unset on purpose: the platform supplies the
@@ -6998,6 +7002,7 @@ export async function statementExportRequest(
 ): Promise<{ url: string; headers: Record<string, string> }> {
   const token = await getAuthToken();
   const headers: Record<string, string> = {
+    ...clientHeaders,
     Accept: format === "pdf" ? "application/pdf" : "text/csv",
   };
   if (token) {
