@@ -141,6 +141,7 @@ function AppNavigation() {
 
   useClerkApiSession();
   useDesignPreviewCheck();
+  const preview = useDesignPreview(s => s.enabled);
   const minimum = useDesignPreview(s => s.required);
 
   // What this account asked GRIDGO to match on, read once a session exists.
@@ -747,7 +748,7 @@ function AppNavigation() {
             </>}
           </SessionShell>
             <StatusBar style={!minimum && scheme === "dark" ? "light" : "dark"} />
-            {introReady && introPlaying ? <BrandIntro onDone={() => setIntroPlaying(false)} /> : null}
+            {introReady && introPlaying ? <BrandIntro preview={preview} onDone={() => setIntroPlaying(false)} /> : null}
         </ThemeProvider>
       </KeyboardProvider>
     </SafeAreaProvider>

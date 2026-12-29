@@ -255,3 +255,13 @@ describe("lockup layout", () => {
     expect(column.queryAll((node: { type: unknown }) => node.type === "RNSVGSvgView")).toHaveLength(0);
   });
 });
+
+it.each(["light", "dark"] as const)("uses yellow lettering without a block in preview (%s)", async theme => {
+  const read = jest.spyOn(Appearance, "getColorScheme").mockReturnValue(theme);
+  try {
+    await render(<GridgoLogo preview />);
+    expect(screen.getByText("GO")).toHaveStyle({ color: theme === "light" ? "#f7bf00" : "#ffde58" });
+  } finally {
+    read.mockRestore();
+  }
+});

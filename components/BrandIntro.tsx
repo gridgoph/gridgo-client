@@ -130,11 +130,12 @@ function dotProgress(clock: number, step: number): number {
 }
 
 type Props = {
+  preview?: boolean;
   /** Called once, when the overlay has finished or been skipped. */
   onDone: () => void;
 };
 
-export function BrandIntro({ onDone }: Props) {
+export function BrandIntro({ onDone, preview = false }: Props) {
   const colors = useThemeColors();
   const scheme = useThemeName();
   // Read through the context rather than `useSafeAreaInsets`, which throws
@@ -429,7 +430,15 @@ export function BrandIntro({ onDone }: Props) {
               className="font-bold text-action-yellow-on"
               style={{ fontSize: 48, letterSpacing: 6 }}
             >
-              GRID<Text className="text-action-yellow-on-muted">GO</Text>
+              GRID<Text
+                className={preview ? undefined : "text-action-yellow-on-muted"}
+                style={preview ? {
+                  color: colors.previewGo,
+                  textShadowColor: colors.actionYellowOn,
+                  textShadowOffset: { width: 0, height: 0 },
+                  textShadowRadius: 2,
+                } : undefined}
+              >GO</Text>
             </Text>
           </View>
           <View

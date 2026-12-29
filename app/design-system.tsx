@@ -14,6 +14,7 @@ import {
   useThemePreference,
   type ThemePreference,
 } from "@/hooks/useTheme";
+import { useDesignPreview } from "@/store/designPreview";
 import { useThemeStore } from "@/store/theme";
 
 /**
@@ -164,6 +165,7 @@ function ThemeSwitch() {
 
 export default function DesignSystemScreen() {
   const scheme = useThemeName();
+  const preview = useDesignPreview((s) => s.enabled);
 
   return (
     /*
@@ -180,7 +182,7 @@ export default function DesignSystemScreen() {
             {/* Default size: `size` now scales the type too, so the masthead
                 shows the lockup at the size every screen actually ships. */}
             <View className="pb-1">
-              <GridgoLogo />
+              <GridgoLogo preview={preview} />
             </View>
             <Text className="pb-5 text-body text-text-secondary">
               Design system · Davao City pilot
@@ -205,14 +207,14 @@ export default function DesignSystemScreen() {
             />
             <View className="gg-card gap-5">
               <View className="gap-2">
-                <GridgoLogo />
+                <GridgoLogo preview={preview} />
                 <Text className="text-caption text-text-muted">
                   Individual client, and every signed-out surface
                 </Text>
               </View>
               <View className="gg-divider" />
               <View className="gap-2">
-                <GridgoLogo role="business" />
+                <GridgoLogo preview={preview} role="business" />
                 <Text className="text-caption text-text-muted">
                   Business client, on signed-in identity surfaces
                 </Text>
