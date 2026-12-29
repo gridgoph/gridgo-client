@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useRootNavigationState, useRouter } from "expo-router";
 import { ArrowLeft, Store } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
@@ -23,7 +23,7 @@ import { useExpress } from "@/store/express";
 // A sign can open above another order, including during upload. Two
 // Express routes would share one draft and Back would clear it for both.
 function busyDraft(s: ReturnType<typeof useExpress.getState>) {
-  return !!(s.step !== "files" || s.files.length || s.prints.length || s.links.length || s.uploads.length ||
+  return !!(s.step !== "files" || s.files.length || s.prints.length || s.links.length || s.linkOpen || s.uploads.length ||
     s.group || s.sample || s.rerouteFor || s.paperOriginal || s.planPreset || s.scheduledDate ||
     s.removed || s.supplierId || s.draft.status !== "idle" || s.leaving);
 }
@@ -63,11 +63,15 @@ function ShopDetails({ shop, back }: { shop: CodeShop; back: () => void }) {
   const documents = services.some(s => ["document_printing", "documents", "docs"].includes(s.serviceKey));
   const plans = !documents && services.some(s => ["blueprint_cad_plotting", "plans"].includes(s.serviceKey));
   const one = usePlatformSettings(s => oneOrderOn(s.settings));
+  // The picker and the link validator can be in flight before a file
+  // appears in the store. Treat every mounted Express route as occupied.
+  const stack = useRootNavigationState();
+  const mounted = stack?.routes.some(route => route.name === "express/index");
   const draftOpen = useExpress(busyDraft);
-  const blocked = !one && draftOpen;
+  const blocked = !one && (mounted || draftOpen);
   const order = () => {
     const single = oneOrderOn(usePlatformSettings.getState().settings);
-    if ((!documents && !plans) || (!single && busyDraft(useExpress.getState()))) return;
+    if ((!documents && !plans) || (!single && (mounted || busyDraft(useExpress.getState())))) return;
     const scannedShop = shop.supplierId;
     const href = plans ? oneStartHref("", null, true) : documentsHref();
     router.push(single

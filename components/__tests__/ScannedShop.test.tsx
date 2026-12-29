@@ -5,7 +5,11 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { useExpress } from "@/store/express";
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+const mockStack = { routes: [{ name: "scan" }] };
+jest.mock("expo-router", () => ({
+  useRootNavigationState: () => mockStack,
+  useRouter: () => ({ push: mockPush }),
+}));
 
 it.each([false, true])("opens Plans for a scanned plan printer without documents (one flow %s)", async one => {
   const original = usePlatformSettings.getState().settings;
@@ -38,13 +42,18 @@ it.each(["flyers", ""])("never starts a paper order for another or unknown servi
   expect(mockPush).not.toHaveBeenCalled();
 });
 
-it.each(["files", "pay"] as const)("keeps an existing Express draft at %s intact on a warm sign link", async step => {
+it.each(["files", "pay", "link", "picker"] as const)("keeps an existing Express draft at %s intact on a warm sign link", async step => {
   const back = jest.fn();
   mockPush.mockClear();
   const original = useExpress.getState();
   const settings = usePlatformSettings.getState().settings;
   usePlatformSettings.setState({ settings: null });
-  useExpress.setState({ step, planPreset: step === "files" ? "whiteprint" : null });
+  if (step === "picker") mockStack.routes.unshift({ name: "express/index" });
+  useExpress.setState({
+    step: step === "pay" ? "pay" : "files",
+    planPreset: step === "files" ? "whiteprint" : null,
+    linkOpen: step === "link",
+  });
   const before = useExpress.getState();
   try {
     await renderScreen(<ScannedShop result={{ code: "AB-1234", status: "open", shop: {
@@ -58,6 +67,7 @@ it.each(["files", "pay"] as const)("keeps an existing Express draft at %s intact
     expect(mockPush).not.toHaveBeenCalled();
     expect(useExpress.getState()).toBe(before);
   } finally {
+    if (step === "picker") mockStack.routes.shift();
     await act(async () => {
       useExpress.setState(original, true);
       usePlatformSettings.setState({ settings });

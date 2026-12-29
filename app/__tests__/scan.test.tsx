@@ -6,6 +6,7 @@ import { useDesignPreview } from "@/store/designPreview";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
+  useRootNavigationState: () => ({ routes: [{ name: "scan" }] }),
   useLocalSearchParams: () => ({ code: "ab1234" }),
   useRouter: () => ({ push: mockPush }),
   Redirect: () => null,
