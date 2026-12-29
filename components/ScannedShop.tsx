@@ -13,7 +13,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { listExpressShops } from "@/lib/api";
 import { requestCurrentLocation } from "@/lib/deviceLocation";
 import { distanceLabel } from "@/lib/express";
-import { documentsHref, oneOrderOn } from "@/lib/oneOrder";
+import { documentsHref, oneOrderOn, oneStartHref } from "@/lib/oneOrder";
 import type { CodeShop, ShopResolution } from "@/lib/shopCode";
 import { openTillWords, serviceFromWords } from "@/lib/shopProfile";
 import { usePlatformSettings } from "@/store/platformSettings";
@@ -49,10 +49,14 @@ function ShopDetails({ shop, back }: { shop: CodeShop; back: () => void }) {
   const services = entry?.profile?.services ?? shop.services.map(service => ({ ...service, symbol: "print" }));
   const order = () => {
     const scannedShop = shop.supplierId;
-    const href = documentsHref();
+    // The counter response uses catalogue subcategory codes. Other products
+    // on a plan printer's profile do not imply it can print documents.
+    const plans = services.some(s => s.serviceKey === "blueprint_cad_plotting" || s.serviceKey === "plans")
+      && !services.some(s => s.serviceKey === "document_printing" || s.serviceKey === "documents");
+    const href = plans ? oneStartHref("", null, true) : documentsHref();
     router.push(oneOrderOn(usePlatformSettings.getState().settings)
       ? { ...href, params: { ...href.params, scannedShop } }
-      : { pathname: "/express", params: { scannedShop } });
+      : { pathname: "/express", params: { scannedShop, ...(plans ? { plan: "whiteprint" } : {}) } });
   };
   return (
     <Screen>
