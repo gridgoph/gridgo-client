@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useContext, useEffect, useState } from "react";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import {
   Alert,
@@ -34,29 +34,43 @@ import { useSupportChatStore } from "@/store/supportChat";
 import { userFacingError } from "@/lib/copy";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
 
-export function SupportChatConversation({
-  threadId,
-  orderRef,
-  peerName = "Operations",
-  peerRole = "GRIDGO support",
-}: {
+type ConversationProps = {
   threadId?: string;
   orderRef?: string;
   peerName?: string;
   peerRole?: string;
-}) {
+};
+
+export function SupportChatConversation(props: ConversationProps) {
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
   const router = useRouter();
+  return <Conversation {...props} focused={focused} router={router} />;
+}
+
+// The update screen replaces the navigator. Mount only the conversation,
+// without thread administration, redirects or a draft from another route.
+export function UpdateSupportConversation() {
+  return <Conversation focused />;
+}
+
+function Conversation({
+  threadId, orderRef, peerName = "Operations", peerRole = "GRIDGO support", focused, router,
+}: ConversationProps & { focused: boolean; router?: ReturnType<typeof useRouter> }) {
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
   const { listRef, trackEnd, keepEndInView, keepEndOnGrow, followNewMessages, jumpToEnd } = useChatTranscriptEnd();
   const [newReply, setNewReply] = useState(false);
   const onReply = useCallback(() => {
     if (!followNewMessages(true)) setNewReply(true);
   }, [followNewMessages]);
-  const { activeId, messages, loading, error, retry, append } = useSupportConversation(threadId, onReply);
+  const { activeId, messages, loading, error, retry, append } = useSupportConversation(threadId, onReply, focused);
   const { draft, setDraft, pending, clearPending, sending, sendError, attach, send } =
-    useChatDraft(SUPPORT_CHAT_IMAGE_PURPOSE, useSupportChatStore.getState().opener ?? (orderRef ? `Order #${orderRef} ` : ""));
+    useChatDraft(SUPPORT_CHAT_IMAGE_PURPOSE, router ? useSupportChatStore.getState().opener ?? (orderRef ? `Order #${orderRef} ` : "") : "");
   // Used once: the next conversation starts empty.
-  useEffect(() => { useSupportChatStore.getState().setOpener(null); }, []);
+  useEffect(() => { if (router) useSupportChatStore.getState().setOpener(null); }, [router]);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   useEffect(() => {
@@ -80,7 +94,7 @@ export function SupportChatConversation({
   }
 
   const removeChat = useCallback(() => {
-    if (!activeId) return;
+    if (!activeId || !router) return;
     Alert.alert(
       "Delete chat?",
       "This removes all messages and photos for everyone in this chat.",
@@ -103,7 +117,7 @@ export function SupportChatConversation({
 
   return (
     <Screen edges={["bottom"]}>
-      <Stack.Screen
+      {router && <Stack.Screen
         options={{
           headerTitle: () => (
             <ChatTitle
@@ -117,7 +131,7 @@ export function SupportChatConversation({
             />
           ),
         }}
-      />
+      />}
       <KeyboardAvoidingView
         behavior="padding"
         keyboardVerticalOffset={headerHeight}

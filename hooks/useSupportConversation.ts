@@ -1,5 +1,4 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAppActive } from "@/hooks/useAppActive";
 import * as api from "@/lib/api";
@@ -10,7 +9,7 @@ import { openSupportChatStream } from "@/lib/supportChatStream";
 import { useSupportChatStore } from "@/store/supportChat";
 
 /** Bound to one conversation. A late page must not replace replies that arrived over the stream. */
-export function useSupportConversation(threadId: string | undefined, onReply: () => void) {
+export function useSupportConversation(threadId: string | undefined, onReply: () => void, focused: boolean) {
   const foreground = useAppActive();
   const setUnreadCount = useSupportChatStore((s) => s.setUnreadCount);
   const selectedId = useRef(threadId);
@@ -66,8 +65,9 @@ export function useSupportConversation(threadId: string | undefined, onReply: ()
     setMessages((existing) => mergeMessages(existing, [message]));
   }, []);
 
-  useFocusEffect(useCallback(() => {
-    if (!foreground) return;
+  useEffect(() => {
+    if (!foreground || !focused) return;
+    const requests = revision;
     void load();
     let reconnecting = false;
     const stream = openSupportChatStream({
@@ -84,10 +84,11 @@ export function useSupportConversation(threadId: string | undefined, onReply: ()
       },
     });
     return () => {
-      revision.current++;
+      // Invalidate the latest request, including a manual retry or reconnect.
+      requests.current++;
       stream.close();
     };
-  }, [append, foreground, load, onReply, syncRead]));
+  }, [append, focused, foreground, load, onReply, syncRead]);
 
   function retry() {
     setError(null);
