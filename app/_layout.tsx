@@ -1,4 +1,6 @@
+import { RequiredUpdate } from "@/components/RequiredUpdate";
 import { useDesignPreviewCheck } from "@/hooks/useDesignPreviewCheck";
+import { useDesignPreview } from "@/store/designPreview";
 import { expressHeaderOptions } from "@/components/express/ExpressChrome";
 import { ReceiptOcrHost } from "@/components/ReceiptOcrHost";
 import { useGridgoCharges } from "@/hooks/useGridgoCharges";
@@ -139,6 +141,7 @@ function AppNavigation() {
 
   useClerkApiSession();
   useDesignPreviewCheck();
+  const minimum = useDesignPreview(s => s.required);
 
   // What this account asked GRIDGO to match on, read once a session exists.
   // The landing ladder waits on it, so it cannot live in the ranking screen.
@@ -182,7 +185,7 @@ function AppNavigation() {
   // The static renderer has a zero-size window. Mount the animated dots
   // once the browser knows the viewport, before the first client paint.
   const introReady = useSyncExternalStore(subscribeToHydration, () => true, () => false);
-  usePlayUpdateCheck(!introPlaying && fontsReady);
+  usePlayUpdateCheck(!minimum && !introPlaying && fontsReady);
 
   // Nothing is laid out until Satoshi is registered (the splash is still up). Android measures a
   // Text once, with whatever face its family name resolves to at that moment, and keeps the
@@ -233,6 +236,7 @@ function AppNavigation() {
       <KeyboardProvider>
         <ThemeProvider value={navigationTheme(scheme)}>
           <SessionShell>
+            {minimum ? <RequiredUpdate minimum={minimum} /> : <>
             {accountReadsReady ? <AccountBackgroundReads /> : null}
             <Stack
               key={user?.id ?? "signed-out"}
@@ -740,8 +744,9 @@ function AppNavigation() {
             <OverlayErrorBoundary name="call">
               <CallOverlay />
             </OverlayErrorBoundary>
+            </>}
           </SessionShell>
-            <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+            <StatusBar style={!minimum && scheme === "dark" ? "light" : "dark"} />
             {introReady && introPlaying ? <BrandIntro onDone={() => setIntroPlaying(false)} /> : null}
         </ThemeProvider>
       </KeyboardProvider>
