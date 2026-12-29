@@ -1,3 +1,4 @@
+import { setPreviewAccount } from "@/store/designPreview";
 import { invalidatePrivateFiles } from "@/lib/privateFileScope";
 import { clearExpressReceipts, useQrShown } from "@/store/expressReceipt";
 import { useCashRepayment } from "@/store/cashRepayment";
@@ -529,6 +530,11 @@ api.onUnauthorized(() => {
 // Synchronous identity boundary: old inbox data is gone before new screens render.
 useSession.subscribe((state, previous) => {
   if (state.user !== previous.user) accountReadSequence++;
+  if (state.user?.id !== previous.user?.id || state.user?.role !== previous.user?.role ||
+      (state.user?.accountStatus ?? "active") !== (previous.user?.accountStatus ?? "active") ||
+      state.signingOut !== previous.signingOut) {
+    setPreviewAccount(state.signingOut ? null : state.user);
+  }
   if ((state.signingOut && !previous.signingOut) || state.user?.id !== previous.user?.id) {
     invalidatePrivateFiles();
     usePrivacyRequests.getState().reset();

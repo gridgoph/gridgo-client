@@ -1,3 +1,4 @@
+import { clientHeaders } from "@/lib/clientBuild";
 import * as api from "@/lib/api";
 import {
   parseSseChunk,
@@ -88,6 +89,7 @@ export function openAlertStream(
     request = xhr;
     xhr.open("GET", `${api.getApiBase()}/notifications/stream?role=client`);
     xhr.setRequestHeader("Accept", "text/event-stream");
+    if (clientHeaders["X-GRIDGO-App"]) xhr.setRequestHeader("X-GRIDGO-App", clientHeaders["X-GRIDGO-App"]);
     xhr.setRequestHeader("X-GRIDGO-Role", "client");
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     if (cursor) xhr.setRequestHeader("Last-Event-ID", cursor);

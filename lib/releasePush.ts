@@ -41,6 +41,10 @@ const RELEASE_DESTINATIONS = {
   },
 } as const satisfies Record<string, { channel: InstallChannel; urls: readonly string[] }>;
 
+export function requiredUpdateUrls(channel: InstallChannel): readonly string[] {
+  return Object.values(RELEASE_DESTINATIONS).find((target) => target.channel === channel)?.urls ?? [];
+}
+
 /** The links a release notice opens, in the order to try them. */
 export type ReleaseDestination = readonly string[];
 

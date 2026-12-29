@@ -1,3 +1,4 @@
+import { useDesignPreviewCheck } from "@/hooks/useDesignPreviewCheck";
 import { expressHeaderOptions } from "@/components/express/ExpressChrome";
 import { ReceiptOcrHost } from "@/components/ReceiptOcrHost";
 import { useGridgoCharges } from "@/hooks/useGridgoCharges";
@@ -137,6 +138,7 @@ function AppNavigation() {
   const accountReadsReady = isSignedIn && legalClear && prioritiesReady;
 
   useClerkApiSession();
+  useDesignPreviewCheck();
 
   // What this account asked GRIDGO to match on, read once a session exists.
   // The landing ladder waits on it, so it cannot live in the ranking screen.
