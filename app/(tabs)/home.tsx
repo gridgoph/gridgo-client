@@ -1,3 +1,4 @@
+import { useDesignPreview } from "@/store/designPreview";
 import { useThemeColors } from "@/hooks/useTheme";
 import { ChevronRight } from "lucide-react-native";
 import { usePendingRequests } from "@/hooks/usePendingRequests";
@@ -109,6 +110,7 @@ export default function HomeScreen() {
   const refreshNotifications = useNotifications((s) => s.refresh);
   const refreshAccount = useSession((s) => s.refresh);
   const startJob = useStartPrintJob();
+  const preview = useDesignPreview(s => s.enabled);
   const loadCart = useCart((s) => s.load);
   const seasons = useSeasonWindows((s) => s.seasons);
   const dismissedSeasons = useSeasonWindows((s) => s.dismissed);
@@ -487,7 +489,7 @@ export default function HomeScreen() {
       >
         <View className="gg-page grow gap-3 pb-4 pt-2">
           <ScreenHeader>
-            <GridgoLogo role={logoRoleForClientAccount(user?.accountType)} />
+            <GridgoLogo preview={preview} role={logoRoleForClientAccount(user?.accountType)} />
           </ScreenHeader>
 
           <TourTarget step="home.search">

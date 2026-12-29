@@ -165,6 +165,7 @@ export function gridgoLockupMetrics(size: number, hasRole: boolean): GridgoLocku
 }
 
 type LogoProps = {
+  preview?: boolean;
   /**
    * Mark edge length in px for the **plain** lockup, and the unit the whole
    * lockup scales from — the wordmark and role type are derived from it.
@@ -202,10 +203,11 @@ type LogoProps = {
  * Rider is the deliberate exception: uppercase `RIDER` in a filled yellow
  * pill with dark text (always dark — it sits on yellow, not the canvas).
  */
-export function GridgoLogo({ size = 28, role }: LogoProps) {
+export function GridgoLogo({ size = 28, role, preview = false }: LogoProps) {
   const visibleRole = role ? ROLE_VISIBLE[role] : null;
   const metrics = gridgoLockupMetrics(size, visibleRole != null);
   const theme = useThemeName();
+  const colors = useThemeColors();
 
   return (
     <View
@@ -222,7 +224,7 @@ export function GridgoLogo({ size = 28, role }: LogoProps) {
       <GridgoMark size={metrics.markSize} />
       {/* The text block the mark is measured against: wordmark over role. */}
       <View testID="gridgo-lockup-text">
-        {theme === "light" ? (
+        {!preview && theme === "light" ? (
           // Light: GO is black type on a yellow block (client#335) — the
           // yellow carries the brand, and black type stays legible on the
           // light canvas where `#FFDE58` type was not.
@@ -257,7 +259,7 @@ export function GridgoLogo({ size = 28, role }: LogoProps) {
             className="font-brand text-text-primary"
             style={{ fontSize: metrics.wordmarkFontSize, lineHeight: metrics.wordmarkLineHeight }}
           >
-            GRID<Text className="text-brand">GO</Text>
+            GRID<Text style={{ color: preview ? colors.previewGo : colors.brand }}>GO</Text>
           </Text>
         )}
         {visibleRole != null ? (
