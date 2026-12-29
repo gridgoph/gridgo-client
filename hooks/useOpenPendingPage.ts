@@ -45,7 +45,7 @@ export function useOpenPendingPage(userId: string | null, opened: RefObject<bool
       if (!page) return;
       install.current = null;
       if (scan && !gate.enabled) {
-        if (!fromInstall) void openPublicSign(page);
+        void openPublicSign(page);
         return;
       }
       opened.current = true;

@@ -69,6 +69,16 @@ it("opens a deferred shop once the first account is confirmed", async () => {
   expect(at()).toBe("/scan?code=XY-0001");
 });
 
+it("returns a confirmed ordinary install to its public sign without granting the scanner", async () => {
+  jest.spyOn(api, "me").mockResolvedValue(person);
+  jest.spyOn(install, "takeShopInstall").mockResolvedValueOnce("QS-0123");
+  await launch("/");
+  await signIn();
+  expect(at()).toBe("/home");
+  expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith("https://gridgo.talasora.com/s/QS-0123");
+  expect(usePendingPage.getState().path).toBeNull();
+});
+
 it("keeps the install unclaimed through a failed access check", async () => {
   const read = jest.spyOn(api, "me").mockRejectedValue(new Error("offline"));
   const claim = jest.spyOn(install, "takeShopInstall").mockResolvedValueOnce("XY-0001");
