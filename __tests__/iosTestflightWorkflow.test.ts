@@ -49,7 +49,7 @@ describe("ios-testflight.yml", () => {
     const run = (ref = "refs/heads/dev", actions = "true") =>
       spawnSync(process.execPath, [join(root, "scripts", "testflight-shop-links.mjs")], {
         cwd,
-        env: { GITHUB_ACTIONS: actions, GITHUB_REF: ref },
+        env: { NODE_ENV: "test", GITHUB_ACTIONS: actions, GITHUB_REF: ref },
       }).status;
     const read = () => JSON.parse(readFileSync(file, "utf8"));
     try {
