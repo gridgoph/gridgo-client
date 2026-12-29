@@ -134,7 +134,8 @@ function Conversation({
       />}
       <KeyboardAvoidingView
         behavior="padding"
-        keyboardVerticalOffset={headerHeight}
+        automaticOffset={!router}
+        keyboardVerticalOffset={router ? headerHeight : 0}
         style={{ flex: 1 }}
       >
         <View className="gg-page flex-1 gap-3 pb-2 pt-1">
