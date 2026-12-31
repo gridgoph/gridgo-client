@@ -307,7 +307,44 @@ export type ColourListingSize = {
   offeredTiers: ColourTier[];
 };
 
+export type ProductionProductSelectionChoice = {
+  id?: string;
+  group?: string;
+  name?: string;
+};
+
+/** Immutable preview product selection snapshotted on placed orders. */
+export type ProductionProductSelection = {
+  productId?: string;
+  version?: number;
+  name?: string;
+  description?: string;
+  mode?: string;
+  quantity?: number;
+  choices?: ProductionProductSelectionChoice[];
+  rush?: boolean;
+  cellId?: string;
+  size?: string;
+  material?: string;
+  packQty?: number;
+  widthMilli?: number;
+  heightMilli?: number;
+  lengthMilli?: number;
+  unit?: string;
+};
+
+/** Immutable Ask terms snapshotted alongside productSelection on accepted Ask orders. */
+export type ProductionAgreedTerms = {
+  use?: string;
+  placement?: string;
+  recommendedOptions?: string;
+};
+
 export type ProductionItem = {
+  /** Immutable preview product selection for production parties; absent on non-preview orders. */
+  productSelection?: ProductionProductSelection | null;
+  /** Immutable accepted Ask terms for production parties; absent on fixed-price and non-preview orders. */
+  agreedTerms?: ProductionAgreedTerms | null;
   /** The product it is, kept with the line; null or absent on an order from before. */
   subcategoryCode?: string | null;
   documentPages?: DocumentPages | null;
@@ -3389,6 +3426,8 @@ export type CartLineRecord = {
   /** This line's own drop-off, for a run split across several addresses. */
   dropoff: OrderPoint | null;
   sortOrder: number;
+  /** A withdrawn listing or a selection the shop no longer offers. */
+  unavailable?: { code: string; optionIds: string[] } | null;
   /** The listing as it stands now, priced for the options on this line. */
   listing: CatalogItem | null;
   lineSubtotalMinor: number | null;
@@ -3615,6 +3654,8 @@ export type InvoiceLine = {
   jobId: string;
   itemName: string;
   quantity: number;
+  /** The confirmed product, frozen at checkout. Absent on ordinary lines. */
+  productSelection?: ProductionProductSelection | null;
   /** The shop's figures. Withheld from a client on a multi-shop receipt. */
   unitPriceMinor?: number;
   amountMinor?: number;
@@ -4209,6 +4250,7 @@ export type QuoteOption = {
 };
 
 export type QuoteRequest = {
+  productSelection?: import("@/lib/previewProducts").ProductSnapshot;
   id: string;
   status: QuoteRequestStatus;
   version: number;

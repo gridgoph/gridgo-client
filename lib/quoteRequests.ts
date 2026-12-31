@@ -163,8 +163,18 @@ export function checkQuoteBrief(
   draft: QuoteBriefDraft,
   today: string = manilaToday(),
 ): { errors: QuoteBriefErrors; brief: QuoteBrief | null } {
-  const errors: QuoteBriefErrors = {};
+  const { errors, brief } = checkProductBrief(draft, today);
   if (!isQuotedProduct(draft.productType)) errors.productType = "Choose signage or 3D printing.";
+  return { errors, brief: brief && !errors.productType ? { ...brief, productType: draft.productType } : null };
+}
+
+// An approved product already identifies the service. The shop cannot be
+// changed by sending the custom quote maker's product type.
+export function checkProductBrief(
+  draft: Omit<QuoteBriefDraft, "productType">,
+  today: string = manilaToday(),
+): { errors: QuoteBriefErrors; brief: Omit<QuoteBrief, "productType"> | null } {
+  const errors: QuoteBriefErrors = {};
   if (!draft.referenceFileId) errors.referenceFileId = "Upload your artwork or a reference first.";
 
   const use = draft.use.trim();
@@ -205,7 +215,6 @@ export function checkQuoteBrief(
   return {
     errors,
     brief: {
-      productType: draft.productType,
       referenceFileIds: [draft.referenceFileId as string],
       use,
       placement: draft.placement as "indoor" | "outdoor",

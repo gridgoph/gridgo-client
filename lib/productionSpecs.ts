@@ -52,6 +52,146 @@ function settingValue(key: string, raw: string, print?: ExpressPrintSetting): st
   return raw === "bw" ? "B&W" : raw === "colour" ? "Colour" : null;
 }
 
+function cleanText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function positiveNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function dimensionUnitLabel(raw: unknown): string | null {
+  const text = cleanText(raw);
+  if (!text) return null;
+  const lower = text.toLowerCase();
+  if (lower === "foot" || lower === "ft") return "ft";
+  if (lower === "metre" || lower === "meter" || lower === "m") return "m";
+  return text;
+}
+
+function readablePlacement(raw: string): string {
+  const readable = readableSpec(raw);
+  return readable ? readable.charAt(0).toUpperCase() + readable.slice(1) : raw;
+}
+
+const PRODUCT_MODES = new Set(["each", "table", "pack", "area", "length", "unit", "job", "ask"]);
+const wholeCount = (value: unknown, least = 1): value is number => Number.isSafeInteger(value) && Number(value) >= least;
+const counted = (value: number, one: string, many: string) => `${value.toLocaleString("en-PH")} ${value === 1 ? one : many}`;
+
+/**
+ * What a confirmed shop product's count means, from its saved choice alone:
+ * "2 packs of 50 (100 pieces)", "3 ream", "Whole job". `quantity` is the count
+ * printed or approved beside it. Null when the choice does not settle the unit
+ * or does not match that count, so the caller shows the bare number and never
+ * a guessed "pcs". `packNamed` is for a name that already says "(pack of 50)".
+ */
+export function productCount(raw: unknown, quantity: unknown, packNamed = false): string | null {
+  if (!isPlainRecord(raw) || !PRODUCT_MODES.has(String(raw.mode))) return null;
+  const count = raw.quantity;
+  if (!wholeCount(count) || count !== quantity) return null;
+  if (raw.mode === "job") return count === 1 ? "Whole job" : null;
+  if (raw.mode === "unit") {
+    const unit = cleanText(raw.unit);
+    // The shop wrote the unit itself, so it is shown as written.
+    return unit ? `${count.toLocaleString("en-PH")} ${unit}` : null;
+  }
+  if (raw.mode !== "pack") return counted(count, "piece", "pieces");
+  const pack = raw.packQty;
+  if (!wholeCount(pack, 2) || !Number.isSafeInteger(count * pack)) return null;
+  const size = packNamed ? "" : ` of ${pack.toLocaleString("en-PH")}`;
+  return `${counted(count, "pack", "packs")}${size} (${counted(count * pack, "piece", "pieces")})`;
+}
+
+/** The count beside a receipt line's own description, which stays as issued. */
+export function receiptProductCount(description: string, raw: unknown, quantity: number): string | null {
+  const named = isPlainRecord(raw) && description.endsWith(` (pack of ${String(raw.packQty)})`);
+  return productCount(raw, quantity, named);
+}
+
+/** "3 × 2 ft" or "5 m" for a product ordered by its measurements. */
+function productMeasure(raw: unknown): string | null {
+  if (!isPlainRecord(raw)) return null;
+  const unit = dimensionUnitLabel(raw.unit);
+  const sides = [raw.widthMilli, raw.heightMilli].map(positiveNumber);
+  const milli = sides.every((side) => side != null) ? sides : [positiveNumber(raw.lengthMilli)];
+  if (!unit || milli.some((side) => side == null)) return null;
+  return `${milli.map((side) => Number((side! / 1000).toFixed(3))).join(" × ")} ${unit}`;
+}
+
+/**
+ * The count and size line of an order of confirmed shop products. Null for
+ * every other order, which keeps its own wording.
+ */
+export function productOrderCount(order: Partial<Pick<Order, "productionItems">>): { count: string; measure: string | null } | null {
+  const items = order.productionItems ?? [];
+  if (!items.some((item) => isPlainRecord(item.productSelection))) return null;
+  if (items.length > 1) return { count: `${items.length} items`, measure: null };
+  const [{ productSelection, quantity }] = items;
+  return { count: productCount(productSelection, quantity) ?? `Quantity ${quantity}`, measure: productMeasure(productSelection) };
+}
+
+type ProductChoice = Pick<ProductionItem, "productSelection"> &
+  Partial<Pick<ProductionItem, "agreedTerms" | "structuredSpec" | "measurement">>;
+
+/** Everything the client chose besides the product and its count. Empty for an ordinary line. */
+export function productChoiceRows(item: ProductChoice): SpecValue[] {
+  const raw = item.productSelection;
+  if (!isPlainRecord(raw)) return [];
+  const rows: SpecValue[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (label: string, value: string) => {
+    const key = fieldKey(label, value);
+    if (seen.has(key)) return;
+    seen.add(key);
+    rows.push({ label, value });
+  };
+  const mode = cleanText(raw.mode)?.toLowerCase() ?? null;
+  const dimUnit = dimensionUnitLabel(raw.unit) ?? dimensionUnitLabel(item.measurement?.unit);
+  for (const [key, label] of [["widthMilli", "Width"], ["heightMilli", "Height"], ["lengthMilli", "Length"]] as const) {
+    const milli = positiveNumber(raw[key]);
+    if (milli != null) {
+      const measured = Number((milli / 1000).toFixed(3));
+      rows.push({ label, value: dimUnit ? `${measured} ${dimUnit}` : `${measured} (unit not recorded)` });
+    }
+  }
+
+  const size = cleanText(raw.size);
+  if (size) pushUnique("Size", size);
+  const material = cleanText(raw.material);
+  if (material) pushUnique("Material", material);
+
+  if (Array.isArray(raw.choices)) {
+    for (const entry of raw.choices) {
+      if (!isPlainRecord(entry)) continue;
+      const value = cleanText(entry.name);
+      if (!value) continue;
+      const label = cleanText(entry.group) ?? "Selected option";
+      pushUnique(label, value);
+    }
+  }
+
+  if (raw.rush === true) rows.push({ label: "Rush", value: "Yes" });
+
+  const terms = isPlainRecord(item.agreedTerms) ? item.agreedTerms : null;
+  const use = terms ? cleanText(terms.use) : null;
+  const placement = terms ? cleanText(terms.placement) : null;
+  const recommended = terms ? cleanText(terms.recommendedOptions) : null;
+  if (mode === "ask" || use || placement || recommended) {
+    const writtenSize = isPlainRecord(item.structuredSpec) ? cleanText(item.structuredSpec.size) : null;
+    if (writtenSize && !seen.has(fieldKey("Size", writtenSize))) {
+      pushUnique("Requested size", writtenSize);
+    }
+  }
+  if (use) pushUnique("Use", use);
+  if (placement) pushUnique("Placement", readablePlacement(placement));
+  if (recommended) pushUnique("Recommended options", recommended);
+  return rows;
+}
+
 /** Production values only. Money and evidence never become specification rows. */
 export function productionSpecRows(
   item: ProductionItem,
