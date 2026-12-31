@@ -15,7 +15,7 @@ import Animated, {
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { colors as themeColors, type ThemeName } from "@/constants/theme";
+import { type ThemeName } from "@/constants/theme";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import {
   CASCADE_SPAN,
@@ -429,16 +429,7 @@ export function BrandIntro({ onDone }: Props) {
               className="font-bold text-action-yellow-on"
               style={{ fontSize: 48, letterSpacing: 6 }}
             >
-              {/* The field is bright in both themes, so GO takes the light-surface
-                  yellow. The dark edge separates it from the field. */}
-              GRID<Text
-                style={{
-                  color: themeColors.light.previewGo,
-                  textShadowColor: colors.actionYellowOn,
-                  textShadowOffset: { width: 0, height: 0 },
-                  textShadowRadius: 2,
-                }}
-              >GO</Text>
+              GRID<Text className="text-action-yellow-on-muted">GO</Text>
             </Text>
           </View>
           <View

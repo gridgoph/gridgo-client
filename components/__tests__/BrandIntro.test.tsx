@@ -35,15 +35,15 @@ describe("BrandIntro", () => {
     expect(screen.getByText("MAPPING THE FUTURE OF PRINTING")).toBeTruthy();
   });
 
-  it.each(["light", "dark"] as const)("letters GO in yellow with a dark edge (%s)", async theme => {
+  it.each(["light", "dark"] as const)("letters GRIDGO in two dark tones on the yellow field (%s)", async theme => {
     const read = jest.spyOn(Appearance, "getColorScheme").mockReturnValue(theme);
     try {
       await renderIntro();
-      expect(screen.getByText("GO", { includeHiddenElements: true })).toHaveStyle({
-        color: "#f7bf00",
-        textShadowColor: "#1A1A1A",
-        textShadowRadius: 2,
-      });
+      const hidden = { includeHiddenElements: true };
+      expect(screen.getByText(/^GRID/, hidden).props.className).toContain("text-action-yellow-on");
+      const go = screen.getByText("GO", hidden);
+      expect(go.props.className).toBe("text-action-yellow-on-muted");
+      expect(go.props.style).toBeUndefined();
     } finally {
       read.mockRestore();
     }
