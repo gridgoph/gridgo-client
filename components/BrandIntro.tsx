@@ -15,7 +15,7 @@ import Animated, {
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { type ThemeName } from "@/constants/theme";
+import { colors as themeColors, type ThemeName } from "@/constants/theme";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import {
   CASCADE_SPAN,
@@ -130,12 +130,11 @@ function dotProgress(clock: number, step: number): number {
 }
 
 type Props = {
-  preview?: boolean;
   /** Called once, when the overlay has finished or been skipped. */
   onDone: () => void;
 };
 
-export function BrandIntro({ onDone, preview = false }: Props) {
+export function BrandIntro({ onDone }: Props) {
   const colors = useThemeColors();
   const scheme = useThemeName();
   // Read through the context rather than `useSafeAreaInsets`, which throws
@@ -430,14 +429,15 @@ export function BrandIntro({ onDone, preview = false }: Props) {
               className="font-bold text-action-yellow-on"
               style={{ fontSize: 48, letterSpacing: 6 }}
             >
+              {/* The field is bright in both themes, so GO takes the light-surface
+                  yellow. The dark edge separates it from the field. */}
               GRID<Text
-                className={preview ? undefined : "text-action-yellow-on-muted"}
-                style={preview ? {
-                  color: colors.previewGo,
+                style={{
+                  color: themeColors.light.previewGo,
                   textShadowColor: colors.actionYellowOn,
                   textShadowOffset: { width: 0, height: 0 },
                   textShadowRadius: 2,
-                } : undefined}
+                }}
               >GO</Text>
             </Text>
           </View>

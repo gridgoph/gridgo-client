@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Appearance } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { BrandIntro } from "@/components/BrandIntro";
@@ -32,6 +33,20 @@ describe("BrandIntro", () => {
   it("carries the line the product opens on", async () => {
     await renderIntro();
     expect(screen.getByText("MAPPING THE FUTURE OF PRINTING")).toBeTruthy();
+  });
+
+  it.each(["light", "dark"] as const)("letters GO in yellow with a dark edge (%s)", async theme => {
+    const read = jest.spyOn(Appearance, "getColorScheme").mockReturnValue(theme);
+    try {
+      await renderIntro();
+      expect(screen.getByText("GO", { includeHiddenElements: true })).toHaveStyle({
+        color: "#f7bf00",
+        textShadowColor: "#1A1A1A",
+        textShadowRadius: 2,
+      });
+    } finally {
+      read.mockRestore();
+    }
   });
 
   // Presses last: a second render in this file after one comes back empty
