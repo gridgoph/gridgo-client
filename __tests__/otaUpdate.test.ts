@@ -21,7 +21,11 @@ const app = JSON.parse(read("app.json")).expo as {
 };
 const eas = JSON.parse(read("eas.json")) as { build: { production: { channel: string } } };
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const fingerprint = require("../fingerprint.config.js") as { sourceSkips: string[]; ignorePaths?: string[] };
+const fingerprint = require("../fingerprint.config.js") as {
+  sourceSkips: string[];
+  ignorePaths: string[];
+  fileHookTransform: (source: { type: string; id?: string; filePath?: string }, chunk: string | Buffer | null) => string | Buffer | null;
+};
 const ota = read(".github", "workflows", "ota-update.yml");
 const android = read(".github", "workflows", "android-release.yml");
 const ios = read(".github", "workflows", "ios-testflight.yml");
@@ -59,7 +63,26 @@ describe("app config", () => {
     expect([...fingerprint.sourceSkips].sort()).toEqual(
       ["ExpoConfigExtraSection", "ExpoConfigVersions", "PackageJsonScriptsAll"].sort(),
     );
-    expect(fingerprint.ignorePaths).toBeUndefined();
+    // Only the iPhone's scene switch, which the iPhone hash gets back below.
+    expect(fingerprint.ignorePaths).toEqual([
+      "plugins/withIosSceneSupport.js",
+      "node_modules/expo-build-properties/**/*",
+    ]);
+  });
+
+  it("counts the iPhone's scene switch in the iPhone runtime and not in Android's", () => {
+    const hook = fingerprint.fileHookTransform;
+    const config = (plugins: unknown[]) => JSON.stringify({ name: "GRIDGO", plugins });
+    // Both platforms hash the app config, so it must read as if the switch were not there.
+    expect(hook({ type: "contents", id: "expoConfig" }, config(["a", "./plugins/withIosSceneSupport", ["b", {}]]))).toBe(
+      config(["a", ["b", {}]]),
+    );
+    expect(hook({ type: "contents", id: "expoAutolinkingConfig:ios" }, "{}")).toContain("enableSceneSupport: true");
+    expect(hook({ type: "contents", id: "expoAutolinkingConfig:android" }, "{}")).toBe("{}");
+    // Every other file is hashed as it is.
+    const bytes = Buffer.from([0xff, 0x00, 0xfe]);
+    expect(hook({ type: "file", filePath: "eas.json" }, bytes)).toBe(bytes);
+    expect(hook({ type: "file", filePath: "eas.json" }, null)).toBeNull();
   });
 });
 
