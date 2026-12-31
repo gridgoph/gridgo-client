@@ -1,11 +1,10 @@
 import { Platform } from "react-native";
-import { create } from "zustand";
+import { useDesignPreview, ordinary, type Access } from "./designPreviewState";
 
 import { me, type User } from "@/lib/api";
 import { installedClientBuild } from "@/lib/clientBuild";
 
-type Access = { enabled: boolean; required: number | null };
-const ordinary: Access = { enabled: false, required: null };
+export { useDesignPreview } from "./designPreviewState";
 
 export function previewAccess(owner: string, user: User | null, build = installedClientBuild): Access {
   const preview = user?.designPreview;
@@ -14,24 +13,16 @@ export function previewAccess(owner: string, user: User | null, build = installe
   const limits = preview.minimumBuilds;
   if (![limits?.android, limits?.ios].every(n => Number.isSafeInteger(n) && n >= 0)) return ordinary;
   const minimum = build ? limits[build.os] : 0;
-  return build && build.number < minimum ? { enabled: false, required: minimum } : { enabled: true, required: null };
+  return build && build.number < minimum ? { enabled: false, required: minimum } : { enabled: true, required: null, ...(preview.inStore === true ? { inStore: true } : {}) };
 }
-
-// Separate from /me profile edits, which do not carry the authenticated projection.
-export const useDesignPreview = create<Access & {
-  owner: string | null;
-  session: number;
-  checking: boolean;
-  failed: boolean;
-}>(() => ({ ...ordinary, owner: null, session: 0, checking: false, failed: false }));
 
 let sequence = 0;
 export function setPreviewAccount(user: User | null) {
   sequence++;
   const owner = Platform.OS !== "web" && user?.role === "client" && (user.accountStatus ?? "active") === "active" ? user.id : null;
   useDesignPreview.setState({
-    ...(owner ? previewAccess(owner, user) : ordinary),
-    owner, session: sequence, checking: !!owner, failed: false,
+    inStore: false, ...(owner ? previewAccess(owner, user) : ordinary),
+    quotes: false, paperBooking: false, owner, session: sequence, checking: !!owner, failed: false, retainProduct: false,
   });
 }
 
@@ -43,9 +34,26 @@ export async function refreshDesignPreview() {
   try {
     const user = await me({ fresh: true });
     if (read !== sequence) return;
-    useDesignPreview.setState({ ...previewAccess(owner, user), checking: false });
+    const access = previewAccess(owner, user);
+    useDesignPreview.setState({
+      inStore: false, ...access, checking: false, retainProduct: false,
+      quotes: access.enabled && user.designPreview?.quotes === true,
+      paperBooking: access.enabled && user.accountType === "individual" && user.designPreview?.paperBooking === true,
+    });
   } catch {
     // No new grant from a failed read. A known required update needs a confirmed answer.
-    if (read === sequence) useDesignPreview.setState({ enabled: false, required, failed: true, checking: false });
+    if (read === sequence) useDesignPreview.setState(state => ({
+      enabled: false, inStore: false, quotes: false, paperBooking: false,
+      required, failed: true, checking: false, retainProduct: state.enabled || state.retainProduct,
+    }));
   }
+}
+
+/** Require the latest signed account read, including after a foreground refresh. */
+export function paperEnabled(state: ReturnType<typeof useDesignPreview.getState>) {
+  return !!state.owner && state.enabled && state.paperBooking && !state.checking && !state.failed;
+}
+
+export function quotesEnabled(state: ReturnType<typeof useDesignPreview.getState>) {
+  return !!state.owner && state.enabled && state.quotes === true && !state.checking && !state.failed;
 }
