@@ -57,7 +57,7 @@ export type ApprovalCaseSummary = {
 };
 
 export type User = {
-  designPreview?: { enabled: boolean; minimumBuilds: { android: number; ios: number } } | null;
+  designPreview?: { enabled: boolean; quotes?: boolean; paperBooking?: boolean; inStore?: boolean; minimumBuilds: { android: number; ios: number } } | null;
   id: string;
   email: string;
   name: string;
