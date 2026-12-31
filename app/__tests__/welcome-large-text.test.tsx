@@ -45,7 +45,7 @@ describe("Welcome at large text", () => {
     expect(StyleSheet.flatten(screen.getByRole("header").props.style).fontSize).toBeGreaterThanOrEqual(32);
     expect(String(screen.getByRole("header").props.className)).toContain("w-full");
 
-    expect(screen.getByText("GRID").props.allowFontScaling).toBe(false);
+    expect(screen.getByText(/^GRID/).props.allowFontScaling).toBe(false);
     expect(screen.getByText("GO").props.allowFontScaling).toBe(false);
   });
 });

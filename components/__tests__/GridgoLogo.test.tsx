@@ -256,12 +256,24 @@ describe("lockup layout", () => {
   });
 });
 
-it.each(["light", "dark"] as const)("uses yellow lettering without a block in preview (%s)", async theme => {
-  const read = jest.spyOn(Appearance, "getColorScheme").mockReturnValue(theme);
-  try {
-    await render(<GridgoLogo preview />);
-    expect(screen.getByText("GO")).toHaveStyle({ color: theme === "light" ? "#f7bf00" : "#ffde58" });
-  } finally {
-    read.mockRestore();
-  }
+describe.each(["light", "dark"] as const)("GO lettering in %s", theme => {
+  it.each([
+    ["an ordinary or signed-out screen", {}],
+    ["a preview account", { preview: true }],
+    ["a business account", { role: "business" as const }],
+  ])("is yellow text without a block on %s", async (_name, props) => {
+    const read = jest.spyOn(Appearance, "getColorScheme").mockReturnValue(theme);
+    try {
+      await render(<GridgoLogo {...props} />);
+      const go = screen.getByText("GO");
+      expect(go).toHaveStyle({ color: theme === "light" ? "#f7bf00" : "#ffde58" });
+      // Nested in GRID's own text, so both share a baseline and nothing sits behind GO.
+      expect(screen.getByText(/^GRID/)).toHaveTextContent("GRIDGO");
+      const blocks = textColumn().queryAll((node: { props: { className?: unknown } }) =>
+        String(node.props.className).includes("bg-action-yellow"));
+      expect(blocks).toHaveLength(0);
+    } finally {
+      read.mockRestore();
+    }
+  });
 });
