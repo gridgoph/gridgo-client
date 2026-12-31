@@ -15,6 +15,11 @@ final class SimulatorQATests: XCTestCase {
 
   @MainActor func testDark() throws { try openApp(dark: true, named: "dark") }
 
+  // Extra evidence, run on its own so that nothing here can change the two above.
+  @MainActor func testOpeningLight() throws { try photographOpening(named: "light") }
+
+  @MainActor func testOpeningDark() throws { try photographOpening(named: "dark") }
+
   @MainActor private func openApp(dark: Bool, named name: String) throws {
     try checkPhone(dark: dark, named: name)
     let app = XCUIApplication(bundleIdentifier: try setting("QA_BUNDLE_ID"))
@@ -70,6 +75,41 @@ final class SimulatorQATests: XCTestCase {
     try require(app.state == .runningForeground, "the app closed")
   }
 
+  // MARK: Opening animation
+
+  /// Takes a short burst of screenshots while the app opens. It judges nothing:
+  /// opening.mjs looks through them afterwards and says what was caught.
+  @MainActor private func photographOpening(named name: String) throws {
+    let app = XCUIApplication(bundleIdentifier: try setting("QA_BUNDLE_ID"))
+    if app.state != .notRunning { app.terminate() }
+    // launch() returns once the app has settled, which can be after the
+    // animation. Tapping the icon waits for the Home Screen instead.
+    if let icon = homeScreenIcon(named: try setting("QA_APP_NAME")) { icon.tap() } else { app.launch() }
+    defer { app.terminate() }
+
+    var shots: [XCUIScreenshot] = []
+    let deadline = Date().addingTimeInterval(12)
+    while Date() < deadline && shots.count < 80 {
+      shots.append(XCUIScreen.main.screenshot())
+      RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    }
+    // Saved after the burst, so that saving does not slow it down.
+    for (index, shot) in shots.enumerated() {
+      keep(shot, named: "opening-shot-\(name)-\(index)")
+    }
+  }
+
+  @MainActor private func homeScreenIcon(named name: String) -> XCUIElement? {
+    XCUIDevice.shared.press(.home)
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let icon = home.icons.matching(identifier: name).firstMatch
+    for _ in 0..<4 {
+      if icon.waitForExistence(timeout: 3) && icon.isHittable { return icon }
+      home.swipeLeft()
+    }
+    return nil
+  }
+
   // MARK: Helpers
 
   private func setting(_ name: String) throws -> String {
@@ -104,11 +144,15 @@ final class SimulatorQATests: XCTestCase {
   @discardableResult
   @MainActor private func keepPicture(_ name: String) -> XCUIScreenshot {
     let screenshot = XCUIScreen.main.screenshot()
+    keep(screenshot, named: name)
+    return screenshot
+  }
+
+  @MainActor private func keep(_ screenshot: XCUIScreenshot, named name: String) {
     let attachment = XCTAttachment(data: screenshot.pngRepresentation, uniformTypeIdentifier: "public.png")
     attachment.name = name
     attachment.lifetime = .keepAlways
     add(attachment)
-    return screenshot
   }
 
   private func matches(_ brightness: Double, dark: Bool) -> Bool {

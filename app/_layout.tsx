@@ -751,7 +751,7 @@ function AppNavigation() {
             </>}
           </SessionShell>
             <StatusBar style={!minimum && scheme === "dark" ? "light" : "dark"} />
-            {introReady && introPlaying ? <BrandIntro preview={preview} onDone={() => setIntroPlaying(false)} /> : null}
+            {introReady && introPlaying ? <BrandIntro onDone={() => setIntroPlaying(false)} /> : null}
         </ThemeProvider>
       </KeyboardProvider>
     </SafeAreaProvider>

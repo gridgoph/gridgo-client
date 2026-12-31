@@ -2,7 +2,7 @@ import { Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 
 import type { AccountType } from "@/lib/api";
-import { useThemeColors, useThemeName } from "@/hooks/useTheme";
+import { useThemeColors } from "@/hooks/useTheme";
 
 /**
  * The GRIDGO mark: a 3x3 grid with one corner lit.
@@ -165,6 +165,7 @@ export function gridgoLockupMetrics(size: number, hasRole: boolean): GridgoLocku
 }
 
 type LogoProps = {
+  /** Accepted for existing callers. Every account now gets the same lettering. */
   preview?: boolean;
   /**
    * Mark edge length in px for the **plain** lockup, and the unit the whole
@@ -196,17 +197,15 @@ type LogoProps = {
  * The mark is *not* a row-mate of the wordmark with the role hung underneath —
  * that caps the mark at a single line, which is the shape this replaced.
  *
- * `GO` uses `brand`, not `actionYellow`. `#FFDE58` on the light canvas is
- * illegible, and `brand` resolves to `#D4A017` in Light and `#FFDE58` in
- * Dark — yellow in both themes, without spending the screen's one CTA colour.
+ * `GO` is always yellow lettering, never a yellow block, for every account and
+ * signed out. `previewGo` is `#f7bf00` in Light and `#ffde58` in Dark.
  *
  * Rider is the deliberate exception: uppercase `RIDER` in a filled yellow
  * pill with dark text (always dark — it sits on yellow, not the canvas).
  */
-export function GridgoLogo({ size = 28, role, preview = false }: LogoProps) {
+export function GridgoLogo({ size = 28, role }: LogoProps) {
   const visibleRole = role ? ROLE_VISIBLE[role] : null;
   const metrics = gridgoLockupMetrics(size, visibleRole != null);
-  const theme = useThemeName();
   const colors = useThemeColors();
 
   return (
@@ -224,44 +223,13 @@ export function GridgoLogo({ size = 28, role, preview = false }: LogoProps) {
       <GridgoMark size={metrics.markSize} />
       {/* The text block the mark is measured against: wordmark over role. */}
       <View testID="gridgo-lockup-text">
-        {!preview && theme === "light" ? (
-          // Light: GO is black type on a yellow block (client#335) — the
-          // yellow carries the brand, and black type stays legible on the
-          // light canvas where `#FFDE58` type was not.
-          <View className="flex-row items-center">
-            <Text
-              allowFontScaling={false}
-              className="font-brand text-text-primary"
-              style={{ fontSize: metrics.wordmarkFontSize, lineHeight: metrics.wordmarkLineHeight }}
-            >
-              GRID
-            </Text>
-            <View
-              className="bg-action-yellow"
-              style={{
-                marginLeft: 1,
-                borderRadius: Math.max(3, Math.round(metrics.wordmarkFontSize * 0.18)),
-                paddingHorizontal: Math.max(2, Math.round(metrics.wordmarkFontSize * 0.12)),
-              }}
-            >
-              <Text
-                allowFontScaling={false}
-                className="font-brand text-action-yellow-on"
-                style={{ fontSize: metrics.wordmarkFontSize, lineHeight: metrics.wordmarkLineHeight }}
-              >
-                GO
-              </Text>
-            </View>
-          </View>
-        ) : (
-          <Text
-            allowFontScaling={false}
-            className="font-brand text-text-primary"
-            style={{ fontSize: metrics.wordmarkFontSize, lineHeight: metrics.wordmarkLineHeight }}
-          >
-            GRID<Text style={{ color: preview ? colors.previewGo : colors.brand }}>GO</Text>
-          </Text>
-        )}
+        <Text
+          allowFontScaling={false}
+          className="font-brand text-text-primary"
+          style={{ fontSize: metrics.wordmarkFontSize, lineHeight: metrics.wordmarkLineHeight }}
+        >
+          GRID<Text allowFontScaling={false} style={{ color: colors.previewGo }}>GO</Text>
+        </Text>
         {visibleRole != null ? (
           <View
             // One fixed slot, so the mark's growth and the role's height are

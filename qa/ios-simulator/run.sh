@@ -105,6 +105,18 @@ set_phone_theme() {
   return 1
 }
 
+# Asks the Xcode test for the opening animation. Extra evidence only: whatever
+# happens here, it prints one line for the summary and changes no result.
+opening() {
+  local theme="$1" test="$2" result="$RUNNER_TEMP/qa-opening-$1.xcresult" shots="$RUNNER_TEMP/qa-attachments-opening-$1"
+  xcodebuild test-without-building "${xcode[@]}" -only-testing:"SimulatorQA/SimulatorQATests/$test" \
+    -resultBundlePath "$result" -parallel-testing-enabled NO \
+    -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 > "$RUNNER_TEMP/xcodebuild-opening.log" 2>&1 || true
+  [ ! -d "$result" ] || xcrun xcresulttool export attachments --path "$result" --output-path "$shots" > /dev/null 2>&1 || true
+  node "$here/opening.mjs" "$shots" "$out" "$theme" || echo "not seen. The screenshots could not be read"
+  rm -rf "$result" "$shots"
+}
+
 udid=""
 remove_simulator() {
   [ -n "$udid" ] || return 0
@@ -115,9 +127,11 @@ remove_simulator() {
 run_tests() {
   cd "$here"
   local app picked type runtime label theme test ran code=0 light=FAILED dark=FAILED
+  local opening_light="not tried" opening_dark="not tried"
   local log="$RUNNER_TEMP/xcodebuild-test.log" result attachments
   app="$(built_app)"
-  rm -rf "$out" "$log" "$RUNNER_TEMP"/qa-light.xcresult "$RUNNER_TEMP"/qa-dark.xcresult "$RUNNER_TEMP"/qa-attachments-*
+  rm -rf "$out" "$log" "$RUNNER_TEMP"/qa-light.xcresult "$RUNNER_TEMP"/qa-dark.xcresult \
+    "$RUNNER_TEMP"/qa-opening-*.xcresult "$RUNNER_TEMP"/qa-attachments-*
   mkdir -p "$out"
 
   picked="$(pick_simulator)"
@@ -131,7 +145,7 @@ run_tests() {
   check_app "$(xcrun simctl get_app_container "$udid" "$QA_BUNDLE_ID" app)"
 
   # xcodebuild hands TEST_RUNNER_<NAME> to the tests as <NAME>.
-  export TEST_RUNNER_QA_BUNDLE_ID="$QA_BUNDLE_ID" TEST_RUNNER_QA_WELCOME_TEXT="$QA_WELCOME_TEXT" \
+  export TEST_RUNNER_QA_BUNDLE_ID="$QA_BUNDLE_ID" TEST_RUNNER_QA_APP_NAME="$QA_APP_NAME" TEST_RUNNER_QA_WELCOME_TEXT="$QA_WELCOME_TEXT" \
     TEST_RUNNER_QA_SIGN_IN_BUTTON="$QA_SIGN_IN_BUTTON" TEST_RUNNER_QA_SIGN_IN_TEXT="$QA_SIGN_IN_TEXT"
   local xcode=(-project SimulatorQA.xcodeproj -scheme SimulatorQA
     -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$RUNNER_TEMP/qa-tests")
@@ -159,6 +173,7 @@ run_tests() {
     fi
     node "$here/collect.mjs" "$attachments" "$out" "$theme" || ran=1
     if [ "$ran" -eq 0 ]; then printf -v "$theme" passed; else code=1; fi
+    printf -v "opening_$theme" '%s' "$(opening "$theme" "${test/test/testOpening}")"
   done
   {
     echo "### iPhone simulator check: $([ "$code" -eq 0 ] && echo passed || echo FAILED)"
@@ -166,6 +181,9 @@ run_tests() {
     echo "- App: $QA_APP_NAME (\`$QA_BUNDLE_ID\`), release build of \`${GITHUB_SHA:-unknown}\`"
     echo "- Simulator: $label, $(xcodebuild -version | head -1)"
     echo "- Light: $light. Dark: $dark. A mode passes only when the phone itself was seen in it"
+    echo "- Opening animation in light: $opening_light"
+    echo "- Opening animation in dark: $opening_dark"
+    echo "- The opening is extra evidence. It never changes the result above"
     echo "- Covers: launch, welcome and sign-in screens, signed out, light and dark"
     echo "- Not covered: anything after sign-in, and everything that needs a real iPhone"
   } > "$out/summary.md"
